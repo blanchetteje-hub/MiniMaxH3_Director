@@ -61,7 +61,7 @@
   },
   "82": {
     "inputs": {
-      "unet_name": "h3ErosMax_beta5_fp8.safetensors",
+      "unet_name": "h3ErosMax_beta6_fp8.safetensors",
       "weight_dtype": "default"
     },
     "class_type": "UNETLoader",
