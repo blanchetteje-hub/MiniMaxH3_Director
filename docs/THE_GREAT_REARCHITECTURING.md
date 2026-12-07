@@ -23,7 +23,10 @@ The objective is not simply fewer lines of code or fewer requests. It is a predi
 - [x] Evaluate every existing subsystem; no automatic entitlement to survive the rewrite.
 - [x] Treat each LLM call as a real coding operation: a defined purpose, explicit inputs, an output contract, test cases, and an observable failure mode.
 - [x] Fix operations that do not reliably serve their purpose. Do not attach additional retry loops or tiny LLM calls to compensate for them by default.
-- [x] Use Pixel Alchemy Stew as the reference for LLM architecture, rather than extending the legacy Director framework.
+- [x] Use Pixel Alchemy Automator (Pixel Alchemy Stew) as the reference for LLM architecture, rather than extending the legacy Director framework.
+- [x] Use one UTF-8 text file per named LLM operation, containing both system and user prompts in the same standard format, with explicit runtime placeholders and the complete JSON return contract in the system section.
+- [x] Favor positive, constructive LLM instructions: describe the desired behavior and artifact, rather than accumulate prohibitions in response to individual failures.
+- [x] Make every operation independently testable and its exact outgoing request inspectable without executing upstream operations or rendering.
 - [x] Remove the model-specific formatter subsystem altogether. Do not replace it with another GPT/Mistral/Qwen formatter framework.
 - [ ] Agree on the working implementation branch and migration/cutover strategy before modifying runtime code.
 - [ ] Approve the exact scope of Phase I and the first operation to implement.
@@ -150,6 +153,7 @@ The current beat audit performs narrative and physical reasoning and builds a se
 Checklist:
 - [ ] Establish which genuine narrative failures P2 still produces after calibration.
 - [ ] Determine whether a review operation is needed at all; use evidence rather than inertia.
+- [ ] Where needed, evaluate evidence-based, severity-classified findings rather than arbitrary ratings or binary rejection of minor issues.
 - [ ] If needed, design one concise review result with specific affected beat IDs and evidence of defects.
 - [ ] Reject cosmetic or speculative findings as blockers; Python handles structural invariants.
 - [ ] Define how the user can inspect/correct a defective plan without regenerating accepted upstream artifacts.
@@ -195,20 +199,23 @@ Prefer resolving characters, locations, wardrobes, props and references using th
 - [ ] If semantic extraction is needed, agree its exact trigger, narrow responsibility and output contract; do not make it a mandatory per-segment step.
 - [ ] Approve D0.
 
-#### D1 — Creative RAW (retain separate)
+#### D1 — Creative direction (retain responsibility; test consolidation)
 
-This is the creative heart of the application. Convert the current beat, localized source context and committed opening state into concrete visible actions and dialogue. Do not bury creative direction under formatting, arbitrary parsing, redundant validation, or historical context.
+This is the creative heart of the application. Convert the current beat, localized source context and committed opening state into concrete visible actions and dialogue. Focus the request on the intended cinematic performance and the smallest useful context.
+
+**Pixel Alchemy comparison:** its H3 generation operation already produces a complete timed scene with camera direction, dialogue, soundscape and music. Before locking in separate D1, D2 and D4 requests, calibrate a complete-scene operation using representative Director segment inputs and compare it with the split approach. Multi-segment continuity, timing/overlap, immutable source responsibilities and state changes are the additional Director requirements. Retain the responsibilities, not necessarily separate LLM calls.
 
 - [ ] Define the smallest sufficient context, including the current assignment, required characters/props, opening state, and next boundary where useful.
 - [ ] Decide whether to represent RAW internally as structured action records rather than parse arbitrary scene prose (illustrative design, not yet approved).
 - [ ] Preserve creative latitude, story facts, explicit dialogue where required, causal order, visible movement and physical plausibility.
 - [ ] Define speaker/identity handling; prefer unambiguous names or approved references over downstream pronoun-repair machinery.
 - [ ] Test actual local-model RAW quality in isolation before layering on timing or review.
+- [ ] Compare a single complete-scene operation (creative action, timing/camera, audio) with separate operations on identical inputs. Measure first-pass semantics, contract adherence, final prompt quality and actual request cost. Keep separate calls only where they demonstrably improve results.
 - [ ] Approve D1.
 
-#### D2 — Technical direction (retain provisionally; simplify)
+#### D2 — Technical direction (required capability; separate call only if justified)
 
-Timing and camera direction are separable from creative choreography. Preserve the creative actions verbatim while adding technical annotations. The final H3 syntax is the responsibility of deterministic assembly, not a model-specific prose formatter.
+Timing and camera direction are required capabilities, not necessarily a distinct LLM operation. If D1 can reliably produce complete timed scenes, validate the annotations in Python and omit the separate call. If a separate operation earns its place, preserve creative actions verbatim while adding technical annotations. The final H3 syntax is the responsibility of deterministic assembly, not a model-specific prose formatter.
 
 - [ ] Decide which timing decisions genuinely require semantic judgment and which Python can calculate.
 - [ ] Specify timing and camera annotations keyed to immutable action IDs, if action records are adopted.
@@ -216,7 +223,7 @@ Timing and camera direction are separable from creative choreography. Preserve t
 - [ ] Preserve H3 continuation/overlap offset requirements and meaningful camera continuity.
 - [ ] Eliminate elaborate pronoun-edit protocols if D1 reliably produces unambiguous identity references.
 - [ ] Demonstrate that technical direction does not rewrite dialogue or actions.
-- [ ] Approve D2.
+- [ ] Approve D2 as a separate operation or record its absorption into D1.
 
 #### D3 — Scene validation and state actions (redesign)
 
@@ -227,20 +234,21 @@ This is the proposed main pre-render semantic boundary. Verify the actual direct
 - [ ] Decide the smallest scene-review and state-action contract; split responsibilities only where isolation is demonstrably beneficial.
 - [ ] Verify identity, presence, location/support, wardrobe and relevant prop ownership/transfer where applicable; do not simulate incidental actions unnecessarily.
 - [ ] Return actionable evidence, not a vague invalid verdict.
+- [ ] Evaluate Pixel Alchemy's severity/repair findings contract for semantic review; distinguish hard Python invariants and consequential defects from advisory, unobservable or harmless findings. Approve the relevant categories and handling before implementation.
 - [ ] Keep accepted RAW immutable; no validator rewriting the scene in place.
 - [ ] Prove a rejected candidate cannot mutate committed state.
 - [ ] Prove valid state actions dry-run against the exact opening snapshot and preserve off-camera persistence.
 - [ ] Approve D3.
 
-#### D4 — Audio direction (keep concept)
+#### D4 — Audio direction (required capability; separate call only if justified)
 
-Create soundscape and non-diegetic music as distinct semantic tasks. They may share one request if reliable. Preserve established audio continuity where applicable; audio must not regenerate already valid creative RAW or invalidate unrelated scene content.
+Create soundscape and non-diegetic music as distinct output fields/semantic responsibilities. Pixel Alchemy generates both alongside the shooting script; test including them within D1 before requiring a separate audio request. Preserve established audio continuity where applicable. If audio is a separate operation, audio failure must not regenerate already valid creative RAW or invalidate unrelated scene content.
 
 - [ ] Establish what audio information H3 needs and what the no-music option bypasses.
 - [ ] Decide whether the existing combined audio operation is sufficient or needs simplification.
 - [ ] Agree on how missing or invalid audio is reported and handled without hidden recovery or rewriting the scene.
 - [ ] Test dialogue preservation, continuing ambience, music disabled and intentional silence.
-- [ ] Approve D4.
+- [ ] Approve D4 as a separate operation or record its absorption into D1.
 
 #### D5 — Deterministic H3 assembly and references (not an LLM call)
 
@@ -299,7 +307,8 @@ Combining old tasks into one request does not remove their cognitive load or cod
 
 - [ ] Inventory prompts, their dynamic inputs, and the exact return contract actually sent.
 - [ ] Remove duplicated instructions, needless context, and contradictory owners through individual approved prompt changes.
-- [ ] Store one explicit, readable, user-owned prompt per operation, following the Pixel Alchemy approach.
+- [ ] Implement the agreed universal file convention in section 5: one explicit, readable, user-owned SYSTEM/USER text template per operation, with no embedded Python prompt instructions.
+- [ ] Review prompt language for positive target behavior and concise success criteria; remove redundant negative rules while preserving explicit authored constraints and genuinely necessary prohibitions.
 - [ ] Include the exact JSON keys, types and shapes in the actual system message for every JSON-returning call.
 - [ ] Keep schema validation local in Python; do not send API response_format or maintain a host-constrained-decoding fallback.
 - [ ] Verify stage-specific sampling/reasoning settings and context/output limits are explicit and configurable.
@@ -319,7 +328,19 @@ The application should not use enormous model-specific parsers to infer data tha
 
 ### LLM operation pattern — Pixel Alchemy Stew
 
-Use the existing Pixel Alchemy implementation as a concrete example, not as a second framework to copy wholesale. The `pixel_alchemy_automator` repository already separates prompt files, named stages, output contracts, provider/transport routing, and logs. Its `tools/assemble_manual_prompt.py` can capture the exact request without running the model. Relevant reference points include `prompts/`, `pixel_alchemy/llm_contract.py`, `pixel_alchemy/codex_schemas.py`, `pixel_alchemy/provider_router.py`, and `tools/assemble_manual_prompt.py`. Reuse the architectural lessons, not its entire fallback/retry machinery.
+Use [Pixel Alchemy Automator](https://github.com/blanchetteje-hub/pixel_alchemy_automator) as the architectural reference. Its calibrated character-mode calls have demonstrated a useful separation of authored prompts, operation inputs, output contracts, deterministic evaluation, provider communication, and diagnostic history. The following was established by reviewing the actual source and prompt files on 2026-12-07, not just the README.
+
+| Pixel Alchemy reference | What Director should adopt |
+| --- | --- |
+| [prompts/](https://github.com/blanchetteje-hub/pixel_alchemy_automator/tree/main/prompts) | One readable text file per named operation; role boundaries, instructions and data placeholders together |
+| [calibrated_prompts.py](https://github.com/blanchetteje-hub/pixel_alchemy_automator/blob/main/pixel_alchemy/calibrated_prompts.py) | Template loading and explicit context substitution; authored text is the instruction authority |
+| [strata.py](https://github.com/blanchetteje-hub/pixel_alchemy_automator/blob/main/pixel_alchemy/strata.py) | Named domain operations with explicit inputs; shared request client; purpose-specific sampling; exact request/response history |
+| [codex_schemas.py](https://github.com/blanchetteje-hub/pixel_alchemy_automator/blob/main/pixel_alchemy/codex_schemas.py) and [llm_contract.py](https://github.com/blanchetteje-hub/pixel_alchemy_automator/blob/main/pixel_alchemy/llm_contract.py) | Shared, provider-independent output contracts and deterministic validation |
+| [severity.py](https://github.com/blanchetteje-hub/pixel_alchemy_automator/blob/main/pixel_alchemy/severity.py) | Model reports specific categorical defects; Python computes disposition and any scores |
+| [engine.py](https://github.com/blanchetteje-hub/pixel_alchemy_automator/blob/main/pixel_alchemy/engine.py) | Application owns sequencing and decisions; LLM functions return artifacts/findings rather than orchestrating the pipeline |
+| [tools/assemble_manual_prompt.py](https://github.com/blanchetteje-hub/pixel_alchemy_automator/blob/main/tools/assemble_manual_prompt.py) | Capture exactly what an operation sends to the model without dispatching it |
+
+The calibrated core stages (story_concept, story_validation, story_repair, h3_prompt_generation, h3_prompt_validation, h3_prompt_repair, video_validation) are the most useful examples. They are not requirements to reproduce the same calls in Director: a short standalone episode differs from a multi-segment film. Pixel Alchemy also retains stage aliases, legacy system-only prompts, compatibility adapters, parser accommodations, retry decorators and provider/schema fallbacks. **Do not import these historical accommodations.** Director should use the cleaner pattern universally from the beginning.
 
 A stage is an operation, analogous to a function with a defined signature and expected behavior:
 
@@ -337,6 +358,62 @@ A stage is an operation, analogous to a function with a defined signature and ex
 
 The operation does not call other LLM operations, restart the pipeline, or quietly repair its own answer. The orchestration layer invokes it once and handles the result. A validator performing necessary semantic reasoning is itself a logical operation; it must justify its existence in the same way as a writer.
 
+### Universal prompt-file standard (agreed)
+
+Every LLM call — creative, extraction, validation, repair if approved, and future vision calls — uses a single UTF-8 `prompts/<operation>.txt` file with the same two role delimiters as Pixel Alchemy. This is a file-format illustration, not a runtime prompt:
+
+```text
+=== SYSTEM ===
+[Role, desired behavior, exact JSON return keys/types/shape]
+
+=== USER ===
+[Task instructions]
+
+STORY
+{{STORY}}
+
+DURATION
+{{DURATION}}
+```
+
+- One canonical operation name identifies its template, contract, settings profile, logs and saved artifacts. Avoid alias-based dispatch and separate prompt conventions for different model families.
+- The SYSTEM section defines the role, success criteria and complete JSON response shape, including arrays, enum values, required keys and the no-findings response where applicable. The USER section presents the task and clearly labeled runtime context. Both sections may contain explicitly declared named placeholders.
+- All static LLM-facing instructions live in the user-owned text file. Python supplies only the operation's data via placeholder substitution; no hidden instruction concatenation, system suffixes, benchmark rules, correction text or fallback prompts outside the template.
+- Substitute placeholders in one pass from an explicit context mapping. Fail before dispatch if the file is missing, malformed, or a required placeholder lacks a value. Inserted source text is data, not another template to recursively expand. Keep JSON braces and content intact.
+- Use one shared loader; a missing template is a configuration error, not permission to build a prompt from a Python fallback. Any optional dynamic context has explicit, testable semantics.
+- The JSON contract visible to the model and Python's validation schema must agree. Treat schema/prompt changes as one reviewed contract change; test their synchronization. Parse and validate in Python; no API response_format negotiation, automatic fragment salvage, or model-specific formatter.
+
+### How to write prompts: describe the target, not the failure history (agreed)
+
+The preferred instructional pattern is positive and constructive: explain what a successful result looks like and how the LLM should approach the operation. Historically, repeated negative restrictions added after individual model mistakes made Director's prompts contradictory and cognitively expensive. Apply the lessons from both LLM and diffusion-model prompt design.
+
+- Define the task in the affirmative: preserve event order; describe visible actions and their consequences; identify characters by stable names; establish the initial composition before describing timed changes.
+- Describe which facts belong in each field and what constitutes a useful result. Prefer compact, concrete wording and relevant context over repeated boilerplate, lengthy exception lists or speculative rules.
+- Preserve authored facts and truly necessary constraints. Positive-first writing is not an excuse to remove essential restrictions, output-contract requirements, or explicit source constraints. Where deterministically enforceable, validate those constraints in Python.
+- When a real failure occurs, inspect the exact request and response. Fix ambiguous inputs, authority conflicts, contract design, excessive task scope, or the actual instructions (with approval). Resist appending a new prohibition or new precision LLM call for every symptom.
+- Use neutral schema/type examples where needed, particularly for validators; avoid anchoring reviews to an invented passing score or teaching a benchmark-specific narrative answer.
+
+### Output design: artifact writers, reviewers, and deterministic application decisions
+
+Pixel Alchemy's story writer and repair return the same seven-field storyboard shape, so either accepted output is directly consumable. H3 generation returns title, prompt and concept_summary. The pre-render and video reviewers return a JSON array of severity/repair findings (empty array when there are no findings), rather than a model-generated numerical score. Story validation additionally reports independent theme-rule findings.
+
+Adopt those patterns, not the literal episode schemas:
+
+- A writer returns the complete usable artifact it owns; an approved repair returns an equivalent artifact conforming to the same domain contract. No legacy adapters to invent redundant fields or normalize obsolete result shapes. Additional repair diagnostics can be recorded separately if actually needed.
+- A reviewer evaluates the supplied artifact and reports evidence-based, actionable defects; it does not rewrite it. The approved narrative is a comparison authority, not evidence that the screenplay or footage actually depicts an event.
+- Python enforces non-negotiable machine-checkable invariants, calculates any scores/weights, and owns acceptance, state transitions and whether further action is justified.
+- Evaluate severity-based findings for Director (not yet an approved scoring policy). Pixel Alchemy uses SEVERE/MAJOR/MINOR with default defect weights 6/3/1, and log-only INCONSEQUENTIAL, UNVERIFIABLE and FLAGGED_FOR_MOTION. Decide whether those labels suit each Director review and separate pre-render from post-render observability. Do not permit a low aggregate score to override a hard state or source-authority violation. Minor or unobservable findings should not trigger unnecessary scene regeneration. The LLM should report specific defects, not predict actual pixels before rendering or fabricate observations.
+- A repair, if separately justified and approved, is an explicit operation using the original artifact plus exact relevant findings, with a finite policy. Preserve what already works; prefer simpler corrections. A broken prompt or output contract is not grounds for a content-repair loop.
+
+### Operation isolation and diagnosis
+
+Replicate Pixel Alchemy's ability to assemble an exact request without calling the model, and extend it with a single-operation execution interface. Proposed CLI/tool syntax will be finalized before implementation; no commands are claimed to exist yet.
+
+- Assemble a named operation with captured fixture/runtime input and export the actual system text, user text, image references where applicable, schema and settings without LLM dispatch, upstream execution or ComfyUI.
+- Execute a named operation with the same saved inputs using the exact same assembly and validation path as production. Capture success or failure and its raw response; no substitute debugging-only prompt. Retest that operation alone after an authorized change.
+- Log each physical inference request with a run/job/operation/request ID, attempt, provider/model, exact system and user messages, template/input version or hash, sampling/seed, token and reasoning budgets, image references, elapsed time, finish reason, raw output, parsed output or precise error, and available token usage. Do not log credentials or unnecessary inline image bytes. Distinguish the actual final H3 submission text from intermediate LLM output.
+- Keep machine-readable JSONL history and an easily inspected human-readable text view, as Pixel Alchemy does. Preserve the failed evidence; neither a parser nor a later operation should silently overwrite it.
+
 ### Proposed data boundaries
 
 - **ProjectInputs:** original story, authored subjects/references/canon, instructions and generation configuration.
@@ -353,8 +430,13 @@ These names are provisional. Use the smallest set of types the actual operations
 
 - [ ] Agree on exact input/output contracts; avoid redundant representations and passing the entire global state into every operation.
 - [ ] Implement a small shared LLM client and local contract validation layer.
-- [ ] Load editable prompts from clear named files, with no hidden prompt mutation.
-- [ ] Implement a single-stage runner with fixture input, exact assembled prompt export, raw response, validation result and accepted artifact.
+- [ ] Implement the universal template loader and enforce the same SYSTEM/USER file format for all operations, including future ones; test missing/malformed files, missing placeholders and nonrecursive data insertion.
+- [ ] Add contract-sync tests for exact JSON keys/types/enums, valid empty arrays where appropriate, and rejection of malformed or truncated responses; no model-specific adapters or host schema fallback.
+- [ ] Implement concise positive-first prompt review as part of each operation's authoring and approval gate.
+- [ ] Evaluate severity-based review with actual Director failures and deterministic acceptance; keep hard invariants separate from advisory findings.
+- [ ] Implement an exact prompt-assembly/export command and a single-operation runner with fixture input, raw response, validation result and accepted artifact, both sharing the production path.
+- [ ] Implement shared request history in JSONL and readable text; prove failed calls are fully diagnosable and physical inference attempts individually accountable.
+- [ ] Verify stage settings and model/provider adapters affect only dispatch parameters, not domain instructions or output contracts.
 - [ ] Make stage execution independent of ComfyUI and of running the full pipeline.
 - [ ] Record input hashes/config/version and give every artifact a clear owner; resume only from compatible accepted artifacts.
 - [ ] Preserve accepted scene content through deterministic H3 assembly.
@@ -386,7 +468,9 @@ minimax_director/
         references.py
     llm/
         client.py
+        templates.py
         contracts.py
+        history.py
     generation/
         comfyui.py
         workflows.py
@@ -396,7 +480,7 @@ minimax_director/
     checkpoint.py
     main.py
 prompts/
-    [one file per approved LLM operation]
+    [one SYSTEM/USER .txt file per approved LLM operation]
 settings.json
 tests/
 docs/
@@ -451,10 +535,10 @@ Work vertically, one operation at a time. Avoid building all modules and a giant
 ### Operation completion gate (repeat for P1–P5 and D0–D5)
 
 - [ ] State the operation's purpose, necessity, input, output and named consumer; decide whether it should exist.
-- [ ] Obtain approval of schema and actual prompt changes, separately from code approval.
+- [ ] Obtain approval of schema and actual prompt changes, separately from code approval; use the universal single-file SYSTEM/USER convention and positive-first instruction review.
 - [ ] Implement the smallest isolated operation and its deterministic contract checks.
 - [ ] Exercise it using captured, realistic upstream inputs without calling upstream LLMs or rendering.
-- [ ] Inspect the exact system/user messages, settings and raw outputs; compare JSON and semantic quality.
+- [ ] Inspect the exact assembled system/user messages, settings and raw outputs through the shared diagnostic tooling; compare JSON and semantic quality without rerunning other operations.
 - [ ] Fix the earliest source of recurring defects, then rerun the same operation with representative and varied fixtures. Do not attach a retry loop.
 - [ ] Verify first-pass reliability on the intended runtime and record actual evidence and remaining limitations.
 - [ ] Integrate it into the pipeline with an explicit accepted artifact and independent rerun checkpoint.
@@ -463,12 +547,12 @@ Work vertically, one operation at a time. Avoid building all modules and a giant
 
 ### Implementation milestones
 
-- [ ] M0 — Establish the baseline call/failure inventory, select working branch, and approve shared client/contracts/diagnostic structure.
+- [ ] M0 — Establish the baseline call/failure inventory, select working branch, and approve shared client/templates/contracts/history/diagnostic structure. Build and test exact-request assembly and independent operation execution before calibrating the first production call.
 - [ ] M1 — Finish story expansion or approve its bypass behavior.
 - [ ] M2 — Finish beat planning and decide narrative review.
 - [ ] M3 — Finish character/environment initialization and validate initial WorldState.
 - [ ] M4 — Finish conditional entity resolution and creative RAW.
-- [ ] M5 — Finish technical annotations, semantic audit/state actions, and audio.
+- [ ] M5 — Finish technical annotations, semantic audit/state actions, and audio; decide from real comparative tests whether separate technical/audio calls are needed.
 - [ ] M6 — Finish deterministic H3 assembly, reference planning and RenderJob persistence.
 - [ ] M7 — Run complete prompt-only generations from fresh story and from accepted existing artifacts; verify explicit failure/resume behavior and no ComfyUI calls.
 - [ ] M8 — Remove retired planning paths, duplicate state, formatter framework and retry Hydra from active execution; check that no legacy compatibility path secretly remains active.
@@ -506,7 +590,10 @@ Update this section as decisions are made. A checked architecture principle is n
 | --- | --- | --- |
 | 2026-12-07 | Split rewrite before and after generation; no automatic porting of existing features | Agreed |
 | 2026-12-07 | Treat LLM calls as reliable coding operations; fix root cause instead of adding retry loops | Agreed |
-| 2026-12-07 | Follow Pixel Alchemy Stew's LLM-call organization and remove legacy formatters entirely | Agreed |
+| 2026-12-07 | Follow Pixel Alchemy Automator's LLM-call organization and remove legacy formatters entirely | Agreed |
+| 2026-12-07 | One canonical text file per LLM operation with SYSTEM/USER sections, named placeholders and explicit JSON contract; positive-first prompt writing; independent operation testing | Agreed architecture, implementation pending |
+| 2026-12-07 | Pixel Alchemy source reviewed; adopt shared contracts, prompt assembly, operation isolation, diagnostic history and deterministic decisions; leave legacy aliases, adapters and nested retry/fallback machinery behind | Reviewed; implementation pending |
+| 2026-12-07 | Evaluate evidence-based severity findings and a full-scene generation call including timing/camera/audio | Proposed experiments, not yet approved as production stage changes |
 | 2026-12-07 | Static baseline review at c240555; happy-path calls mapped | Reviewed; actual retry-amplified run costs still unmeasured |
 | 2026-12-07 | Proposed Stage P1–P5 and D0–D5, module layout and RenderJob boundary | Pending individual review and approval |
 
@@ -518,6 +605,8 @@ Update this section as decisions are made. A checked architecture principle is n
 - [ ] What is the minimal character/environment/WorldState contract?
 - [ ] What structured RAW representation yields good local-model choreography without overconstraining creativity?
 - [ ] Which semantic audit/event-extraction responsibilities actually require a model?
+- [ ] Can one complete-scene operation handle choreography, timing, camera and audio as reliably as separate calls for multi-segment Director runs?
+- [ ] Which severity findings are useful for Director's narrative, scene and post-render review, and how should Python distinguish advisory issues from hard blockers?
 - [ ] What explicit local transport retry budget, if any, is justified?
 - [ ] How should completed legacy projects/checkpoints be handled at cutover (support, migrate, or require a new run)?
 
