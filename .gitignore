@@ -19,6 +19,7 @@ canonical_state.txt
 amy.jpg
 gui_settings.json
 console_logs.txt
+subjects.txt
 
 # Runtime state / LLM traces
 generation_state.json
