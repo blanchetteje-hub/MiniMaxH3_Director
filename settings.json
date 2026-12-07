@@ -51,7 +51,7 @@
     "RESUME_CHECKPOINT_WAIT_SECONDS": 30,
     "RESUME_CHECKPOINT_POLL_SECONDS": 0.25,
     "VISION_REQUEST_RETRIES": 10,
-    "VISION_REQUEST_MAX_TOKENS": 2500,
+    "VISION_REQUEST_MAX_TOKENS": 5000,
     "MAX_LLM_SEED": 2147483647,
     "COMFY_RENDER_TIMEOUT": 900,
     "MAX_COMFY_SEED": 9223372036854775807,
@@ -97,7 +97,6 @@
         "frequency_penalty": 0,
         "repeat_penalty": 1.15,
         "seed": null,
-        "reasoning_effort": "medium",
         "thinking_budget_tokens": 256,
         "reasoning_budget_message": ". Enough thinking, now answer.",
         "enable_thinking": true
@@ -111,7 +110,6 @@
         "frequency_penalty": 0,
         "repeat_penalty": 1.15,
         "seed": null,
-        "reasoning_effort": "high",
         "thinking_budget_tokens": 1024,
         "reasoning_budget_message": ". Enough thinking, now answer.",
         "enable_thinking": true
@@ -125,7 +123,6 @@
         "frequency_penalty": null,
         "repeat_penalty": 1.15,
         "seed": 42,
-        "reasoning_effort": "medium",
         "thinking_budget_tokens": 256,
         "reasoning_budget_message": ". Enough thinking, now answer.",
         "enable_thinking": true
@@ -139,7 +136,6 @@
         "frequency_penalty": null,
         "repeat_penalty": 1.15,
         "seed": 42,
-        "reasoning_effort": "high",
         "thinking_budget_tokens": 1024,
         "reasoning_budget_message": ". Enough thinking, now answer.",
         "enable_thinking": true
@@ -150,406 +146,352 @@
         "profile": "SMART_CREATIVE_LLM_SETTINGS",
         "max_tokens": 12000,
         "context_token_budget": 60000,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "story_to_beats": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 4096,
         "context_token_budget": 60000,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "story_to_beats_repair": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 4096,
         "context_token_budget": 60000,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "character_canon": {
         "profile": "SMART_CREATIVE_LLM_SETTINGS",
         "max_tokens": 8192,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "story_subject_wardrobe_extract": {
         "profile": "SMART_CREATIVE_LLM_SETTINGS",
         "max_tokens": 8192,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "story_location_extract": {
         "profile": "EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 8192,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 256,
-        "reasoning_effort": "medium"
+        "thinking_budget_tokens": 256
       },
       "static_setting_extract": {
         "profile": "EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 8192,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 256,
-        "reasoning_effort": "medium"
+        "thinking_budget_tokens": 256
       },
       "story_setting_spatial_refine": {
         "profile": "SMART_CREATIVE_LLM_SETTINGS",
         "max_tokens": 3072,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "story_setting_extract": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 4096,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "source_unit_terminal": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "source_unit_hard_reset": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "source_unit_split_gate": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "source_unit_cut_choice": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "source_unit_visible_responsibility": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "source_unit_local_relation": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "director_raw_scene_subject_resolution": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 4096,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "registered_subject_story_start_presence": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 60000,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "world_state_current_segment_subjects": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 4096,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "world_state_current_segment_props": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 4096,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "source_unit_state_effects": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "macro_arc_create": {
         "profile": "SMART_CREATIVE_LLM_SETTINGS",
         "max_tokens": 8192,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "macro_arc_validate": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "macro_arc_majority_validate": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "macro_arc_majority_tail_repair": {
         "profile": "SMART_CREATIVE_LLM_SETTINGS",
         "max_tokens": 8192,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "macro_arc_repair": {
         "profile": "SMART_CREATIVE_LLM_SETTINGS",
         "max_tokens": 8192,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "beat_generation": {
         "profile": "SMART_CREATIVE_LLM_SETTINGS",
         "max_tokens": 8192,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "beat_story_validation": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 4096,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "beat_state_validation": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "beat_destination_presence_extract": {
         "profile": "EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 256,
-        "reasoning_effort": "medium"
+        "thinking_budget_tokens": 256
       },
       "beat_finite_endpoint_extract": {
         "profile": "EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 256,
-        "reasoning_effort": "medium"
+        "thinking_budget_tokens": 256
       },
       "beat_coherence_validation": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "beat_repair": {
         "profile": "SMART_CREATIVE_LLM_SETTINGS",
         "max_tokens": 8192,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "accepted_beat_state_extract": {
         "profile": "EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 256,
-        "reasoning_effort": "medium"
+        "thinking_budget_tokens": 256
       },
       "director_raw_scene_creative": {
         "profile": "SMART_CREATIVE_LLM_SETTINGS",
         "max_tokens": 8192,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "add_scene_timing_refiner": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 8192,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "add_camera_refiner": {
         "profile": "SMART_CREATIVE_LLM_SETTINGS",
         "max_tokens": 8192,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "director_raw_scene_repair": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 8192,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "director_world_state_events": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 4096,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "director_world_state_events_repair": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 4096,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "director_raw_scene_physical": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 3072,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "director_raw_scene_prop_state": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "validate_timing_valid": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 4096,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "director_raw_scene_pronoun_resolution": {
         "profile": "EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 256,
-        "reasoning_effort": "medium"
+        "thinking_budget_tokens": 256
       },
       "director_raw_scene_visible_subject_resolution": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 3172,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "director_h3_soundscape": {
         "profile": "CREATIVE_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 256,
-        "reasoning_effort": "medium"
+        "thinking_budget_tokens": 256
       },
       "director_h3_music": {
         "profile": "CREATIVE_LLM_SETTINGS",
         "max_tokens": 512,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 256,
-        "reasoning_effort": "medium"
+        "thinking_budget_tokens": 256
       },
       "continuity_attachment_extract": {
         "profile": "EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 256,
-        "reasoning_effort": "medium"
+        "thinking_budget_tokens": 256
       },
       "continuity_combined_reduced_state": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "continuity_state_validation": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "continuity_phase_2_h3_opening": {
         "profile": "EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 256,
-        "reasoning_effort": "medium"
+        "thinking_budget_tokens": 256
       },
       "combined_continuity": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "subject_continuity": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "final_h3_action_preservation": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "json_repair": {
         "profile": "EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 256,
-        "reasoning_effort": "medium"
+        "thinking_budget_tokens": 256
       },
       "director_h3_formatter": {
         "profile": "EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 256,
-        "reasoning_effort": "medium"
+        "thinking_budget_tokens": 256
       },
       "director_raw_scene_coherence": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       },
       "beat_instruction_review": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 2048,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 1024,
-        "reasoning_effort": "high"
+        "thinking_budget_tokens": 1024
       }
     },
     "vision": {
       "temperature": 0,
       "seed": 42,
-      "repeat_penalty": 1.15
+      "repeat_penalty": 1.15,
+      "thinking_budget_tokens": 2500,
+      "reasoning_budget_message": ". Enough thinking, now answer.",
+      "enable_thinking": true
     }
   },
   "comfyui": {

@@ -113,9 +113,9 @@ def test_four_llm_profiles_are_immutable_and_keep_sampling_defaults():
         assert profile["frequency_penalty"] == 0.0
         assert profile["repeat_penalty"] == 1.15
 
-    assert minimax.CREATIVE_LLM_SETTINGS["reasoning_effort"] == "medium"
+    assert "reasoning_effort" not in minimax.CREATIVE_LLM_SETTINGS
     assert minimax.CREATIVE_LLM_SETTINGS["thinking_budget_tokens"] == 256
-    assert minimax.SMART_CREATIVE_LLM_SETTINGS["reasoning_effort"] == "high"
+    assert "reasoning_effort" not in minimax.SMART_CREATIVE_LLM_SETTINGS
     assert minimax.SMART_CREATIVE_LLM_SETTINGS["thinking_budget_tokens"] == 1024
 
     for name in ("extractor", "smart_extractor"):
@@ -129,9 +129,9 @@ def test_four_llm_profiles_are_immutable_and_keep_sampling_defaults():
         assert profile["frequency_penalty"] is None
         assert profile["repeat_penalty"] == 1.15
 
-    assert minimax.EXTRACTOR_LLM_SETTINGS["reasoning_effort"] == "medium"
+    assert "reasoning_effort" not in minimax.EXTRACTOR_LLM_SETTINGS
     assert minimax.EXTRACTOR_LLM_SETTINGS["thinking_budget_tokens"] == 256
-    assert minimax.SMART_EXTRACTOR_LLM_SETTINGS["reasoning_effort"] == "high"
+    assert "reasoning_effort" not in minimax.SMART_EXTRACTOR_LLM_SETTINGS
     assert minimax.SMART_EXTRACTOR_LLM_SETTINGS["thinking_budget_tokens"] == 1024
 
 
@@ -146,7 +146,8 @@ def test_purpose_routes_are_a_disjoint_exhaustive_partition_of_text_calls():
 
     assert actual == EXPECTED_PROFILE_PURPOSES
     assert "visual_end_state" not in minimax.LLM_PURPOSE_PROFILES
-    assert minimax.VISION_LLM_SETTINGS["max_output_tokens"] == 2500
+    assert minimax.VISION_LLM_SETTINGS["max_output_tokens"] == 5000
+    assert minimax.VISION_LLM_SETTINGS["thinking_budget_tokens"] == 2500
     assert minimax.LLM_PURPOSE_MAX_OUTPUT_TOKENS["director_raw_scene_repair"] == 8192
 
 
@@ -183,7 +184,7 @@ def test_ask_llm_routes_each_purpose_to_its_standard_profile(
     request = post.call_args.kwargs["json"]
     assert request["temperature"] == profile["temperature"]
     assert request["seed"] == (777 if profile["seed"] is None else 42)
-    assert request["reasoning_effort"] == profile["reasoning_effort"]
+    assert "reasoning_effort" not in request
     assert request["thinking_budget_tokens"] == profile["thinking_budget_tokens"]
     assert seed.call_count == (1 if profile["seed"] is None else 0)
 
@@ -312,7 +313,7 @@ def test_unknown_purpose_uses_extractor_profile_and_default_budgets():
     request = post.call_args.kwargs["json"]
     assert request["temperature"] == 0
     assert request["seed"] == 42
-    assert request["reasoning_effort"] == "medium"
+    assert "reasoning_effort" not in request
     assert request["thinking_budget_tokens"] == 256
     assert request["max_tokens"] == minimax.LLM_DEFAULT_MAX_OUTPUT_TOKENS == 2048
 

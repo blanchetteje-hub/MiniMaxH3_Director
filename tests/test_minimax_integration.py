@@ -954,10 +954,7 @@ class LlmHostIntegrationTests(unittest.TestCase):
                 request_json[name],
                 minimax.SMART_CREATIVE_LLM_SETTINGS[name],
             )
-        self.assertEqual(
-            request_json["reasoning_effort"],
-            minimax.SMART_CREATIVE_LLM_SETTINGS["reasoning_effort"],
-        )
+        self.assertNotIn("reasoning_effort", request_json)
         self.assertEqual(
             request_json["thinking_budget_tokens"],
             minimax.SMART_CREATIVE_LLM_SETTINGS["thinking_budget_tokens"],

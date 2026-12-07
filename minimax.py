@@ -450,7 +450,6 @@ LLM_PURPOSE_PROFILES = MappingProxyType({
     purpose: MappingProxyType({
         **SETTINGS["llm"]["profiles"][entry["profile"]],
         "thinking_budget_tokens": entry["thinking_budget_tokens"],
-        "reasoning_effort": entry["reasoning_effort"],
     })
     for purpose, entry in SETTINGS["llm"]["purposes"].items()
 })
@@ -459,6 +458,7 @@ LLM_PURPOSE_PROFILES = MappingProxyType({
 LLM_PURPOSE_CONTEXT_TOKEN_BUDGETS = MappingProxyType({
     purpose: entry["context_token_budget"]
     for purpose, entry in SETTINGS["llm"]["purposes"].items()
+    if entry["context_token_budget"] != LLM_DEFAULT_CONTEXT_TOKEN_BUDGET
 })
 
 # Preserve task-specific response capacity independently from profile choice.
@@ -10772,7 +10772,6 @@ def ask_llm(
     repeat_penalty = llm_settings["repeat_penalty"]
     configured_seed = llm_settings.get("seed")
     seed = generate_random_llm_seed() if configured_seed is None else configured_seed
-    reasoning_effort = llm_settings["reasoning_effort"]
     thinking_budget_tokens = llm_settings["thinking_budget_tokens"]
     reasoning_budget_message = llm_settings["reasoning_budget_message"]
     enable_thinking = llm_settings["enable_thinking"]
@@ -10836,8 +10835,6 @@ def ask_llm(
                 chat_template_kwargs["enable_thinking"] = bool(enable_thinking)
             if chat_template_kwargs:
                 request_payload["chat_template_kwargs"] = chat_template_kwargs
-            if reasoning_effort is not None:
-                request_payload["reasoning_effort"] = str(reasoning_effort)
             if thinking_budget_tokens is not None:
                 request_payload["thinking_budget_tokens"] = int(
                     thinking_budget_tokens
@@ -10856,7 +10853,6 @@ def ask_llm(
                     "presence_penalty",
                     "frequency_penalty",
                     "repeat_penalty",
-                    "reasoning_effort",
                     "thinking_budget_tokens",
                     "reasoning_budget_message",
                 )
@@ -10884,7 +10880,7 @@ def ask_llm(
                 f"LLM request started: {request_label} "
                 f"(attempt {attempt}/{max_attempts}, "
                 f"~{estimated_input_tokens} input tokens, "
-                f"max {effective_max_tokens} output tokens).",
+                f"{thinking_budget_tokens} thinking tokens).",
                 flush=True,
             )
             response = requests.post(
@@ -31842,6 +31838,9 @@ def ask_vision_model(
         "seed": VISION_LLM_SETTINGS["seed"],
         "repeat_penalty": VISION_LLM_SETTINGS["repeat_penalty"],
         "max_tokens": VISION_LLM_SETTINGS["max_output_tokens"],
+        "thinking_budget_tokens": VISION_LLM_SETTINGS["thinking_budget_tokens"],
+        "reasoning_budget_message": VISION_LLM_SETTINGS["reasoning_budget_message"],
+        "chat_template_kwargs": {"enable_thinking": VISION_LLM_SETTINGS["enable_thinking"]},
     }
     if VISION_MODEL:
         payload["model"] = VISION_MODEL
@@ -31872,6 +31871,13 @@ def ask_vision_model(
             },
         )
         try:
+            console_log(
+                f"Vision LLM request started: visual_end_state "
+                f"(attempt {attempt}/{max_retries}, "
+                f"~{estimate_message_tokens(history_messages)} input text tokens plus {len(image_paths)} images, "
+                f"{payload['thinking_budget_tokens']} thinking tokens).",
+                flush=True,
+            )
             response = requests.post(
                 f"{VISION_LLM_HOST_URL}/v1/chat/completions",
                 json=payload,
