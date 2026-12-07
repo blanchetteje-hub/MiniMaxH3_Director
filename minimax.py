@@ -419,7 +419,8 @@ BEAT_PHASE_GENERATION_ATTEMPTS = BEAT_RETRY_ATTEMPTS
 BEAT_PROCESS_ATTEMPTS = BEAT_RETRY_ATTEMPTS
 
 DIRECTOR_RAW_SCENE_ATTEMPTS = SETTINGS["llm"]["defaults"]["DIRECTOR_RAW_SCENE_ATTEMPTS"]
-DIRECTOR_RAW_SCENE_REPAIR_ATTEMPTS = SETTINGS["llm"]["defaults"]["DIRECTOR_RAW_SCENE_REPAIR_ATTEMPTS"]
+LLM_REPAIR_ATTEMPTS = 1
+DIRECTOR_RAW_SCENE_REPAIR_ATTEMPTS = LLM_REPAIR_ATTEMPTS
 DIRECTOR_RAW_REFINER_ATTEMPTS = SETTINGS["llm"]["defaults"]["DIRECTOR_RAW_REFINER_ATTEMPTS"]
 
 BEAT_VALIDATION_STATE_VERSION = 3
@@ -10413,22 +10414,21 @@ def repair_json_with_llm(
         {"role": "user", "content": broken_json},
     ]
     last_error = None
-    for _attempt in range(LLM_CONNECTION_RETRIES):
+    for _attempt in range(LLM_REPAIR_ATTEMPTS):
         request_kwargs = {"response_format": None}
         if request is ask_llm:
             # The repair response is parsed below. Skipping ask_llm's normal
             # JSON handling prevents a malformed repair response from
-            # recursively starting another repair request. The outer repair
-            # loop still bounds content recovery, while ask_llm owns the
-            # ten-attempt transport budget.
+            # recursively starting another repair request. Repairs are single-shot,
+            # including transport failures.
             request_kwargs.update({
                 "parse_json_response": False,
-                "max_retries": LLM_CONNECTION_RETRIES,
+                "max_retries": LLM_REPAIR_ATTEMPTS,
                 "retry_delay": 0,
             })
-        if history_metadata:
+        if history_metadata or request is ask_llm:
             request_kwargs["history_metadata"] = {
-                **history_metadata,
+                **(history_metadata or {}),
                 "purpose": "json_repair",
             }
         try:
@@ -10444,7 +10444,7 @@ def repair_json_with_llm(
             last_error = error
 
     console_log(
-        f"WARNING: JSON repair failed after {LLM_CONNECTION_RETRIES} attempts; preserving the "
+        f"WARNING: JSON repair failed after {LLM_REPAIR_ATTEMPTS} attempt; preserving the "
         f"original malformed response: {last_error}"
     )
     return UnrepairedJSON(broken_json)
@@ -10856,8 +10856,9 @@ def ask_llm(
         "continuity_phase_2_h3_opening",
     }
     log_beat_response = history_purpose in response_history_purposes
+    is_repair_request = history_purpose == "json_repair" or history_purpose.endswith("_repair")
     attempt = 0
-    max_attempts = max(1, int(max_retries))
+    max_attempts = LLM_REPAIR_ATTEMPTS if is_repair_request else max(1, int(max_retries))
     while attempt < max_attempts:
         attempt += 1
         try:
@@ -10950,7 +10951,8 @@ def ask_llm(
                 # formatter can recover JSON or labeled plain text, so retry
                 # this request once without only that optional constraint.
                 if (
-                    "response_format" in request_payload
+                    not is_repair_request
+                    and "response_format" in request_payload
                     and _llm_host_rejected_response_format(response)
                 ):
                     console_log(
@@ -11030,7 +11032,7 @@ def ask_llm(
                     should_repair_json = (
                         response_format is not None or parse_json_response is True
                     )
-                    if should_repair_json and content.strip():
+                    if should_repair_json and content.strip() and not is_repair_request:
                         result = repair_json_with_llm(
                             content,
                             history_metadata=history_metadata,
@@ -11112,7 +11114,7 @@ def ask_llm(
             if attempt < max_attempts:
                 time.sleep(retry_delay)
 
-    if last_connection_error is not None and not received_response:
+    if last_connection_error is not None and not received_response and not is_repair_request:
         raise LLMConnectionError(
             f"LLM host could not be reached after {max_attempts} attempts. "
             f"Last error: {last_connection_error}"
@@ -15002,8 +15004,12 @@ def _run_forward_beat_validation(
         regenerate_candidate = False
         accepted = False
         last_issue = ""
+        repair_attempts = 0
         for validation_attempt in range(1, BEAT_RETRY_ATTEMPTS + 1):
             if validation_attempt > 1 and regenerate_candidate:
+                if repair_attempts >= LLM_REPAIR_ATTEMPTS:
+                    break
+                repair_attempts += 1
                 if candidate_factory is None:
                     candidate = planned_candidate
                 else:
@@ -16087,7 +16093,7 @@ def parse_macro_arc_majority_tail_repair_result(
     if isinstance(candidate, str):
         candidate = formatter.sanitize_generated_text(candidate)
         try:
-            candidate = parse_llm_json_content(candidate, llm_request=llm_request)
+            candidate = parse_llm_json_content(candidate, llm_request=llm_request, repair_on_failure=False)
             if isinstance(candidate, UnrepairedJSON):
                 return candidate
         except json.JSONDecodeError as error:
@@ -17426,6 +17432,7 @@ def parse_flat_arc_plan(
     total_segments,
     formatter=None,
     llm_request=None,
+    repair_on_failure=True,
 ):
     """Normalize flat ARC clip jobs into deterministic one-beat phase wrappers.
 
@@ -17439,7 +17446,7 @@ def parse_flat_arc_plan(
     if isinstance(candidate, str):
         candidate = formatter.sanitize_generated_text(candidate)
         try:
-            candidate = parse_llm_json_content(candidate, llm_request=llm_request)
+            candidate = parse_llm_json_content(candidate, llm_request=llm_request, repair_on_failure=repair_on_failure)
             if isinstance(candidate, UnrepairedJSON):
                 return candidate
         except json.JSONDecodeError as error:
@@ -18887,6 +18894,7 @@ def parse_generated_beats(
     enforce_content_validation=True,
     phrase_exclusions=(),
     llm_request=None,
+    repair_on_failure=True,
 ):
     if total_segments <= 0:
         raise ValueError("Beat generation requires at least one segment.")
@@ -18903,7 +18911,7 @@ def parse_generated_beats(
     if isinstance(candidate, str):
         candidate = formatter.sanitize_generated_text(candidate)
         try:
-            candidate = parse_llm_json_content(candidate, llm_request=llm_request)
+            candidate = parse_llm_json_content(candidate, llm_request=llm_request, repair_on_failure=repair_on_failure)
             if isinstance(candidate, UnrepairedJSON):
                 return candidate
         except json.JSONDecodeError:
@@ -20732,7 +20740,7 @@ def parse_story_beat_repair_result(raw_result, beat_number, llm_request=None):
     candidate = raw_result
     if isinstance(candidate, str):
         candidate = ACTIVE_FORMATTER.sanitize_generated_text(candidate)
-        candidate = parse_llm_json_content(candidate, llm_request=llm_request)
+        candidate = parse_llm_json_content(candidate, llm_request=llm_request, repair_on_failure=False)
     if not isinstance(candidate, dict) or set(candidate) != {
         "beat_number", "beat_text",
     }:
@@ -21277,6 +21285,7 @@ def generate_beats_from_story(
                 continue
 
             current_arc = macro_arc
+            repair_attempts = 0
             for validation_round in range(1, BEAT_RETRY_ATTEMPTS + 1):
                 try:
                     validation, parsed = request_macro_arc_validation(
@@ -21302,6 +21311,10 @@ def generate_beats_from_story(
                     "Macro arc validation: INVALID — " + " ".join(map(str, issues)),
                     flush=True,
                 )
+
+                if repair_attempts >= LLM_REPAIR_ATTEMPTS:
+                    break
+                repair_attempts += 1
 
                 # When focused majority evidence proves that only the final
                 # resolution beat falls outside an otherwise correctly sized
@@ -21359,14 +21372,16 @@ def generate_beats_from_story(
                         raise
                     except Exception as error:
                         console_log(
-                            "Focused ARC majority tail repair failed; falling back "
-                            f"to complete ARC repair: {error}",
+                            "Focused ARC majority tail repair failed; no further "
+                            f"repair will be attempted: {error}",
                             flush=True,
                         )
+                        last_error = str(error)
+                        break
 
                 repaired = None
                 repair_error = None
-                for repair_round in range(1, BEAT_RETRY_ATTEMPTS + 1):
+                for repair_round in range(1, LLM_REPAIR_ATTEMPTS + 1):
                     try:
                         console_log("Repairing macro arc.", flush=True)
                         repair_raw = llm_request(
@@ -21390,6 +21405,7 @@ def generate_beats_from_story(
                             repair_raw,
                             total_segments,
                             llm_request=llm_request,
+                            repair_on_failure=False,
                         )
                         if not isinstance(repaired, dict):
                             raise ValueError(
@@ -21401,8 +21417,8 @@ def generate_beats_from_story(
                     except Exception as error:
                         repair_error = error
                         console_log(
-                            f"Macro arc repair failed; retrying repair "
-                            f"({repair_round}/{BEAT_RETRY_ATTEMPTS}): {error}",
+                            f"Macro arc repair failed "
+                            f"({repair_round}/{LLM_REPAIR_ATTEMPTS}): {error}",
                             flush=True,
                         )
                 if repaired is None:
@@ -21700,6 +21716,7 @@ def generate_beats_from_story(
             expected_start=beat_number,
             phrase_exclusions=phrase_exclusions,
             llm_request=llm_request,
+            repair_on_failure=False,
         )
         console_log(f"Beat {beat_number} created: {regenerated[0]}", flush=True)
         return regenerated[0]
@@ -37326,7 +37343,7 @@ def build_director_raw_scene_repair_messages(raw_prompt, validation_errors):
 
 WORLD_STATE_EVENT_TYPES = ("move", "enter", "exit", "take", "put", "transfer", "consume", "modify", "release")
 WORLD_STATE_EVENT_FIELDS = ("action", "actor", "object", "source", "destination", "relation", "result")
-WORLD_STATE_EVENT_REPAIR_ATTEMPTS = 5
+WORLD_STATE_EVENT_REPAIR_ATTEMPTS = LLM_REPAIR_ATTEMPTS
 WORLD_STATE_EVENT_SYSTEM_PROMPT = """You extract physical events from a film scene.
 
 - Extract only events that explicitly change persistent physical state. Ignore ordinary activity and descriptions that do not establish a state change.
@@ -39058,9 +39075,9 @@ def request_segment_llm(bundle, beats, run_id, run_config):
         return messages
 
     request1_messages = request1_base_messages
+    raw_repair_attempt = 0
     for request1_attempt in range(1, DIRECTOR_RAW_SCENE_ATTEMPTS + 1):
         current_beat_text = str(bundle.get("current_beat_text") or "").strip()
-        raw_repair_attempt = 0
         regenerate_raw = False
         validator_metadata = {
             "run_id": run_id,
@@ -43132,15 +43149,11 @@ def main():
                             render_executor,
                             recovery_resume_segment=recovery_resume_segment,
                         )
-        except (LLMConnectionError, ComfyUIConnectionError):
-            # The only automatic fatal conditions: required external runtime is
-            # unreachable. Prompt-only mode never enters the ComfyUI path.
-            raise
         except KeyboardInterrupt:
             raise
         except SystemExit:
             # argparse exits are command-line usage handling, not generation
-            # failures. The three fatal runtime conditions are handled above.
+            # failures.
             raise
         except Exception as error:
             # Always resume at the first incomplete segment. If failure
@@ -43173,7 +43186,7 @@ def main():
                 "1", "true", "yes", "on"
             }:
                 traceback.print_exc()
-            time.sleep(1)
+            time.sleep(10 if isinstance(error, (LLMConnectionError, ComfyUIConnectionError)) else 1)
 
 
 if __name__ == "__main__":
