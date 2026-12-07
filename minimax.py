@@ -1,5 +1,9 @@
 import os
 import sys
+import json
+
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings.json"), encoding="utf-8") as _settings_file:
+    SETTINGS = json.load(_settings_file)
 
 
 def _delete_new_run_sources_at_startup():
@@ -7,7 +11,7 @@ def _delete_new_run_sources_at_startup():
     if "--new" not in sys.argv[1:]:
         return
     script_directory = os.path.dirname(os.path.abspath(__file__))
-    for filename in ("beats.txt", "story_arc.json"):
+    for filename in (SETTINGS["paths"]["BEATS_FILE"], SETTINGS["paths"]["STORY_ARC_FILE"]):
         try:
             os.remove(os.path.join(script_directory, filename))
         except FileNotFoundError:
@@ -24,7 +28,6 @@ import io
 import base64
 import copy
 import hashlib
-import json
 import math
 import re
 import secrets
@@ -103,7 +106,7 @@ ACTIVE_FORMATTER = GPTFormatter()
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
-CONSOLE_LOG_FILE = os.path.join(SCRIPT_DIR, "console_logs.txt")
+CONSOLE_LOG_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["CONSOLE_LOG_FILE"])
 CONSOLE_LOG_LOCK = threading.Lock()
 
 
@@ -128,7 +131,7 @@ def console_log(*values, sep=" ", end="\n", file=None, flush=False):
 LLM_HOST_URL = (
     os.environ.get("MINIMAX_LLM_HOST_URL")
     or os.environ.get("MINIMAX_LM_STUDIO_URL")
-    or "http://192.168.0.203:1234"
+    or SETTINGS["llm"]["defaults"]["host_url"]
 ).rstrip("/")
 
 VISION_LLM_HOST_URL = (
@@ -137,19 +140,19 @@ VISION_LLM_HOST_URL = (
     or LLM_HOST_URL
 ).rstrip("/")
 
-VISION_MODEL = os.environ.get("MINIMAX_VISION_MODEL", "").strip()
+VISION_MODEL = os.environ.get("MINIMAX_VISION_MODEL", SETTINGS["llm"]["defaults"]["vision_model"]).strip()
 
 COMFY_URL = os.environ.get(
     "MINIMAX_COMFY_URL",
-    "http://127.0.0.1:8188"
+    SETTINGS["comfyui"]["url"]
 ).rstrip("/")
 
 if os.name == "nt":
-    DEFAULT_COMFY_OUTPUT = r"H:\images\output"
-    DEFAULT_COMFY_INPUT = r"H:\images\input"
+    DEFAULT_COMFY_OUTPUT = SETTINGS["paths"]["comfy_output_windows"]
+    DEFAULT_COMFY_INPUT = SETTINGS["paths"]["comfy_input_windows"]
 else:
-    DEFAULT_COMFY_OUTPUT = os.path.expanduser("~/AI/ComfyUI/output")
-    DEFAULT_COMFY_INPUT = os.path.expanduser("~/AI/ComfyUI/input")
+    DEFAULT_COMFY_OUTPUT = os.path.expanduser(SETTINGS["paths"]["comfy_output_posix"])
+    DEFAULT_COMFY_INPUT = os.path.expanduser(SETTINGS["paths"]["comfy_input_posix"])
 
 COMFY_OUTPUT = os.path.abspath(
     os.path.expandvars(
@@ -178,7 +181,7 @@ COMFY_ROOT = os.path.abspath(
     )
 )
 
-LORA_DIRECTORY = "/mnt/h/StableDiffusion/loras"
+LORA_DIRECTORY = SETTINGS["paths"]["LORA_DIRECTORY"]
 
 VIDEO_OUTPUT = os.path.abspath(
     os.path.expandvars(
@@ -198,45 +201,45 @@ STATE_MEDIA_OUTPUT = os.path.join(VIDEO_OUTPUT, "state")
 
 CONTINUATION_FRAME_OUTPUT = os.path.join(VIDEO_OUTPUT, "continuation_frames")
 
-INITIAL_WORKFLOW_FILE = os.path.join(SCRIPT_DIR, "Minimax_auto_API.json")
+INITIAL_WORKFLOW_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["INITIAL_WORKFLOW_FILE"])
 
-APPEND_WORKFLOW_FILE = os.path.join(SCRIPT_DIR, "Minimax_auto_append_API.json")
+APPEND_WORKFLOW_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["APPEND_WORKFLOW_FILE"])
 
-REFRESH_WORKFLOW_FILE = os.path.join(SCRIPT_DIR, "Minimax_auto_refresh_API.json")
+REFRESH_WORKFLOW_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["REFRESH_WORKFLOW_FILE"])
 
-REPAIR_WORKFLOW_FILE = os.path.join(SCRIPT_DIR, "Minimax_auto_repair_API.json")
+REPAIR_WORKFLOW_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["REPAIR_WORKFLOW_FILE"])
 
-STORY_FILE = os.path.join(SCRIPT_DIR, "story.txt")
+STORY_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["STORY_FILE"])
 
-STORY_ARC_FILE = os.path.join(SCRIPT_DIR, "story_arc.json")
+STORY_ARC_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["STORY_ARC_FILE"])
 
 STORY_ARC_HASH_FILE = STORY_ARC_FILE + ".sha256"
 
-BEATS_FILE = os.path.join(SCRIPT_DIR, "beats.txt")
+BEATS_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["BEATS_FILE"])
 
-PHRASE_EXCLUSIONS_FILE = os.path.join(SCRIPT_DIR, "phrase_exclusions.txt")
+PHRASE_EXCLUSIONS_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["PHRASE_EXCLUSIONS_FILE"])
 
-ADDITIONAL_STATES_FILE = os.path.join(SCRIPT_DIR, "additional_states.txt")
+ADDITIONAL_STATES_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["ADDITIONAL_STATES_FILE"])
 
-APPEND_SYSTEM_PROMPT_FILE = os.path.join(SCRIPT_DIR, "append_system_prompt.txt")
+APPEND_SYSTEM_PROMPT_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["APPEND_SYSTEM_PROMPT_FILE"])
 
-SUBJECT_DEFINITIONS_FILE = os.path.join(SCRIPT_DIR, "subjects.txt")
+SUBJECT_DEFINITIONS_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["SUBJECT_DEFINITIONS_FILE"])
 
-CANONICAL_DATA_FILE = os.path.join(SCRIPT_DIR, "canonical_data.txt")
+CANONICAL_DATA_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["CANONICAL_DATA_FILE"])
 
-CHARACTER_CANON_FILE = os.path.join(SCRIPT_DIR, "character_canon.json")
+CHARACTER_CANON_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["CHARACTER_CANON_FILE"])
 
-GENERATION_STATE_FILE = os.path.join(SCRIPT_DIR, "generation_state.json")
+GENERATION_STATE_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["GENERATION_STATE_FILE"])
 
-PROMPT_HISTORY_FILE = os.path.join(SCRIPT_DIR, "prompt_history.txt")
+PROMPT_HISTORY_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["PROMPT_HISTORY_FILE"])
 
-GENERATED_PROMPTS_FILE = os.path.join(SCRIPT_DIR, "generated_prompts.txt")
+GENERATED_PROMPTS_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["GENERATED_PROMPTS_FILE"])
 
 # Derived narrative used by the experimental summary -> story -> beats path.
-EXPANDED_STORY_FILE = os.path.join(SCRIPT_DIR, "expanded_story.txt")
+EXPANDED_STORY_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["EXPANDED_STORY_FILE"])
 
-DEFAULT_GENERATED_PROMPT_SEGMENT_LENGTH = 8.0
-DEFAULT_GENERATED_PROMPT_MEGAPIXELS = 0.5
+DEFAULT_GENERATED_PROMPT_SEGMENT_LENGTH = SETTINGS["runtime"]["DEFAULT_GENERATED_PROMPT_SEGMENT_LENGTH"]
+DEFAULT_GENERATED_PROMPT_MEGAPIXELS = SETTINGS["runtime"]["DEFAULT_GENERATED_PROMPT_MEGAPIXELS"]
 
 FINAL_VIDEO = os.path.join(VIDEO_OUTPUT, "final.mp4")
 
@@ -253,70 +256,70 @@ _WINDOWS_JOB_HANDLE = None
 # Frame timing, retry policy, seeds, and visual-request limits.
 # ------------------------------------------------------------
 
-FRAME_RATE = 24
+FRAME_RATE = SETTINGS["video"]["FRAME_RATE"]
 
-TRIM_FRAMES_AFTER_FIRST = 2
+TRIM_FRAMES_AFTER_FIRST = SETTINGS["video"]["TRIM_FRAMES_AFTER_FIRST"]
 
 TRIM_SECONDS_AFTER_FIRST = TRIM_FRAMES_AFTER_FIRST / FRAME_RATE
 
 # Repair's legacy previous-video reference remains bounded at 56 frames.
 # Normal append continuation no longer uses Ref2V for the previous clip.
-REFERENCE_VIDEO_CONTEXT_FRAMES = 56
+REFERENCE_VIDEO_CONTEXT_FRAMES = SETTINGS["video"]["REFERENCE_VIDEO_CONTEXT_FRAMES"]
 
 # Native Add Guide continuation pins exactly 22 previous frames (~0.92s) at
 # the head of each append render.
-APPEND_GUIDE_CONTEXT_FRAMES = 22
+APPEND_GUIDE_CONTEXT_FRAMES = SETTINGS["video"]["APPEND_GUIDE_CONTEXT_FRAMES"]
 APPEND_GUIDE_CONTEXT_SECONDS = APPEND_GUIDE_CONTEXT_FRAMES / FRAME_RATE
 
 # One short static-environment reference is rendered before story Segment 1 and
 # reused for the complete run. It is never stitched into the story video.
-LOCATION_REFERENCE_DURATION_SECONDS = 3.0
-LOCATION_REFERENCE_REFRESH_SAMPLE_FRAMES = 4
+LOCATION_REFERENCE_DURATION_SECONDS = SETTINGS["video"]["LOCATION_REFERENCE_DURATION_SECONDS"]
+LOCATION_REFERENCE_REFRESH_SAMPLE_FRAMES = SETTINGS["video"]["LOCATION_REFERENCE_REFRESH_SAMPLE_FRAMES"]
 
 # Character wardrobe references use the same isolated H3 render path as the
 # location reference, but produce one front-facing second and sample its
 # midpoint into an ordinary Picture reference.
-CHARACTER_REFERENCE_DURATION_SECONDS = 0.5
-CHARACTER_REFERENCE_SAMPLE_SECONDS = 0.25
-CHARACTER_REFERENCE_ASPECT_WIDTH = 13
-CHARACTER_REFERENCE_ASPECT_HEIGHT = 19
-CHARACTER_REFERENCE_RATIO_SCALE_MULTIPLE = 16
+CHARACTER_REFERENCE_DURATION_SECONDS = SETTINGS["video"]["CHARACTER_REFERENCE_DURATION_SECONDS"]
+CHARACTER_REFERENCE_SAMPLE_SECONDS = SETTINGS["video"]["CHARACTER_REFERENCE_SAMPLE_SECONDS"]
+CHARACTER_REFERENCE_ASPECT_WIDTH = SETTINGS["video"]["CHARACTER_REFERENCE_ASPECT_WIDTH"]
+CHARACTER_REFERENCE_ASPECT_HEIGHT = SETTINGS["video"]["CHARACTER_REFERENCE_ASPECT_HEIGHT"]
+CHARACTER_REFERENCE_RATIO_SCALE_MULTIPLE = SETTINGS["video"]["CHARACTER_REFERENCE_RATIO_SCALE_MULTIPLE"]
 
 # Clean refresh is intentionally different: it keeps the proven short latent
 # context window so the refresh boundary can reset accumulated generation drift.
-REFRESH_CONTEXT_FRAMES = 22
+REFRESH_CONTEXT_FRAMES = SETTINGS["video"]["REFRESH_CONTEXT_FRAMES"]
 
-DEFAULT_CONTEXT_FRAMES = 7
+DEFAULT_CONTEXT_FRAMES = SETTINGS["video"]["DEFAULT_CONTEXT_FRAMES"]
 
-MAX_COMFY_SEED = (2 ** 63) - 1
+MAX_COMFY_SEED = int(SETTINGS["video"]["MAX_COMFY_SEED"])
 
-MAX_LLM_SEED = (2 ** 31) - 1
+MAX_LLM_SEED = SETTINGS["video"]["MAX_LLM_SEED"]
 
-COMFY_QUEUE_RETRIES = 10
+COMFY_QUEUE_RETRIES = SETTINGS["video"]["COMFY_QUEUE_RETRIES"]
 
-COMFY_QUEUE_RETRY_DELAY = 10
+COMFY_QUEUE_RETRY_DELAY = SETTINGS["video"]["COMFY_QUEUE_RETRY_DELAY"]
 
-COMFY_HISTORY_MAX_ERRORS = 10
+COMFY_HISTORY_MAX_ERRORS = SETTINGS["video"]["COMFY_HISTORY_MAX_ERRORS"]
 
-COMFY_HISTORY_RETRY_DELAY = 10
+COMFY_HISTORY_RETRY_DELAY = SETTINGS["video"]["COMFY_HISTORY_RETRY_DELAY"]
 
-COMFY_RENDER_TIMEOUT = 15 * 60
+COMFY_RENDER_TIMEOUT = SETTINGS["video"]["COMFY_RENDER_TIMEOUT"]
 
-COMFY_RENDER_RETRIES = 10
+COMFY_RENDER_RETRIES = SETTINGS["video"]["COMFY_RENDER_RETRIES"]
 
-COMFY_RETRY_MEGAPIXEL_STEP = 0.02
+COMFY_RETRY_MEGAPIXEL_STEP = SETTINGS["video"]["COMFY_RETRY_MEGAPIXEL_STEP"]
 
-RESUME_CHECKPOINT_WAIT_SECONDS = 30
+RESUME_CHECKPOINT_WAIT_SECONDS = SETTINGS["video"]["RESUME_CHECKPOINT_WAIT_SECONDS"]
 
-RESUME_CHECKPOINT_POLL_SECONDS = 0.25
+RESUME_CHECKPOINT_POLL_SECONDS = SETTINGS["video"]["RESUME_CHECKPOINT_POLL_SECONDS"]
 
 CONTINUITY_STATE_VERSION = 5
 
-VISION_END_FRAME_OFFSETS = (8, 4, 0)
+VISION_END_FRAME_OFFSETS = tuple(SETTINGS["video"]["VISION_END_FRAME_OFFSETS"])
 
-VISION_REQUEST_RETRIES = 10
+VISION_REQUEST_RETRIES = SETTINGS["video"]["VISION_REQUEST_RETRIES"]
 
-VISION_REQUEST_MAX_TOKENS = 2500
+VISION_REQUEST_MAX_TOKENS = SETTINGS["video"]["VISION_REQUEST_MAX_TOKENS"]
 
 # ------------------------------------------------------------
 # CONTINUITY AND SUBJECT STATE SCHEMA
@@ -387,246 +390,81 @@ SUBJECT_LIST_FIELDS = (
 
 # GPT-20B local runtime is configured with an 8192-token context window.
 # Keep input below this so there is real room for the model's completion.
-LLM_CONTEXT_TOKEN_BUDGET = 8192
+LLM_CONTEXT_TOKEN_BUDGET = SETTINGS["llm"]["defaults"]["LLM_CONTEXT_TOKEN_BUDGET"]
 # The experimental summary -> story -> beats path is intended for models with
 # long context. Other production calls retain the proven 8192-token budget.
-STORY_PIPELINE_CONTEXT_TOKEN_BUDGET = 60000
-LLM_CONTEXT_SAFETY_TOKENS = 128
-LLM_MIN_COMPLETION_TOKENS = 256
-LLM_INPUT_TOKEN_BUDGET = 4500
+STORY_PIPELINE_CONTEXT_TOKEN_BUDGET = SETTINGS["llm"]["defaults"]["STORY_PIPELINE_CONTEXT_TOKEN_BUDGET"]
+LLM_CONTEXT_SAFETY_TOKENS = SETTINGS["llm"]["defaults"]["LLM_CONTEXT_SAFETY_TOKENS"]
+LLM_MIN_COMPLETION_TOKENS = SETTINGS["llm"]["defaults"]["LLM_MIN_COMPLETION_TOKENS"]
+LLM_INPUT_TOKEN_BUDGET = SETTINGS["llm"]["defaults"]["LLM_INPUT_TOKEN_BUDGET"]
 
-CHARS_PER_TOKEN_ESTIMATE = 3.5
+CHARS_PER_TOKEN_ESTIMATE = SETTINGS["llm"]["defaults"]["CHARS_PER_TOKEN_ESTIMATE"]
 
-STORY_CONTEXT_MAX_CHARS = 7000
+STORY_CONTEXT_MAX_CHARS = SETTINGS["llm"]["defaults"]["STORY_CONTEXT_MAX_CHARS"]
 
-DEFAULT_BEAT_LOOKAHEAD = 1
+DEFAULT_BEAT_LOOKAHEAD = SETTINGS["llm"]["defaults"]["DEFAULT_BEAT_LOOKAHEAD"]
 
-RECENT_SEGMENTS_MAX = 1
+RECENT_SEGMENTS_MAX = SETTINGS["llm"]["defaults"]["RECENT_SEGMENTS_MAX"]
 
-DIALOGUE_HISTORY_SEGMENTS_MAX = 5
+DIALOGUE_HISTORY_SEGMENTS_MAX = SETTINGS["llm"]["defaults"]["DIALOGUE_HISTORY_SEGMENTS_MAX"]
 
-SUMMARY_CONTENT_ATTEMPTS = 3
+SUMMARY_CONTENT_ATTEMPTS = SETTINGS["llm"]["defaults"]["SUMMARY_CONTENT_ATTEMPTS"]
 
-LLM_CONNECTION_RETRIES = 10
+LLM_CONNECTION_RETRIES = SETTINGS["llm"]["defaults"]["LLM_CONNECTION_RETRIES"]
 
-BEAT_RETRY_ATTEMPTS = 10
+BEAT_RETRY_ATTEMPTS = SETTINGS["llm"]["defaults"]["BEAT_RETRY_ATTEMPTS"]
 
 BEAT_PHASE_GENERATION_ATTEMPTS = BEAT_RETRY_ATTEMPTS
 
 BEAT_PROCESS_ATTEMPTS = BEAT_RETRY_ATTEMPTS
 
-DIRECTOR_RAW_SCENE_ATTEMPTS = 5
-DIRECTOR_RAW_SCENE_REPAIR_ATTEMPTS = 5
-DIRECTOR_RAW_REFINER_ATTEMPTS = 3
+DIRECTOR_RAW_SCENE_ATTEMPTS = SETTINGS["llm"]["defaults"]["DIRECTOR_RAW_SCENE_ATTEMPTS"]
+DIRECTOR_RAW_SCENE_REPAIR_ATTEMPTS = SETTINGS["llm"]["defaults"]["DIRECTOR_RAW_SCENE_REPAIR_ATTEMPTS"]
+DIRECTOR_RAW_REFINER_ATTEMPTS = SETTINGS["llm"]["defaults"]["DIRECTOR_RAW_REFINER_ATTEMPTS"]
 
 BEAT_VALIDATION_STATE_VERSION = 3
 
 # LLM request settings are selected only by the work being performed.
 # Model/formatter choice must never change sampling, reasoning, prompt transport,
 # or validator behavior.
-BENCHMARK_SEED = 42
-VISION_LLM_SETTINGS = MappingProxyType({
-    "temperature": 0,
-    "seed": BENCHMARK_SEED,
-    "repeat_penalty": 1.15,
-    "max_output_tokens": VISION_REQUEST_MAX_TOKENS,
-})
-DEFAULT_VISUAL_STYLE = "Live-action cinematic"
-DEFAULT_REFRESH_INTERVAL = 999
-REASONING_BUDGET_MESSAGE = ". Enough thinking, now answer."
+BENCHMARK_SEED = SETTINGS["llm"]["defaults"]["BENCHMARK_SEED"]
+VISION_LLM_SETTINGS = MappingProxyType({**SETTINGS["llm"]["vision"], "max_output_tokens": VISION_REQUEST_MAX_TOKENS})
+DEFAULT_VISUAL_STYLE = SETTINGS["llm"]["defaults"]["DEFAULT_VISUAL_STYLE"]
+DEFAULT_REFRESH_INTERVAL = SETTINGS["llm"]["defaults"]["DEFAULT_REFRESH_INTERVAL"]
+REASONING_BUDGET_MESSAGE = SETTINGS["llm"]["defaults"]["REASONING_BUDGET_MESSAGE"]
 
-CREATIVE_LLM_SETTINGS = MappingProxyType({
-    "temperature": 0.6,
-    "top_p": 0.95,
-    "top_k": 0,
-    "min_p": 0.05,
-    "presence_penalty": 0.0,
-    "frequency_penalty": 0.0,
-    "repeat_penalty": 1.15,
-    "seed": None,
-    "reasoning_effort": "medium",
-    "thinking_budget_tokens": 256,
-    "reasoning_budget_message": REASONING_BUDGET_MESSAGE,
-    "enable_thinking": True,
-})
+CREATIVE_LLM_SETTINGS = MappingProxyType(SETTINGS["llm"]["profiles"]["CREATIVE_LLM_SETTINGS"])
 
-SMART_CREATIVE_LLM_SETTINGS = MappingProxyType({
-    "temperature": 0.6,
-    "top_p": 0.95,
-    "top_k": 0,
-    "min_p": 0.05,
-    "presence_penalty": 0.0,
-    "frequency_penalty": 0.0,
-    "repeat_penalty": 1.15,
-    "seed": None,
-    "reasoning_effort": "high",
-    "thinking_budget_tokens": 1024,
-    "reasoning_budget_message": REASONING_BUDGET_MESSAGE,
-    "enable_thinking": True,
-})
+SMART_CREATIVE_LLM_SETTINGS = MappingProxyType(SETTINGS["llm"]["profiles"]["SMART_CREATIVE_LLM_SETTINGS"])
 
-EXTRACTOR_LLM_SETTINGS = MappingProxyType({
-    "temperature": 0,
-    "top_p": None,
-    "top_k": None,
-    "min_p": None,
-    "presence_penalty": None,
-    "frequency_penalty": None,
-    "repeat_penalty": 1.15,
-    "seed": BENCHMARK_SEED,
-    "reasoning_effort": "medium",
-    "thinking_budget_tokens": 256,
-    "reasoning_budget_message": REASONING_BUDGET_MESSAGE,
-    "enable_thinking": True,
-})
+EXTRACTOR_LLM_SETTINGS = MappingProxyType(SETTINGS["llm"]["profiles"]["EXTRACTOR_LLM_SETTINGS"])
 
-SMART_EXTRACTOR_LLM_SETTINGS = MappingProxyType({
-    "temperature": 0,
-    "top_p": None,
-    "top_k": None,
-    "min_p": None,
-    "presence_penalty": None,
-    "frequency_penalty": None,
-    "repeat_penalty": 1.15,
-    "seed": BENCHMARK_SEED,
-    "reasoning_effort": "high",
-    "thinking_budget_tokens": 1024,
-    "reasoning_budget_message": REASONING_BUDGET_MESSAGE,
-    "enable_thinking": True,
-})
+SMART_EXTRACTOR_LLM_SETTINGS = MappingProxyType(SETTINGS["llm"]["profiles"]["SMART_EXTRACTOR_LLM_SETTINGS"])
 
-LLM_DEFAULT_MAX_OUTPUT_TOKENS = 2048
+LLM_DEFAULT_MAX_OUTPUT_TOKENS = SETTINGS["llm"]["defaults"]["LLM_DEFAULT_MAX_OUTPUT_TOKENS"]
 LLM_DEFAULT_CONTEXT_TOKEN_BUDGET = LLM_CONTEXT_TOKEN_BUDGET
 
 # Purpose selects only one of the four sampling/reasoning profiles. Context and
 # output limits are independent request requirements below.
 LLM_PURPOSE_PROFILES = MappingProxyType({
-    "story_expansion": SMART_CREATIVE_LLM_SETTINGS,
-    "story_to_beats": SMART_EXTRACTOR_LLM_SETTINGS,
-    "story_to_beats_repair": SMART_EXTRACTOR_LLM_SETTINGS,
-    "character_canon": SMART_CREATIVE_LLM_SETTINGS,
-    "story_subject_wardrobe_extract": SMART_CREATIVE_LLM_SETTINGS,
-    "story_location_extract": EXTRACTOR_LLM_SETTINGS,
-    "static_setting_extract": EXTRACTOR_LLM_SETTINGS,
-    "story_setting_spatial_refine": SMART_CREATIVE_LLM_SETTINGS,
-    "story_setting_extract": SMART_EXTRACTOR_LLM_SETTINGS,
-    "source_unit_terminal": SMART_EXTRACTOR_LLM_SETTINGS,
-    "source_unit_hard_reset": SMART_EXTRACTOR_LLM_SETTINGS,
-    "source_unit_split_gate": SMART_EXTRACTOR_LLM_SETTINGS,
-    "source_unit_cut_choice": SMART_EXTRACTOR_LLM_SETTINGS,
-    "source_unit_visible_responsibility": SMART_EXTRACTOR_LLM_SETTINGS,
-    "source_unit_local_relation": SMART_EXTRACTOR_LLM_SETTINGS,
-    "director_raw_scene_subject_resolution": SMART_EXTRACTOR_LLM_SETTINGS,
-    "registered_subject_story_start_presence": SMART_EXTRACTOR_LLM_SETTINGS,
-    "world_state_current_segment_subjects": SMART_EXTRACTOR_LLM_SETTINGS,
-    "world_state_current_segment_props": SMART_EXTRACTOR_LLM_SETTINGS,
-    "source_unit_state_effects": SMART_EXTRACTOR_LLM_SETTINGS,
-    "macro_arc_create": SMART_CREATIVE_LLM_SETTINGS,
-    "macro_arc_validate": SMART_EXTRACTOR_LLM_SETTINGS,
-    "macro_arc_majority_validate": SMART_EXTRACTOR_LLM_SETTINGS,
-    "macro_arc_majority_tail_repair": SMART_CREATIVE_LLM_SETTINGS,
-    "macro_arc_repair": SMART_CREATIVE_LLM_SETTINGS,
-    "beat_generation": SMART_CREATIVE_LLM_SETTINGS,
-    "beat_story_validation": SMART_EXTRACTOR_LLM_SETTINGS,
-    "beat_state_validation": SMART_EXTRACTOR_LLM_SETTINGS,
-    "beat_destination_presence_extract": EXTRACTOR_LLM_SETTINGS,
-    "beat_finite_endpoint_extract": EXTRACTOR_LLM_SETTINGS,
-    "beat_coherence_validation": SMART_EXTRACTOR_LLM_SETTINGS,
-    "beat_repair": SMART_CREATIVE_LLM_SETTINGS,
-    "accepted_beat_state_extract": EXTRACTOR_LLM_SETTINGS,
-    "director_raw_scene_creative": SMART_CREATIVE_LLM_SETTINGS,
-    "add_scene_timing_refiner": SMART_EXTRACTOR_LLM_SETTINGS,
-    "add_camera_refiner": SMART_CREATIVE_LLM_SETTINGS,
-    "director_raw_scene_repair": SMART_EXTRACTOR_LLM_SETTINGS,
-    "director_world_state_events": SMART_EXTRACTOR_LLM_SETTINGS,
-    "director_world_state_events_repair": SMART_EXTRACTOR_LLM_SETTINGS,
-    "director_raw_scene_physical": SMART_EXTRACTOR_LLM_SETTINGS,
-    "director_raw_scene_prop_state": SMART_EXTRACTOR_LLM_SETTINGS,
-    "validate_timing_valid": SMART_EXTRACTOR_LLM_SETTINGS,
-    "director_raw_scene_pronoun_resolution": EXTRACTOR_LLM_SETTINGS,
-    "director_raw_scene_visible_subject_resolution": SMART_EXTRACTOR_LLM_SETTINGS,
-    "director_h3_soundscape": CREATIVE_LLM_SETTINGS,
-    "director_h3_music": CREATIVE_LLM_SETTINGS,
-    "continuity_attachment_extract": EXTRACTOR_LLM_SETTINGS,
-    "continuity_combined_reduced_state": SMART_EXTRACTOR_LLM_SETTINGS,
-    "continuity_state_validation": SMART_EXTRACTOR_LLM_SETTINGS,
-    "continuity_phase_2_h3_opening": EXTRACTOR_LLM_SETTINGS,
-    "combined_continuity": SMART_EXTRACTOR_LLM_SETTINGS,
-    "subject_continuity": SMART_EXTRACTOR_LLM_SETTINGS,
-    "final_h3_action_preservation": SMART_EXTRACTOR_LLM_SETTINGS,
-    "json_repair": EXTRACTOR_LLM_SETTINGS,
-    "director_h3_formatter": EXTRACTOR_LLM_SETTINGS,
-    "director_raw_scene_coherence": SMART_EXTRACTOR_LLM_SETTINGS,
-    "beat_instruction_review": SMART_EXTRACTOR_LLM_SETTINGS,
+    purpose: MappingProxyType({
+        **SETTINGS["llm"]["profiles"][entry["profile"]],
+        "thinking_budget_tokens": entry["thinking_budget_tokens"],
+        "reasoning_effort": entry["reasoning_effort"],
+    })
+    for purpose, entry in SETTINGS["llm"]["purposes"].items()
 })
 
 # Long story-pipeline inputs use larger contexts without creating more profiles.
 LLM_PURPOSE_CONTEXT_TOKEN_BUDGETS = MappingProxyType({
-    "story_expansion": STORY_PIPELINE_CONTEXT_TOKEN_BUDGET,
-    "story_to_beats": STORY_PIPELINE_CONTEXT_TOKEN_BUDGET,
-    "story_to_beats_repair": STORY_PIPELINE_CONTEXT_TOKEN_BUDGET,
-    "registered_subject_story_start_presence": STORY_PIPELINE_CONTEXT_TOKEN_BUDGET,
+    purpose: entry["context_token_budget"]
+    for purpose, entry in SETTINGS["llm"]["purposes"].items()
 })
 
 # Preserve task-specific response capacity independently from profile choice.
 LLM_PURPOSE_MAX_OUTPUT_TOKENS = MappingProxyType({
-    "story_expansion": 12000,
-    "story_to_beats": 4096,
-    "story_to_beats_repair": 4096,
-    "character_canon": 8192,
-    "story_subject_wardrobe_extract": 8192,
-    "story_location_extract": 8192,
-    "static_setting_extract": 8192,
-    "macro_arc_create": 8192,
-    "macro_arc_majority_tail_repair": 8192,
-    "macro_arc_repair": 8192,
-    "beat_generation": 8192,
-    "beat_repair": 8192,
-    "director_raw_scene_creative": 8192,
-    "add_scene_timing_refiner": 8192,
-    "add_camera_refiner": 8192,
-    "director_raw_scene_repair": 8192,
-    "director_world_state_events": 4096,
-    "director_world_state_events_repair": 4096,
-    "director_h3_music": 512,
-    "story_setting_spatial_refine": 3072,
-    "story_setting_extract": 4096,
-    "director_raw_scene_subject_resolution": 4096,
-    "world_state_current_segment_subjects": 4096,
-    "world_state_current_segment_props": 4096,
-    "registered_subject_story_start_presence": 2048,
-    "accepted_beat_state_extract": 2048,
-    "beat_coherence_validation": 2048,
-    "beat_destination_presence_extract": 2048,
-    "beat_finite_endpoint_extract": 2048,
-    "beat_instruction_review": 2048,
-    "beat_story_validation": 4096,
-    "beat_state_validation": 2048,
-    "combined_continuity": 2048,
-    "continuity_attachment_extract": 2048,
-    "continuity_combined_reduced_state": 2048,
-    "continuity_phase_2_h3_opening": 2048,
-    "director_h3_soundscape": 2048,
-    "director_h3_formatter": 2048,
-    "director_raw_scene_coherence": 2048,
-    "director_raw_scene_physical": 3072,
-    "director_raw_scene_prop_state": 2048,
-    "validate_timing_valid": 4096,
-    "director_raw_scene_pronoun_resolution": 2048,
-    "director_raw_scene_visible_subject_resolution": 3172,
-    "final_h3_action_preservation": 2048,
-    "json_repair": 2048,
-    "macro_arc_majority_validate": 2048,
-    "macro_arc_validate": 2048,
-    "source_unit_state_effects": 2048,
-    "source_unit_terminal": 2048,
-    "source_unit_hard_reset": 2048,
-    "source_unit_split_gate": 2048,
-    "source_unit_cut_choice": 2048,
-    "source_unit_visible_responsibility": 2048,
-    "source_unit_local_relation": 2048,
-    "subject_continuity": 2048,
-    "continuity_state_validation": 2048,
+    purpose: entry["max_tokens"]
+    for purpose, entry in SETTINGS["llm"]["purposes"].items()
 })
 
 CONTINUITY_REJECT_UNEVIDENCED_STRUCTURAL_CHANGES = os.environ.get(
@@ -638,51 +476,51 @@ CONTINUITY_REJECT_UNEVIDENCED_STRUCTURAL_CHANGES = os.environ.get(
 # Stable workflow node titles and reference-image runtime overrides.
 # ------------------------------------------------------------
 
-DURATION_NODE_NAME = "Length"
-DURATION_NODE_CLASS = "FloatConstant"
-REPAIR_DURATION_NODE_NAME = "Float (duration)"
-REPAIR_DURATION_NODE_CLASS = "PrimitiveFloat"
+DURATION_NODE_NAME = SETTINGS["comfyui"]["nodes"]["DURATION_NODE_NAME"]
+DURATION_NODE_CLASS = SETTINGS["comfyui"]["nodes"]["DURATION_NODE_CLASS"]
+REPAIR_DURATION_NODE_NAME = SETTINGS["comfyui"]["nodes"]["REPAIR_DURATION_NODE_NAME"]
+REPAIR_DURATION_NODE_CLASS = SETTINGS["comfyui"]["nodes"]["REPAIR_DURATION_NODE_CLASS"]
 
-PROMPT_NODE_NAME = "Prompt"
+PROMPT_NODE_NAME = SETTINGS["comfyui"]["nodes"]["PROMPT_NODE_NAME"]
 
-NOISE_NODE_NAME = "RandomNoise"
+NOISE_NODE_NAME = SETTINGS["comfyui"]["nodes"]["NOISE_NODE_NAME"]
 
-SAVE_VIDEO_NODE_NAME = "Save Video"
+SAVE_VIDEO_NODE_NAME = SETTINGS["comfyui"]["nodes"]["SAVE_VIDEO_NODE_NAME"]
 
-SAVE_CONTINUATION_VIDEO_NODE_NAME = "Save Continuation Frames"
+SAVE_CONTINUATION_VIDEO_NODE_NAME = SETTINGS["comfyui"]["nodes"]["SAVE_CONTINUATION_VIDEO_NODE_NAME"]
 
-LORA_NODE_NAME = "Load LoRA"
+LORA_NODE_NAME = SETTINGS["comfyui"]["nodes"]["LORA_NODE_NAME"]
 
-RESOLUTION_NODE_NAME = "Resolution Selector"
+RESOLUTION_NODE_NAME = SETTINGS["comfyui"]["nodes"]["RESOLUTION_NODE_NAME"]
 
-SCHEDULER_NODE_NAME = "BasicScheduler"
+SCHEDULER_NODE_NAME = SETTINGS["comfyui"]["nodes"]["SCHEDULER_NODE_NAME"]
 
-MATH_NODE_NAME = "Math Expression"
+MATH_NODE_NAME = SETTINGS["comfyui"]["nodes"]["MATH_NODE_NAME"]
 
-LOAD_VIDEO_NODE_NAME = "Load Video (Path) 🎥🅥🅗🅢"
-LOCATION_REFERENCE_VIDEO_NODE_NAME = "Location Reference Video"
+LOAD_VIDEO_NODE_NAME = SETTINGS["comfyui"]["nodes"]["LOAD_VIDEO_NODE_NAME"]
+LOCATION_REFERENCE_VIDEO_NODE_NAME = SETTINGS["comfyui"]["nodes"]["LOCATION_REFERENCE_VIDEO_NODE_NAME"]
 
 REFRESH_LOAD_VIDEO_NODE_NAME = LOAD_VIDEO_NODE_NAME
 
-CONDITIONER_NODE_NAME = "Conditioner"
-H3_GUIDE_NODE_NAME = "Add Guide for MiniMax H3"
-VIDEO_VAE_NODE_NAME = "Load Video VAE"
-AUDIO_VAE_NODE_NAME = "Load Audio VAE"
-QUALITY_NODE_NAME = "Quality"
-STEPS_NODE_NAME = "Steps"
+CONDITIONER_NODE_NAME = SETTINGS["comfyui"]["nodes"]["CONDITIONER_NODE_NAME"]
+H3_GUIDE_NODE_NAME = SETTINGS["comfyui"]["nodes"]["H3_GUIDE_NODE_NAME"]
+VIDEO_VAE_NODE_NAME = SETTINGS["comfyui"]["nodes"]["VIDEO_VAE_NODE_NAME"]
+AUDIO_VAE_NODE_NAME = SETTINGS["comfyui"]["nodes"]["AUDIO_VAE_NODE_NAME"]
+QUALITY_NODE_NAME = SETTINGS["comfyui"]["nodes"]["QUALITY_NODE_NAME"]
+STEPS_NODE_NAME = SETTINGS["comfyui"]["nodes"]["STEPS_NODE_NAME"]
 
 REFRESH_EXTEND_NODE_NAME = CONDITIONER_NODE_NAME
 
-REFRESH_REFERENCE_BATCH_NODE_NAME = "Image Batch Multi"
+REFRESH_REFERENCE_BATCH_NODE_NAME = SETTINGS["comfyui"]["nodes"]["REFRESH_REFERENCE_BATCH_NODE_NAME"]
 
-REFRESH_VAE_ENCODE_NODE_NAME = "VAE Encode"
+REFRESH_VAE_ENCODE_NODE_NAME = SETTINGS["comfyui"]["nodes"]["REFRESH_VAE_ENCODE_NODE_NAME"]
 
-REFRESH_FIRST_FRAME_SELECTOR_NODE_NAME = "ImageSelector"
+REFRESH_FIRST_FRAME_SELECTOR_NODE_NAME = SETTINGS["comfyui"]["nodes"]["REFRESH_FIRST_FRAME_SELECTOR_NODE_NAME"]
 
-REPAIR_FIRST_FRAME_NODE_NAME = "First Frame"
+REPAIR_FIRST_FRAME_NODE_NAME = SETTINGS["comfyui"]["nodes"]["REPAIR_FIRST_FRAME_NODE_NAME"]
 
-REPAIR_LAST_FRAME_NODE_NAME = "Last Frame"
-REPAIR_LOAD_VIDEO_NODE_NAME = "Load Video"
+REPAIR_LAST_FRAME_NODE_NAME = SETTINGS["comfyui"]["nodes"]["REPAIR_LAST_FRAME_NODE_NAME"]
+REPAIR_LOAD_VIDEO_NODE_NAME = SETTINGS["comfyui"]["nodes"]["REPAIR_LOAD_VIDEO_NODE_NAME"]
 
 REPAIR_CONDITIONING_NODE_NAME = CONDITIONER_NODE_NAME
 
