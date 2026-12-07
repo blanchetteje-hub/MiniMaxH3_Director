@@ -7243,7 +7243,8 @@ def build_character_canon_messages(canonical_data, story, subject_definitions=""
                 "extractor owns final canonical wardrobe. Return name, age, clothing, "
                 "and gender for every named character. Do not invent characters. Put "
                 "only additionally stated character facts in other_facts; never replace "
-                "an explicit fact.\n\n"
+                "an explicit fact. Do not repeat name, age, clothing, or gender in other_facts. "
+                "Use each additional field only once per character.\n\n"
                 "CANONICAL DATA\n" + str(canonical_data).strip()
                 + "\n\nSTORY\n" + str(story or "").strip()
                 + "\n\nSUBJECTS\n" + str(subject_definitions or "").strip()
@@ -7345,8 +7346,18 @@ def parse_character_canon_result(raw_result):
                 raise ValueError("Canonical fact fields and values must be text.")
             field = re.sub(r"[^a-z0-9]+", "_", raw_field.casefold()).strip("_")
             value = " ".join(raw_value.split())
-            if not field or not field[0].isalpha() or not value or field in record:
-                raise ValueError("Canonical fact has an invalid or duplicate field.")
+            if not field or not field[0].isalpha() or not value:
+                raise ValueError(
+                    f"Canonical fact for {record['name']!r} has an invalid field "
+                    f"{raw_field!r} or empty value."
+                )
+            if field in record:
+                if record[field].casefold() == value.casefold():
+                    continue
+                raise ValueError(
+                    f"Canonical fact for {record['name']!r} duplicates field "
+                    f"{field!r} with conflicting values: {record[field]!r} and {value!r}."
+                )
             record[field] = value
             if field not in fields:
                 fields.append(field)
@@ -7404,8 +7415,9 @@ def load_or_generate_character_canon(
     path=CHARACTER_CANON_FILE,
     llm_request=None,
     history_metadata=None,
+    reuse_saved=False,
 ):
-    """Generate and save character facts from story/subjects on every planning run."""
+    """Generate character facts, or reuse source-matched facts on recovery."""
     canonical_data = load_canonical_data() if canonical_data is None else str(canonical_data).strip()
     expected_hash = _character_canon_source_hash(
         canonical_data,
@@ -7413,26 +7425,65 @@ def load_or_generate_character_canon(
         subject_definitions,
     )
 
+    if reuse_saved:
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                saved = json.load(handle)
+            if (
+                isinstance(saved, dict)
+                and saved.get("version") == 3
+                and saved.get("source_sha256") == expected_hash
+                and isinstance(saved.get("fields"), list)
+                and isinstance(saved.get("characters"), list)
+                and saved["characters"]
+            ):
+                # Validate the persisted records through the same parser.
+                core = {"name", "age", "clothing", "gender"}
+                validated = parse_character_canon_result({"characters": [
+                    {**{key: record[key] for key in core},
+                     "other_facts": [
+                         {"field": key, "value": value}
+                         for key, value in record.items() if key not in core
+                     ]}
+                    for record in saved["characters"]
+                ]})
+                if validated["fields"] == saved["fields"]:
+                    console_log("Reusing source-matched character canon.", flush=True)
+                    return saved
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            pass
+
     if llm_request is None:
         llm_request = ask_llm
-    raw_result = llm_request(
-        build_character_canon_messages(
-            canonical_data,
-            story,
-            subject_definitions,
-        ),
-        response_format=build_character_canon_response_format(),
-        history_metadata={
-            **(history_metadata or {}),
-            "purpose": "character_canon",
-        },
+    base_messages = build_character_canon_messages(
+        canonical_data, story, subject_definitions,
     )
-    canon = parse_character_canon_result(raw_result)
-    return save_character_canon(
-        canon,
-        expected_hash,
-        path=path,
-    )
+    last_error = None
+    for attempt in range(1, 4):
+        messages = [dict(message) for message in base_messages]
+        if last_error is not None:
+            messages[-1]["content"] += (
+                "\n\nCorrect the previous response: " + str(last_error)
+                + "\nReturn valid JSON with unique fields."
+            )
+        try:
+            raw_result = llm_request(
+                messages,
+                response_format=build_character_canon_response_format(),
+                history_metadata={
+                    **(history_metadata or {}),
+                    "purpose": "character_canon",
+                },
+            )
+            canon = parse_character_canon_result(raw_result)
+            return save_character_canon(canon, expected_hash, path=path)
+        except (TypeError, ValueError) as error:
+            last_error = error
+            console_log(
+                f"Character canon attempt {attempt}/3 rejected: {error}",
+                flush=True,
+            )
+    raise ValueError(f"Character canon failed after 3 attempts: {last_error}") from last_error
 
 
 def build_story_subject_wardrobe_messages(
@@ -10444,11 +10495,14 @@ def raise_for_llm_host_status(response):
 
 
 def _llm_host_rejected_response_format(response):
-    """Return whether one HTTP 400 specifically rejects structured output."""
-    if getattr(response, "status_code", None) != 400:
-        return False
+    """Recognize explicit schema rejection or failed structured generation."""
+    status = getattr(response, "status_code", None)
     body = str(getattr(response, "text", "") or "").casefold()
-    return "response_format" in body or "json_schema" in body or "json schema" in body
+    if status in (400, 422, 500, 502) and "structured_output_failed" in body:
+        return True
+    return status == 400 and (
+        "response_format" in body or "json_schema" in body or "json schema" in body
+    )
 
 
 # Merge adjacent same-role turns before Mistral's strict Jinja template.
@@ -19544,7 +19598,7 @@ def build_initial_location_subjects_messages(possible_subjects, beat_text):
                 "Are they performing an action while already in the scene: picked up a cup, kicked the wall, etc., making present=true.\n\n"
                 "Use the above determination to determine if they were present in the scene before this story beat or not.\n\n"
                 "- if the POSSIBLE SUBJECT isn't referenced at all, don't return it.\n"
-                "- List the Subject (no adjectives), present:{true:false},  and one-sentence reasoning.\n"
+                "- Return each entry with exactly the keys subject (name only), present (JSON boolean), and reason (one sentence). Use reason, not reasoning.\n"
                 "- Return a JSON array of Subjects."
             ),
         },
@@ -19589,9 +19643,17 @@ def parse_initial_location_subjects(raw_result, possible_subject_names=None):
             if alias_key and alias_key not in canonical_names:
                 aliases.setdefault(alias_key, set()).add(canonical_name)
     for item in candidate:
+        if isinstance(item, dict):
+            item = dict(item)
+            if "reasoning" in item:
+                if "reason" not in item:
+                    item["reason"] = item.pop("reasoning")
+                elif item["reason"] == item["reasoning"]:
+                    item.pop("reasoning")
         if not isinstance(item, dict) or set(item) != {"subject", "present", "reason"}:
             raise ValueError(
-                "Each Subject presence entry must contain only subject, present, and reason."
+                "Subject presence entry must contain subject, present, and reason; "
+                f"received {sorted(item) if isinstance(item, dict) else type(item).__name__}."
             )
         name = " ".join(str(item.get("subject") or "").split()).strip(" ,.;:-")
         if not name:
@@ -19701,6 +19763,11 @@ def extract_initial_location_subjects(
         )
         for attempt in range(1, max_attempts + 1):
             messages = [dict(message) for message in base_messages]
+            if last_error is not None:
+                messages[-1]["content"] += (
+                    "\n\nCorrect the previous response: " + str(last_error)
+                    + "\nReturn only the JSON array with subject, present, reason."
+                )
             try:
                 raw = llm_request(
                     messages,
@@ -40579,6 +40646,7 @@ def _run_main(
                 story=story,
                 subject_definitions=subject_definitions,
                 history_metadata={"run_id": run_id},
+                reuse_saved=(recovery_resume_segment is not None or resume_segment > 1),
             ),
             log=console_log,
         )
