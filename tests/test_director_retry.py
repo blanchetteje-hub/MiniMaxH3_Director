@@ -2218,10 +2218,9 @@ class DirectorMicroPromptPipelineTests(unittest.TestCase):
 
         self.assertEqual(result["subject_genders"], {"Amy": "female"})
         self.assertEqual(post.call_count, 2)
-        self.assertEqual(
-            post.call_args_list[0].kwargs["json"]["response_format"],
-            minimax.H3_FORMATTER_RESPONSE_FORMAT,
-        )
+        self.assertNotIn("response_format", post.call_args_list[0].kwargs["json"])
+        self.assertIn("REQUIRED JSON RESPONSE SCHEMA",
+                      post.call_args_list[0].kwargs["json"]["messages"][0]["content"])
         self.assertNotIn("response_format", post.call_args_list[1].kwargs["json"])
 
     def test_h3_formatter_parses_markdown_labels(self):

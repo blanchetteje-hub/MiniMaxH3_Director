@@ -32,6 +32,35 @@ Each segment is one directed shot. The generator tracks beat completion,
 subject identity, wardrobe, props, camera state, and other continuity facts in
 `generation_state.json`.
 
+## Consolidated LLM pipeline (80B)
+
+The default production path uses the balanced consolidation, with creative RAW
+still isolated from technical refinement and validation. A fresh run performs
+five setup requests (character canon, expanded story, beat list, batched canon
+wardrobe/presence, environment), plus one sequential audit per beat. Each
+first-pass segment makes five text LLM requests:
+
+1. `segment_preparation`: new identities, wardrobes, and persistent props.
+2. `director_raw_scene_creative`: untimed creative scene only.
+3. `director_technical_refinement`: timestamps, camera annotations, and precise
+   pronoun substitutions; Python assembles them onto the original action lines.
+4. `director_scene_audit`: independent physical, prop, and timing verdicts,
+   visible Subject resolution, and explicit WorldState events.
+5. `director_audio`: soundscape and music together; `--no-music` omits the music task.
+
+Python still owns schema parsing, timestamps, stable IDs, event reduction and
+dry-run, state transactions, final H3 assembly, checkpoints, and resume.
+The scene audit is bound to its immutable opening WorldState digest; rejected
+scenes cannot commit events. Semantic rejection allows one RAW repair per
+Director invocation; malformed combined output receives one local retry.
+Visual continuity remains an optional post-render request. Actual inference
+duration is dependent on the configured model and available context.
+
+Older narrow extractor functions remain available to existing diagnostic and
+source-span tooling, but normal generation no longer dispatches them separately.
+The consolidated purposes have independent sampling and context budgets in
+`settings.json`; configure the LLM host to support those context sizes.
+
 ## Hardware and software requirements
 
 There is no single guaranteed hardware minimum because the required VRAM and

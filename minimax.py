@@ -1,5 +1,9 @@
 import os
 import sys
+import json
+
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings.json"), encoding="utf-8") as _settings_file:
+    SETTINGS = json.load(_settings_file)
 
 
 def _delete_new_run_sources_at_startup():
@@ -7,7 +11,7 @@ def _delete_new_run_sources_at_startup():
     if "--new" not in sys.argv[1:]:
         return
     script_directory = os.path.dirname(os.path.abspath(__file__))
-    for filename in ("beats.txt", "story_arc.json"):
+    for filename in (SETTINGS["paths"]["BEATS_FILE"], SETTINGS["paths"]["STORY_ARC_FILE"]):
         try:
             os.remove(os.path.join(script_directory, filename))
         except FileNotFoundError:
@@ -24,7 +28,6 @@ import io
 import base64
 import copy
 import hashlib
-import json
 import math
 import re
 import secrets
@@ -103,7 +106,7 @@ ACTIVE_FORMATTER = GPTFormatter()
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
-CONSOLE_LOG_FILE = os.path.join(SCRIPT_DIR, "console_logs.txt")
+CONSOLE_LOG_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["CONSOLE_LOG_FILE"])
 CONSOLE_LOG_LOCK = threading.Lock()
 
 
@@ -128,7 +131,7 @@ def console_log(*values, sep=" ", end="\n", file=None, flush=False):
 LLM_HOST_URL = (
     os.environ.get("MINIMAX_LLM_HOST_URL")
     or os.environ.get("MINIMAX_LM_STUDIO_URL")
-    or "http://192.168.0.203:1234"
+    or SETTINGS["llm"]["defaults"]["host_url"]
 ).rstrip("/")
 
 VISION_LLM_HOST_URL = (
@@ -137,19 +140,19 @@ VISION_LLM_HOST_URL = (
     or LLM_HOST_URL
 ).rstrip("/")
 
-VISION_MODEL = os.environ.get("MINIMAX_VISION_MODEL", "").strip()
+VISION_MODEL = os.environ.get("MINIMAX_VISION_MODEL", SETTINGS["llm"]["defaults"]["vision_model"]).strip()
 
 COMFY_URL = os.environ.get(
     "MINIMAX_COMFY_URL",
-    "http://127.0.0.1:8188"
+    SETTINGS["comfyui"]["url"]
 ).rstrip("/")
 
 if os.name == "nt":
-    DEFAULT_COMFY_OUTPUT = r"H:\images\output"
-    DEFAULT_COMFY_INPUT = r"H:\images\input"
+    DEFAULT_COMFY_OUTPUT = SETTINGS["paths"]["comfy_output_windows"]
+    DEFAULT_COMFY_INPUT = SETTINGS["paths"]["comfy_input_windows"]
 else:
-    DEFAULT_COMFY_OUTPUT = os.path.expanduser("~/AI/ComfyUI/output")
-    DEFAULT_COMFY_INPUT = os.path.expanduser("~/AI/ComfyUI/input")
+    DEFAULT_COMFY_OUTPUT = os.path.expanduser(SETTINGS["paths"]["comfy_output_posix"])
+    DEFAULT_COMFY_INPUT = os.path.expanduser(SETTINGS["paths"]["comfy_input_posix"])
 
 COMFY_OUTPUT = os.path.abspath(
     os.path.expandvars(
@@ -178,7 +181,7 @@ COMFY_ROOT = os.path.abspath(
     )
 )
 
-LORA_DIRECTORY = "/mnt/h/StableDiffusion/loras"
+LORA_DIRECTORY = SETTINGS["paths"]["LORA_DIRECTORY"]
 
 VIDEO_OUTPUT = os.path.abspath(
     os.path.expandvars(
@@ -198,45 +201,45 @@ STATE_MEDIA_OUTPUT = os.path.join(VIDEO_OUTPUT, "state")
 
 CONTINUATION_FRAME_OUTPUT = os.path.join(VIDEO_OUTPUT, "continuation_frames")
 
-INITIAL_WORKFLOW_FILE = os.path.join(SCRIPT_DIR, "Minimax_auto_API.json")
+INITIAL_WORKFLOW_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["INITIAL_WORKFLOW_FILE"])
 
-APPEND_WORKFLOW_FILE = os.path.join(SCRIPT_DIR, "Minimax_auto_append_API.json")
+APPEND_WORKFLOW_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["APPEND_WORKFLOW_FILE"])
 
-REFRESH_WORKFLOW_FILE = os.path.join(SCRIPT_DIR, "Minimax_auto_refresh_API.json")
+REFRESH_WORKFLOW_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["REFRESH_WORKFLOW_FILE"])
 
-REPAIR_WORKFLOW_FILE = os.path.join(SCRIPT_DIR, "Minimax_auto_repair_API.json")
+REPAIR_WORKFLOW_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["REPAIR_WORKFLOW_FILE"])
 
-STORY_FILE = os.path.join(SCRIPT_DIR, "story.txt")
+STORY_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["STORY_FILE"])
 
-STORY_ARC_FILE = os.path.join(SCRIPT_DIR, "story_arc.json")
+STORY_ARC_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["STORY_ARC_FILE"])
 
 STORY_ARC_HASH_FILE = STORY_ARC_FILE + ".sha256"
 
-BEATS_FILE = os.path.join(SCRIPT_DIR, "beats.txt")
+BEATS_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["BEATS_FILE"])
 
-PHRASE_EXCLUSIONS_FILE = os.path.join(SCRIPT_DIR, "phrase_exclusions.txt")
+PHRASE_EXCLUSIONS_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["PHRASE_EXCLUSIONS_FILE"])
 
-ADDITIONAL_STATES_FILE = os.path.join(SCRIPT_DIR, "additional_states.txt")
+ADDITIONAL_STATES_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["ADDITIONAL_STATES_FILE"])
 
-APPEND_SYSTEM_PROMPT_FILE = os.path.join(SCRIPT_DIR, "append_system_prompt.txt")
+APPEND_SYSTEM_PROMPT_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["APPEND_SYSTEM_PROMPT_FILE"])
 
-SUBJECT_DEFINITIONS_FILE = os.path.join(SCRIPT_DIR, "subjects.txt")
+SUBJECT_DEFINITIONS_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["SUBJECT_DEFINITIONS_FILE"])
 
-CANONICAL_DATA_FILE = os.path.join(SCRIPT_DIR, "canonical_data.txt")
+CANONICAL_DATA_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["CANONICAL_DATA_FILE"])
 
-CHARACTER_CANON_FILE = os.path.join(SCRIPT_DIR, "character_canon.json")
+CHARACTER_CANON_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["CHARACTER_CANON_FILE"])
 
-GENERATION_STATE_FILE = os.path.join(SCRIPT_DIR, "generation_state.json")
+GENERATION_STATE_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["GENERATION_STATE_FILE"])
 
-PROMPT_HISTORY_FILE = os.path.join(SCRIPT_DIR, "prompt_history.txt")
+PROMPT_HISTORY_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["PROMPT_HISTORY_FILE"])
 
-GENERATED_PROMPTS_FILE = os.path.join(SCRIPT_DIR, "generated_prompts.txt")
+GENERATED_PROMPTS_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["GENERATED_PROMPTS_FILE"])
 
 # Derived narrative used by the experimental summary -> story -> beats path.
-EXPANDED_STORY_FILE = os.path.join(SCRIPT_DIR, "expanded_story.txt")
+EXPANDED_STORY_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["EXPANDED_STORY_FILE"])
 
-DEFAULT_GENERATED_PROMPT_SEGMENT_LENGTH = 8.0
-DEFAULT_GENERATED_PROMPT_MEGAPIXELS = 0.5
+DEFAULT_GENERATED_PROMPT_SEGMENT_LENGTH = SETTINGS["runtime"]["DEFAULT_GENERATED_PROMPT_SEGMENT_LENGTH"]
+DEFAULT_GENERATED_PROMPT_MEGAPIXELS = SETTINGS["runtime"]["DEFAULT_GENERATED_PROMPT_MEGAPIXELS"]
 
 FINAL_VIDEO = os.path.join(VIDEO_OUTPUT, "final.mp4")
 
@@ -253,70 +256,70 @@ _WINDOWS_JOB_HANDLE = None
 # Frame timing, retry policy, seeds, and visual-request limits.
 # ------------------------------------------------------------
 
-FRAME_RATE = 24
+FRAME_RATE = SETTINGS["video"]["FRAME_RATE"]
 
-TRIM_FRAMES_AFTER_FIRST = 2
+TRIM_FRAMES_AFTER_FIRST = SETTINGS["video"]["TRIM_FRAMES_AFTER_FIRST"]
 
 TRIM_SECONDS_AFTER_FIRST = TRIM_FRAMES_AFTER_FIRST / FRAME_RATE
 
 # Repair's legacy previous-video reference remains bounded at 56 frames.
 # Normal append continuation no longer uses Ref2V for the previous clip.
-REFERENCE_VIDEO_CONTEXT_FRAMES = 56
+REFERENCE_VIDEO_CONTEXT_FRAMES = SETTINGS["video"]["REFERENCE_VIDEO_CONTEXT_FRAMES"]
 
 # Native Add Guide continuation pins exactly 22 previous frames (~0.92s) at
 # the head of each append render.
-APPEND_GUIDE_CONTEXT_FRAMES = 22
+APPEND_GUIDE_CONTEXT_FRAMES = SETTINGS["video"]["APPEND_GUIDE_CONTEXT_FRAMES"]
 APPEND_GUIDE_CONTEXT_SECONDS = APPEND_GUIDE_CONTEXT_FRAMES / FRAME_RATE
 
 # One short static-environment reference is rendered before story Segment 1 and
 # reused for the complete run. It is never stitched into the story video.
-LOCATION_REFERENCE_DURATION_SECONDS = 3.0
-LOCATION_REFERENCE_REFRESH_SAMPLE_FRAMES = 4
+LOCATION_REFERENCE_DURATION_SECONDS = SETTINGS["video"]["LOCATION_REFERENCE_DURATION_SECONDS"]
+LOCATION_REFERENCE_REFRESH_SAMPLE_FRAMES = SETTINGS["video"]["LOCATION_REFERENCE_REFRESH_SAMPLE_FRAMES"]
 
 # Character wardrobe references use the same isolated H3 render path as the
 # location reference, but produce one front-facing second and sample its
 # midpoint into an ordinary Picture reference.
-CHARACTER_REFERENCE_DURATION_SECONDS = 0.5
-CHARACTER_REFERENCE_SAMPLE_SECONDS = 0.25
-CHARACTER_REFERENCE_ASPECT_WIDTH = 13
-CHARACTER_REFERENCE_ASPECT_HEIGHT = 19
-CHARACTER_REFERENCE_RATIO_SCALE_MULTIPLE = 16
+CHARACTER_REFERENCE_DURATION_SECONDS = SETTINGS["video"]["CHARACTER_REFERENCE_DURATION_SECONDS"]
+CHARACTER_REFERENCE_SAMPLE_SECONDS = SETTINGS["video"]["CHARACTER_REFERENCE_SAMPLE_SECONDS"]
+CHARACTER_REFERENCE_ASPECT_WIDTH = SETTINGS["video"]["CHARACTER_REFERENCE_ASPECT_WIDTH"]
+CHARACTER_REFERENCE_ASPECT_HEIGHT = SETTINGS["video"]["CHARACTER_REFERENCE_ASPECT_HEIGHT"]
+CHARACTER_REFERENCE_RATIO_SCALE_MULTIPLE = SETTINGS["video"]["CHARACTER_REFERENCE_RATIO_SCALE_MULTIPLE"]
 
 # Clean refresh is intentionally different: it keeps the proven short latent
 # context window so the refresh boundary can reset accumulated generation drift.
-REFRESH_CONTEXT_FRAMES = 22
+REFRESH_CONTEXT_FRAMES = SETTINGS["video"]["REFRESH_CONTEXT_FRAMES"]
 
-DEFAULT_CONTEXT_FRAMES = 7
+DEFAULT_CONTEXT_FRAMES = SETTINGS["video"]["DEFAULT_CONTEXT_FRAMES"]
 
-MAX_COMFY_SEED = (2 ** 63) - 1
+MAX_COMFY_SEED = int(SETTINGS["video"]["MAX_COMFY_SEED"])
 
-MAX_LLM_SEED = (2 ** 31) - 1
+MAX_LLM_SEED = SETTINGS["video"]["MAX_LLM_SEED"]
 
-COMFY_QUEUE_RETRIES = 10
+COMFY_QUEUE_RETRIES = SETTINGS["video"]["COMFY_QUEUE_RETRIES"]
 
-COMFY_QUEUE_RETRY_DELAY = 10
+COMFY_QUEUE_RETRY_DELAY = SETTINGS["video"]["COMFY_QUEUE_RETRY_DELAY"]
 
-COMFY_HISTORY_MAX_ERRORS = 10
+COMFY_HISTORY_MAX_ERRORS = SETTINGS["video"]["COMFY_HISTORY_MAX_ERRORS"]
 
-COMFY_HISTORY_RETRY_DELAY = 10
+COMFY_HISTORY_RETRY_DELAY = SETTINGS["video"]["COMFY_HISTORY_RETRY_DELAY"]
 
-COMFY_RENDER_TIMEOUT = 15 * 60
+COMFY_RENDER_TIMEOUT = SETTINGS["video"]["COMFY_RENDER_TIMEOUT"]
 
-COMFY_RENDER_RETRIES = 10
+COMFY_RENDER_RETRIES = SETTINGS["video"]["COMFY_RENDER_RETRIES"]
 
-COMFY_RETRY_MEGAPIXEL_STEP = 0.02
+COMFY_RETRY_MEGAPIXEL_STEP = SETTINGS["video"]["COMFY_RETRY_MEGAPIXEL_STEP"]
 
-RESUME_CHECKPOINT_WAIT_SECONDS = 30
+RESUME_CHECKPOINT_WAIT_SECONDS = SETTINGS["video"]["RESUME_CHECKPOINT_WAIT_SECONDS"]
 
-RESUME_CHECKPOINT_POLL_SECONDS = 0.25
+RESUME_CHECKPOINT_POLL_SECONDS = SETTINGS["video"]["RESUME_CHECKPOINT_POLL_SECONDS"]
 
 CONTINUITY_STATE_VERSION = 5
 
-VISION_END_FRAME_OFFSETS = (8, 4, 0)
+VISION_END_FRAME_OFFSETS = tuple(SETTINGS["video"]["VISION_END_FRAME_OFFSETS"])
 
-VISION_REQUEST_RETRIES = 10
+VISION_REQUEST_RETRIES = SETTINGS["video"]["VISION_REQUEST_RETRIES"]
 
-VISION_REQUEST_MAX_TOKENS = 2500
+VISION_REQUEST_MAX_TOKENS = SETTINGS["video"]["VISION_REQUEST_MAX_TOKENS"]
 
 # ------------------------------------------------------------
 # CONTINUITY AND SUBJECT STATE SCHEMA
@@ -387,246 +390,81 @@ SUBJECT_LIST_FIELDS = (
 
 # GPT-20B local runtime is configured with an 8192-token context window.
 # Keep input below this so there is real room for the model's completion.
-LLM_CONTEXT_TOKEN_BUDGET = 8192
+LLM_CONTEXT_TOKEN_BUDGET = SETTINGS["llm"]["defaults"]["LLM_CONTEXT_TOKEN_BUDGET"]
 # The experimental summary -> story -> beats path is intended for models with
 # long context. Other production calls retain the proven 8192-token budget.
-STORY_PIPELINE_CONTEXT_TOKEN_BUDGET = 60000
-LLM_CONTEXT_SAFETY_TOKENS = 128
-LLM_MIN_COMPLETION_TOKENS = 256
-LLM_INPUT_TOKEN_BUDGET = 4500
+STORY_PIPELINE_CONTEXT_TOKEN_BUDGET = SETTINGS["llm"]["defaults"]["STORY_PIPELINE_CONTEXT_TOKEN_BUDGET"]
+LLM_CONTEXT_SAFETY_TOKENS = SETTINGS["llm"]["defaults"]["LLM_CONTEXT_SAFETY_TOKENS"]
+LLM_MIN_COMPLETION_TOKENS = SETTINGS["llm"]["defaults"]["LLM_MIN_COMPLETION_TOKENS"]
+LLM_INPUT_TOKEN_BUDGET = SETTINGS["llm"]["defaults"]["LLM_INPUT_TOKEN_BUDGET"]
 
-CHARS_PER_TOKEN_ESTIMATE = 3.5
+CHARS_PER_TOKEN_ESTIMATE = SETTINGS["llm"]["defaults"]["CHARS_PER_TOKEN_ESTIMATE"]
 
-STORY_CONTEXT_MAX_CHARS = 7000
+STORY_CONTEXT_MAX_CHARS = SETTINGS["llm"]["defaults"]["STORY_CONTEXT_MAX_CHARS"]
 
-DEFAULT_BEAT_LOOKAHEAD = 1
+DEFAULT_BEAT_LOOKAHEAD = SETTINGS["llm"]["defaults"]["DEFAULT_BEAT_LOOKAHEAD"]
 
-RECENT_SEGMENTS_MAX = 1
+RECENT_SEGMENTS_MAX = SETTINGS["llm"]["defaults"]["RECENT_SEGMENTS_MAX"]
 
-DIALOGUE_HISTORY_SEGMENTS_MAX = 5
+DIALOGUE_HISTORY_SEGMENTS_MAX = SETTINGS["llm"]["defaults"]["DIALOGUE_HISTORY_SEGMENTS_MAX"]
 
-SUMMARY_CONTENT_ATTEMPTS = 3
+SUMMARY_CONTENT_ATTEMPTS = SETTINGS["llm"]["defaults"]["SUMMARY_CONTENT_ATTEMPTS"]
 
-LLM_CONNECTION_RETRIES = 10
+LLM_CONNECTION_RETRIES = SETTINGS["llm"]["defaults"]["LLM_CONNECTION_RETRIES"]
 
-BEAT_RETRY_ATTEMPTS = 10
+BEAT_RETRY_ATTEMPTS = SETTINGS["llm"]["defaults"]["BEAT_RETRY_ATTEMPTS"]
 
 BEAT_PHASE_GENERATION_ATTEMPTS = BEAT_RETRY_ATTEMPTS
 
 BEAT_PROCESS_ATTEMPTS = BEAT_RETRY_ATTEMPTS
 
-DIRECTOR_RAW_SCENE_ATTEMPTS = 5
-DIRECTOR_RAW_SCENE_REPAIR_ATTEMPTS = 5
-DIRECTOR_RAW_REFINER_ATTEMPTS = 3
+DIRECTOR_RAW_SCENE_ATTEMPTS = SETTINGS["llm"]["defaults"]["DIRECTOR_RAW_SCENE_ATTEMPTS"]
+DIRECTOR_RAW_SCENE_REPAIR_ATTEMPTS = SETTINGS["llm"]["defaults"]["DIRECTOR_RAW_SCENE_REPAIR_ATTEMPTS"]
+DIRECTOR_RAW_REFINER_ATTEMPTS = SETTINGS["llm"]["defaults"]["DIRECTOR_RAW_REFINER_ATTEMPTS"]
 
 BEAT_VALIDATION_STATE_VERSION = 3
 
 # LLM request settings are selected only by the work being performed.
 # Model/formatter choice must never change sampling, reasoning, prompt transport,
 # or validator behavior.
-BENCHMARK_SEED = 42
-VISION_LLM_SETTINGS = MappingProxyType({
-    "temperature": 0,
-    "seed": BENCHMARK_SEED,
-    "repeat_penalty": 1.15,
-    "max_output_tokens": VISION_REQUEST_MAX_TOKENS,
-})
-DEFAULT_VISUAL_STYLE = "Live-action cinematic"
-DEFAULT_REFRESH_INTERVAL = 999
-REASONING_BUDGET_MESSAGE = ". Enough thinking, now answer."
+BENCHMARK_SEED = SETTINGS["llm"]["defaults"]["BENCHMARK_SEED"]
+VISION_LLM_SETTINGS = MappingProxyType({**SETTINGS["llm"]["vision"], "max_output_tokens": VISION_REQUEST_MAX_TOKENS})
+DEFAULT_VISUAL_STYLE = SETTINGS["llm"]["defaults"]["DEFAULT_VISUAL_STYLE"]
+DEFAULT_REFRESH_INTERVAL = SETTINGS["llm"]["defaults"]["DEFAULT_REFRESH_INTERVAL"]
+REASONING_BUDGET_MESSAGE = SETTINGS["llm"]["defaults"]["REASONING_BUDGET_MESSAGE"]
 
-CREATIVE_LLM_SETTINGS = MappingProxyType({
-    "temperature": 0.6,
-    "top_p": 0.95,
-    "top_k": 0,
-    "min_p": 0.05,
-    "presence_penalty": 0.0,
-    "frequency_penalty": 0.0,
-    "repeat_penalty": 1.15,
-    "seed": None,
-    "reasoning_effort": "medium",
-    "thinking_budget_tokens": 256,
-    "reasoning_budget_message": REASONING_BUDGET_MESSAGE,
-    "enable_thinking": True,
-})
+CREATIVE_LLM_SETTINGS = MappingProxyType(SETTINGS["llm"]["profiles"]["CREATIVE_LLM_SETTINGS"])
 
-SMART_CREATIVE_LLM_SETTINGS = MappingProxyType({
-    "temperature": 0.6,
-    "top_p": 0.95,
-    "top_k": 0,
-    "min_p": 0.05,
-    "presence_penalty": 0.0,
-    "frequency_penalty": 0.0,
-    "repeat_penalty": 1.15,
-    "seed": None,
-    "reasoning_effort": "high",
-    "thinking_budget_tokens": 1024,
-    "reasoning_budget_message": REASONING_BUDGET_MESSAGE,
-    "enable_thinking": True,
-})
+SMART_CREATIVE_LLM_SETTINGS = MappingProxyType(SETTINGS["llm"]["profiles"]["SMART_CREATIVE_LLM_SETTINGS"])
 
-EXTRACTOR_LLM_SETTINGS = MappingProxyType({
-    "temperature": 0,
-    "top_p": None,
-    "top_k": None,
-    "min_p": None,
-    "presence_penalty": None,
-    "frequency_penalty": None,
-    "repeat_penalty": 1.15,
-    "seed": BENCHMARK_SEED,
-    "reasoning_effort": "medium",
-    "thinking_budget_tokens": 256,
-    "reasoning_budget_message": REASONING_BUDGET_MESSAGE,
-    "enable_thinking": True,
-})
+EXTRACTOR_LLM_SETTINGS = MappingProxyType(SETTINGS["llm"]["profiles"]["EXTRACTOR_LLM_SETTINGS"])
 
-SMART_EXTRACTOR_LLM_SETTINGS = MappingProxyType({
-    "temperature": 0,
-    "top_p": None,
-    "top_k": None,
-    "min_p": None,
-    "presence_penalty": None,
-    "frequency_penalty": None,
-    "repeat_penalty": 1.15,
-    "seed": BENCHMARK_SEED,
-    "reasoning_effort": "high",
-    "thinking_budget_tokens": 1024,
-    "reasoning_budget_message": REASONING_BUDGET_MESSAGE,
-    "enable_thinking": True,
-})
+SMART_EXTRACTOR_LLM_SETTINGS = MappingProxyType(SETTINGS["llm"]["profiles"]["SMART_EXTRACTOR_LLM_SETTINGS"])
 
-LLM_DEFAULT_MAX_OUTPUT_TOKENS = 2048
+LLM_DEFAULT_MAX_OUTPUT_TOKENS = SETTINGS["llm"]["defaults"]["LLM_DEFAULT_MAX_OUTPUT_TOKENS"]
 LLM_DEFAULT_CONTEXT_TOKEN_BUDGET = LLM_CONTEXT_TOKEN_BUDGET
 
 # Purpose selects only one of the four sampling/reasoning profiles. Context and
 # output limits are independent request requirements below.
 LLM_PURPOSE_PROFILES = MappingProxyType({
-    "story_expansion": SMART_CREATIVE_LLM_SETTINGS,
-    "story_to_beats": SMART_EXTRACTOR_LLM_SETTINGS,
-    "story_to_beats_repair": SMART_EXTRACTOR_LLM_SETTINGS,
-    "character_canon": SMART_CREATIVE_LLM_SETTINGS,
-    "story_subject_wardrobe_extract": SMART_CREATIVE_LLM_SETTINGS,
-    "story_location_extract": EXTRACTOR_LLM_SETTINGS,
-    "static_setting_extract": EXTRACTOR_LLM_SETTINGS,
-    "story_setting_spatial_refine": SMART_CREATIVE_LLM_SETTINGS,
-    "story_setting_extract": SMART_EXTRACTOR_LLM_SETTINGS,
-    "source_unit_terminal": SMART_EXTRACTOR_LLM_SETTINGS,
-    "source_unit_hard_reset": SMART_EXTRACTOR_LLM_SETTINGS,
-    "source_unit_split_gate": SMART_EXTRACTOR_LLM_SETTINGS,
-    "source_unit_cut_choice": SMART_EXTRACTOR_LLM_SETTINGS,
-    "source_unit_visible_responsibility": SMART_EXTRACTOR_LLM_SETTINGS,
-    "source_unit_local_relation": SMART_EXTRACTOR_LLM_SETTINGS,
-    "director_raw_scene_subject_resolution": SMART_EXTRACTOR_LLM_SETTINGS,
-    "registered_subject_story_start_presence": SMART_EXTRACTOR_LLM_SETTINGS,
-    "world_state_current_segment_subjects": SMART_EXTRACTOR_LLM_SETTINGS,
-    "world_state_current_segment_props": SMART_EXTRACTOR_LLM_SETTINGS,
-    "source_unit_state_effects": SMART_EXTRACTOR_LLM_SETTINGS,
-    "macro_arc_create": SMART_CREATIVE_LLM_SETTINGS,
-    "macro_arc_validate": SMART_EXTRACTOR_LLM_SETTINGS,
-    "macro_arc_majority_validate": SMART_EXTRACTOR_LLM_SETTINGS,
-    "macro_arc_majority_tail_repair": SMART_CREATIVE_LLM_SETTINGS,
-    "macro_arc_repair": SMART_CREATIVE_LLM_SETTINGS,
-    "beat_generation": SMART_CREATIVE_LLM_SETTINGS,
-    "beat_story_validation": SMART_EXTRACTOR_LLM_SETTINGS,
-    "beat_state_validation": SMART_EXTRACTOR_LLM_SETTINGS,
-    "beat_destination_presence_extract": EXTRACTOR_LLM_SETTINGS,
-    "beat_finite_endpoint_extract": EXTRACTOR_LLM_SETTINGS,
-    "beat_coherence_validation": SMART_EXTRACTOR_LLM_SETTINGS,
-    "beat_repair": SMART_CREATIVE_LLM_SETTINGS,
-    "accepted_beat_state_extract": EXTRACTOR_LLM_SETTINGS,
-    "director_raw_scene_creative": SMART_CREATIVE_LLM_SETTINGS,
-    "add_scene_timing_refiner": SMART_EXTRACTOR_LLM_SETTINGS,
-    "add_camera_refiner": SMART_CREATIVE_LLM_SETTINGS,
-    "director_raw_scene_repair": SMART_EXTRACTOR_LLM_SETTINGS,
-    "director_world_state_events": SMART_EXTRACTOR_LLM_SETTINGS,
-    "director_world_state_events_repair": SMART_EXTRACTOR_LLM_SETTINGS,
-    "director_raw_scene_physical": SMART_EXTRACTOR_LLM_SETTINGS,
-    "director_raw_scene_prop_state": SMART_EXTRACTOR_LLM_SETTINGS,
-    "validate_timing_valid": SMART_EXTRACTOR_LLM_SETTINGS,
-    "director_raw_scene_pronoun_resolution": EXTRACTOR_LLM_SETTINGS,
-    "director_raw_scene_visible_subject_resolution": SMART_EXTRACTOR_LLM_SETTINGS,
-    "director_h3_soundscape": CREATIVE_LLM_SETTINGS,
-    "director_h3_music": CREATIVE_LLM_SETTINGS,
-    "continuity_attachment_extract": EXTRACTOR_LLM_SETTINGS,
-    "continuity_combined_reduced_state": SMART_EXTRACTOR_LLM_SETTINGS,
-    "continuity_state_validation": SMART_EXTRACTOR_LLM_SETTINGS,
-    "continuity_phase_2_h3_opening": EXTRACTOR_LLM_SETTINGS,
-    "combined_continuity": SMART_EXTRACTOR_LLM_SETTINGS,
-    "subject_continuity": SMART_EXTRACTOR_LLM_SETTINGS,
-    "final_h3_action_preservation": SMART_EXTRACTOR_LLM_SETTINGS,
-    "json_repair": EXTRACTOR_LLM_SETTINGS,
-    "director_h3_formatter": EXTRACTOR_LLM_SETTINGS,
-    "director_raw_scene_coherence": SMART_EXTRACTOR_LLM_SETTINGS,
-    "beat_instruction_review": SMART_EXTRACTOR_LLM_SETTINGS,
+    purpose: MappingProxyType({
+        **SETTINGS["llm"]["profiles"][entry["profile"]],
+        "thinking_budget_tokens": entry["thinking_budget_tokens"],
+    })
+    for purpose, entry in SETTINGS["llm"]["purposes"].items()
 })
 
 # Long story-pipeline inputs use larger contexts without creating more profiles.
 LLM_PURPOSE_CONTEXT_TOKEN_BUDGETS = MappingProxyType({
-    "story_expansion": STORY_PIPELINE_CONTEXT_TOKEN_BUDGET,
-    "story_to_beats": STORY_PIPELINE_CONTEXT_TOKEN_BUDGET,
-    "story_to_beats_repair": STORY_PIPELINE_CONTEXT_TOKEN_BUDGET,
-    "registered_subject_story_start_presence": STORY_PIPELINE_CONTEXT_TOKEN_BUDGET,
+    purpose: entry["context_token_budget"]
+    for purpose, entry in SETTINGS["llm"]["purposes"].items()
+    if entry["context_token_budget"] != LLM_DEFAULT_CONTEXT_TOKEN_BUDGET
 })
 
 # Preserve task-specific response capacity independently from profile choice.
 LLM_PURPOSE_MAX_OUTPUT_TOKENS = MappingProxyType({
-    "story_expansion": 12000,
-    "story_to_beats": 4096,
-    "story_to_beats_repair": 4096,
-    "character_canon": 8192,
-    "story_subject_wardrobe_extract": 8192,
-    "story_location_extract": 8192,
-    "static_setting_extract": 8192,
-    "macro_arc_create": 8192,
-    "macro_arc_majority_tail_repair": 8192,
-    "macro_arc_repair": 8192,
-    "beat_generation": 8192,
-    "beat_repair": 8192,
-    "director_raw_scene_creative": 8192,
-    "add_scene_timing_refiner": 8192,
-    "add_camera_refiner": 8192,
-    "director_raw_scene_repair": 8192,
-    "director_world_state_events": 4096,
-    "director_world_state_events_repair": 4096,
-    "director_h3_music": 512,
-    "story_setting_spatial_refine": 3072,
-    "story_setting_extract": 4096,
-    "director_raw_scene_subject_resolution": 4096,
-    "world_state_current_segment_subjects": 4096,
-    "world_state_current_segment_props": 4096,
-    "registered_subject_story_start_presence": 2048,
-    "accepted_beat_state_extract": 2048,
-    "beat_coherence_validation": 2048,
-    "beat_destination_presence_extract": 2048,
-    "beat_finite_endpoint_extract": 2048,
-    "beat_instruction_review": 2048,
-    "beat_story_validation": 4096,
-    "beat_state_validation": 2048,
-    "combined_continuity": 2048,
-    "continuity_attachment_extract": 2048,
-    "continuity_combined_reduced_state": 2048,
-    "continuity_phase_2_h3_opening": 2048,
-    "director_h3_soundscape": 2048,
-    "director_h3_formatter": 2048,
-    "director_raw_scene_coherence": 2048,
-    "director_raw_scene_physical": 3072,
-    "director_raw_scene_prop_state": 2048,
-    "validate_timing_valid": 4096,
-    "director_raw_scene_pronoun_resolution": 2048,
-    "director_raw_scene_visible_subject_resolution": 3172,
-    "final_h3_action_preservation": 2048,
-    "json_repair": 2048,
-    "macro_arc_majority_validate": 2048,
-    "macro_arc_validate": 2048,
-    "source_unit_state_effects": 2048,
-    "source_unit_terminal": 2048,
-    "source_unit_hard_reset": 2048,
-    "source_unit_split_gate": 2048,
-    "source_unit_cut_choice": 2048,
-    "source_unit_visible_responsibility": 2048,
-    "source_unit_local_relation": 2048,
-    "subject_continuity": 2048,
-    "continuity_state_validation": 2048,
+    purpose: entry["max_tokens"]
+    for purpose, entry in SETTINGS["llm"]["purposes"].items()
 })
 
 CONTINUITY_REJECT_UNEVIDENCED_STRUCTURAL_CHANGES = os.environ.get(
@@ -638,51 +476,51 @@ CONTINUITY_REJECT_UNEVIDENCED_STRUCTURAL_CHANGES = os.environ.get(
 # Stable workflow node titles and reference-image runtime overrides.
 # ------------------------------------------------------------
 
-DURATION_NODE_NAME = "Length"
-DURATION_NODE_CLASS = "FloatConstant"
-REPAIR_DURATION_NODE_NAME = "Float (duration)"
-REPAIR_DURATION_NODE_CLASS = "PrimitiveFloat"
+DURATION_NODE_NAME = SETTINGS["comfyui"]["nodes"]["DURATION_NODE_NAME"]
+DURATION_NODE_CLASS = SETTINGS["comfyui"]["nodes"]["DURATION_NODE_CLASS"]
+REPAIR_DURATION_NODE_NAME = SETTINGS["comfyui"]["nodes"]["REPAIR_DURATION_NODE_NAME"]
+REPAIR_DURATION_NODE_CLASS = SETTINGS["comfyui"]["nodes"]["REPAIR_DURATION_NODE_CLASS"]
 
-PROMPT_NODE_NAME = "Prompt"
+PROMPT_NODE_NAME = SETTINGS["comfyui"]["nodes"]["PROMPT_NODE_NAME"]
 
-NOISE_NODE_NAME = "RandomNoise"
+NOISE_NODE_NAME = SETTINGS["comfyui"]["nodes"]["NOISE_NODE_NAME"]
 
-SAVE_VIDEO_NODE_NAME = "Save Video"
+SAVE_VIDEO_NODE_NAME = SETTINGS["comfyui"]["nodes"]["SAVE_VIDEO_NODE_NAME"]
 
-SAVE_CONTINUATION_VIDEO_NODE_NAME = "Save Continuation Frames"
+SAVE_CONTINUATION_VIDEO_NODE_NAME = SETTINGS["comfyui"]["nodes"]["SAVE_CONTINUATION_VIDEO_NODE_NAME"]
 
-LORA_NODE_NAME = "Load LoRA"
+LORA_NODE_NAME = SETTINGS["comfyui"]["nodes"]["LORA_NODE_NAME"]
 
-RESOLUTION_NODE_NAME = "Resolution Selector"
+RESOLUTION_NODE_NAME = SETTINGS["comfyui"]["nodes"]["RESOLUTION_NODE_NAME"]
 
-SCHEDULER_NODE_NAME = "BasicScheduler"
+SCHEDULER_NODE_NAME = SETTINGS["comfyui"]["nodes"]["SCHEDULER_NODE_NAME"]
 
-MATH_NODE_NAME = "Math Expression"
+MATH_NODE_NAME = SETTINGS["comfyui"]["nodes"]["MATH_NODE_NAME"]
 
-LOAD_VIDEO_NODE_NAME = "Load Video (Path) 🎥🅥🅗🅢"
-LOCATION_REFERENCE_VIDEO_NODE_NAME = "Location Reference Video"
+LOAD_VIDEO_NODE_NAME = SETTINGS["comfyui"]["nodes"]["LOAD_VIDEO_NODE_NAME"]
+LOCATION_REFERENCE_VIDEO_NODE_NAME = SETTINGS["comfyui"]["nodes"]["LOCATION_REFERENCE_VIDEO_NODE_NAME"]
 
 REFRESH_LOAD_VIDEO_NODE_NAME = LOAD_VIDEO_NODE_NAME
 
-CONDITIONER_NODE_NAME = "Conditioner"
-H3_GUIDE_NODE_NAME = "Add Guide for MiniMax H3"
-VIDEO_VAE_NODE_NAME = "Load Video VAE"
-AUDIO_VAE_NODE_NAME = "Load Audio VAE"
-QUALITY_NODE_NAME = "Quality"
-STEPS_NODE_NAME = "Steps"
+CONDITIONER_NODE_NAME = SETTINGS["comfyui"]["nodes"]["CONDITIONER_NODE_NAME"]
+H3_GUIDE_NODE_NAME = SETTINGS["comfyui"]["nodes"]["H3_GUIDE_NODE_NAME"]
+VIDEO_VAE_NODE_NAME = SETTINGS["comfyui"]["nodes"]["VIDEO_VAE_NODE_NAME"]
+AUDIO_VAE_NODE_NAME = SETTINGS["comfyui"]["nodes"]["AUDIO_VAE_NODE_NAME"]
+QUALITY_NODE_NAME = SETTINGS["comfyui"]["nodes"]["QUALITY_NODE_NAME"]
+STEPS_NODE_NAME = SETTINGS["comfyui"]["nodes"]["STEPS_NODE_NAME"]
 
 REFRESH_EXTEND_NODE_NAME = CONDITIONER_NODE_NAME
 
-REFRESH_REFERENCE_BATCH_NODE_NAME = "Image Batch Multi"
+REFRESH_REFERENCE_BATCH_NODE_NAME = SETTINGS["comfyui"]["nodes"]["REFRESH_REFERENCE_BATCH_NODE_NAME"]
 
-REFRESH_VAE_ENCODE_NODE_NAME = "VAE Encode"
+REFRESH_VAE_ENCODE_NODE_NAME = SETTINGS["comfyui"]["nodes"]["REFRESH_VAE_ENCODE_NODE_NAME"]
 
-REFRESH_FIRST_FRAME_SELECTOR_NODE_NAME = "ImageSelector"
+REFRESH_FIRST_FRAME_SELECTOR_NODE_NAME = SETTINGS["comfyui"]["nodes"]["REFRESH_FIRST_FRAME_SELECTOR_NODE_NAME"]
 
-REPAIR_FIRST_FRAME_NODE_NAME = "First Frame"
+REPAIR_FIRST_FRAME_NODE_NAME = SETTINGS["comfyui"]["nodes"]["REPAIR_FIRST_FRAME_NODE_NAME"]
 
-REPAIR_LAST_FRAME_NODE_NAME = "Last Frame"
-REPAIR_LOAD_VIDEO_NODE_NAME = "Load Video"
+REPAIR_LAST_FRAME_NODE_NAME = SETTINGS["comfyui"]["nodes"]["REPAIR_LAST_FRAME_NODE_NAME"]
+REPAIR_LOAD_VIDEO_NODE_NAME = SETTINGS["comfyui"]["nodes"]["REPAIR_LOAD_VIDEO_NODE_NAME"]
 
 REPAIR_CONDITIONING_NODE_NAME = CONDITIONER_NODE_NAME
 
@@ -7389,7 +7227,12 @@ def build_character_canon_messages(canonical_data, story, subject_definitions=""
             "role": "system",
             "content": (
                 "Convert the supplied canonical character information to JSON. "
-                "Preserve every explicit fact and return JSON only."
+                "Preserve every explicit fact. Return JSON only, with exactly this "
+                'shape: {"characters":[{"name":"string","age":"string",'
+                '"clothing":"string","gender":"string","other_facts":'
+                '[{"field":"string","value":"string"}]}]}. '
+                "Use an empty other_facts array when none are stated, and an empty "
+                "characters array if there are no named characters. No Markdown."
             ),
         },
         {
@@ -7401,11 +7244,12 @@ def build_character_canon_messages(canonical_data, story, subject_definitions=""
                 "any explicit values for those fields. If age or gender is missing, "
                 "invent one reasonable value once. For clothing, copy explicit source "
                 "clothing when present; otherwise return N/A. Do not invent clothing "
-                "in this call: the later per-Subject expanded-story appropriate attire "
+                "in this call: the later batched expanded-story appropriate attire "
                 "extractor owns final canonical wardrobe. Return name, age, clothing, "
                 "and gender for every named character. Do not invent characters. Put "
                 "only additionally stated character facts in other_facts; never replace "
-                "an explicit fact.\n\n"
+                "an explicit fact. Do not repeat name, age, clothing, or gender in other_facts. "
+                "Use each additional field only once per character.\n\n"
                 "CANONICAL DATA\n" + str(canonical_data).strip()
                 + "\n\nSTORY\n" + str(story or "").strip()
                 + "\n\nSUBJECTS\n" + str(subject_definitions or "").strip()
@@ -7426,7 +7270,6 @@ def build_character_canon_response_format():
                 "properties": {
                     "characters": {
                         "type": "array",
-                        "minItems": 1,
                         "items": {
                             "type": "object",
                             "properties": {
@@ -7442,7 +7285,6 @@ def build_character_canon_response_format():
                                             "field": {
                                                 "type": "string",
                                                 "minLength": 1,
-                                                "pattern": "^(?!(?:age|clothing|gender)$).+",
                                             },
                                             "value": {"type": "string", "minLength": 1},
                                         },
@@ -7473,8 +7315,8 @@ def parse_character_canon_result(raw_result):
     if not isinstance(candidate, dict) or set(candidate) != {"characters"}:
         raise ValueError("Character canon must contain only characters.")
     raw_characters = candidate.get("characters")
-    if not isinstance(raw_characters, list) or not raw_characters:
-        raise ValueError("Character canon requires at least one character.")
+    if not isinstance(raw_characters, list):
+        raise ValueError("Character canon requires a characters array.")
     characters = []
     fields = ["age", "clothing", "gender"]
     seen = set()
@@ -7507,8 +7349,18 @@ def parse_character_canon_result(raw_result):
                 raise ValueError("Canonical fact fields and values must be text.")
             field = re.sub(r"[^a-z0-9]+", "_", raw_field.casefold()).strip("_")
             value = " ".join(raw_value.split())
-            if not field or not field[0].isalpha() or not value or field in record:
-                raise ValueError("Canonical fact has an invalid or duplicate field.")
+            if not field or not field[0].isalpha() or not value:
+                raise ValueError(
+                    f"Canonical fact for {record['name']!r} has an invalid field "
+                    f"{raw_field!r} or empty value."
+                )
+            if field in record:
+                if record[field].casefold() == value.casefold():
+                    continue
+                raise ValueError(
+                    f"Canonical fact for {record['name']!r} duplicates field "
+                    f"{field!r} with conflicting values: {record[field]!r} and {value!r}."
+                )
             record[field] = value
             if field not in fields:
                 fields.append(field)
@@ -7518,6 +7370,97 @@ def parse_character_canon_result(raw_result):
         seen.add(key)
         characters.append(record)
     return {"fields": list(fields), "characters": characters}
+
+
+def normalize_character_canon_response(raw_result):
+    """Repair common JSON shape variants locally, without a second inference."""
+    candidate = (parse_llm_json_content(raw_result, repair_on_failure=False)
+                 if isinstance(raw_result, str) else raw_result)
+    for _ in range(3):
+        if not isinstance(candidate, dict):
+            break
+        if "characters" in candidate:
+            candidate = candidate["characters"]
+            break
+        if "name" in candidate:
+            candidate = [candidate]
+            break
+        wrapper = next((key for key in ("character_canon", "character_profiles", "data", "cast")
+                        if key in candidate), None)
+        if wrapper is None:
+            break
+        candidate = candidate[wrapper]
+    if isinstance(candidate, dict):
+        if not candidate or not all(isinstance(row, dict) for row in candidate.values()):
+            raise ValueError("Character canon must contain a recognizable character list.")
+        candidate = [{"name": name, **row} for name, row in candidate.items()]
+    if not isinstance(candidate, list):
+        raise ValueError("Character canon must contain a recognizable character list.")
+
+    def as_text(value, default=""):
+        if value is None or isinstance(value, bool):
+            return default
+        if isinstance(value, (int, float)):
+            return str(value)
+        if isinstance(value, str):
+            return " ".join(value.split()) or default
+        if isinstance(value, list):
+            return ", ".join(part for item in value if (part := as_text(item))) or default
+        if isinstance(value, dict):
+            return "; ".join(f"{key}: {part}" for key, item in value.items()
+                             if (part := as_text(item))) or default
+        return default
+
+    rows = []
+    for item in candidate:
+        if not isinstance(item, dict):
+            raise ValueError("Character canon entries must be objects.")
+        normalized = {str(key).strip().casefold(): value for key, value in item.items()}
+        name = as_text(normalized.get("name"))
+        if not name:
+            raise ValueError("Character canon entry is missing a name.")
+        record = {key: as_text(normalized.get(key), default) for key, default in (
+            ("age", "unknown"), ("clothing", "N/A"), ("gender", "unknown"))}
+        facts = normalized.get("other_facts", normalized.get("facts", []))
+        if isinstance(facts, dict):
+            facts = [{"field": key, "value": value} for key, value in facts.items()]
+        if facts is None:
+            facts = []
+        if not isinstance(facts, list):
+            raise ValueError("other_facts must be an array or an object of named facts.")
+        extras = []
+        for fact in facts:
+            if not isinstance(fact, dict) or "field" not in fact or "value" not in fact:
+                raise ValueError("Each canonical fact requires field and value.")
+            field, value = as_text(fact["field"]), as_text(fact["value"])
+            if field and value:
+                extras.append({"field": field, "value": value})
+        for field, value in normalized.items():
+            if field in {"name", "age", "clothing", "gender", "other_facts", "facts"}:
+                continue
+            value = as_text(value)
+            if value:
+                extras.append({"field": field, "value": value})
+        rows.append({"name": name, **record, "other_facts": extras})
+    return parse_character_canon_result({"characters": rows})
+
+
+def ensure_authored_character_canon(canon, subject_definitions):
+    """Keep every authored character, without guessing missing source facts."""
+    result = copy.deepcopy(canon)
+    seen = {row["name"].casefold() for row in result["characters"]}
+    authored = {row["name"].casefold(): row
+                for row in parse_subject_registry(subject_definitions).values()}
+    for _, name in parse_defined_subjects(subject_definitions):
+        authored.setdefault(name.casefold(), {"name": name})
+    for row in authored.values():
+        name = row["name"]
+        if name.casefold() not in seen:
+            result["characters"].append({"name": name, "age": "unknown",
+                "clothing": "N/A", "gender": row.get("gender") or "unknown"})
+            seen.add(name.casefold())
+            console_log(f"Character canon: seeded omitted authored Subject {name!r}.", flush=True)
+    return result
 
 
 def _character_canon_source_hash(canonical_data, story="", subject_definitions=""):
@@ -7566,8 +7509,9 @@ def load_or_generate_character_canon(
     path=CHARACTER_CANON_FILE,
     llm_request=None,
     history_metadata=None,
+    reuse_saved=False,
 ):
-    """Generate and save character facts from story/subjects on every planning run."""
+    """Generate character facts, or reuse source-matched facts on recovery."""
     canonical_data = load_canonical_data() if canonical_data is None else str(canonical_data).strip()
     expected_hash = _character_canon_source_hash(
         canonical_data,
@@ -7575,26 +7519,69 @@ def load_or_generate_character_canon(
         subject_definitions,
     )
 
+    if reuse_saved:
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                saved = json.load(handle)
+            if (
+                isinstance(saved, dict)
+                and saved.get("version") == 3
+                and saved.get("source_sha256") == expected_hash
+                and isinstance(saved.get("fields"), list)
+                and isinstance(saved.get("characters"), list)
+            ):
+                # Validate the persisted records through the same parser.
+                core = {"name", "age", "clothing", "gender"}
+                validated = parse_character_canon_result({"characters": [
+                    {**{key: record[key] for key in core},
+                     "other_facts": [
+                         {"field": key, "value": value}
+                         for key, value in record.items() if key not in core
+                     ]}
+                    for record in saved["characters"]
+                ]})
+                if validated["fields"] == saved["fields"]:
+                    console_log("Reusing source-matched character canon.", flush=True)
+                    return saved
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            pass
+
     if llm_request is None:
         llm_request = ask_llm
-    raw_result = llm_request(
-        build_character_canon_messages(
-            canonical_data,
-            story,
-            subject_definitions,
-        ),
-        response_format=build_character_canon_response_format(),
-        history_metadata={
-            **(history_metadata or {}),
-            "purpose": "character_canon",
-        },
+    base_messages = build_character_canon_messages(
+        canonical_data, story, subject_definitions,
     )
-    canon = parse_character_canon_result(raw_result)
-    return save_character_canon(
-        canon,
-        expected_hash,
-        path=path,
-    )
+    last_error = None
+    for attempt in (1, 2):
+        messages = [dict(message) for message in base_messages]
+        if last_error is not None:
+            messages[-1]["content"] += (
+                "\n\nCorrect the previous response: " + str(last_error)
+                + "\nReturn valid JSON with unique fields."
+            )
+        try:
+            raw_result = llm_request(
+                messages,
+                response_format=build_character_canon_response_format(),
+                parse_json_response=False, single_content_attempt=True,
+                history_metadata={
+                    **(history_metadata or {}),
+                    "purpose": "character_canon",
+                },
+            )
+            canon = ensure_authored_character_canon(
+                normalize_character_canon_response(raw_result), subject_definitions)
+            return save_character_canon(canon, expected_hash, path=path)
+        except (TypeError, ValueError) as error:
+            last_error = error
+            console_log(
+                f"Character canon attempt {attempt}/2 rejected: {error}",
+                flush=True,
+            )
+    raise ValueError(
+        f"Character canon failed after one repair: {last_error}. "
+        "See prompt history for the original model responses."
+    ) from last_error
 
 
 def build_story_subject_wardrobe_messages(
@@ -10605,14 +10592,6 @@ def raise_for_llm_host_status(response):
         ) from error
 
 
-def _llm_host_rejected_response_format(response):
-    """Return whether one HTTP 400 specifically rejects structured output."""
-    if getattr(response, "status_code", None) != 400:
-        return False
-    body = str(getattr(response, "text", "") or "").casefold()
-    return "response_format" in body or "json_schema" in body or "json schema" in body
-
-
 # Merge adjacent same-role turns before Mistral's strict Jinja template.
 def normalize_llm_host_messages(messages):
     """Merge adjacent same-role turns and append the optional global system text."""
@@ -10875,6 +10854,48 @@ def reset_prompt_history(path=PROMPT_HISTORY_FILE):
             history_file.write("[]\n")
 
 
+def require_json_system_response(messages, response_format=None, *, text_response=False):
+    """Put the JSON output contract in every dispatched system message."""
+    output = copy.deepcopy(messages)
+    if text_response:
+        instruction = (
+            'Return JSON only: {"text":"the complete requested text"}. '
+            "Put the requested prose verbatim inside the text string, escaping "
+            "newlines and quotation marks as JSON requires. Earlier instructions "
+            "to return plain text mean the contents of this string. No text "
+            "outside the JSON object."
+        )
+    else:
+        instruction = (
+            "Return JSON only, as one valid JSON value matching the requested "
+            "fields and types. Do not use Markdown fences, explanations, or extra keys."
+        )
+        if isinstance(response_format, dict):
+            schema = response_format.get("json_schema", {}).get("schema")
+            if schema:
+                instruction += "\nREQUIRED JSON RESPONSE SCHEMA\n" + json.dumps(
+                    schema, ensure_ascii=False, separators=(",", ":"))
+    if output and output[0]["role"] == "system":
+        output[0]["content"] = output[0]["content"].rstrip() + "\n\n" + instruction
+    else:
+        output.insert(0, {"role": "system", "content": instruction})
+    return output
+
+
+def unwrap_json_text_response(content):
+    """Keep existing text consumers compatible with the JSON wire protocol."""
+    try:
+        decoded = parse_llm_json_content(content, repair_on_failure=False)
+    except (TypeError, ValueError):
+        return content
+    if isinstance(decoded, dict) and set(decoded) == {"text"} and isinstance(decoded["text"], str):
+        return decoded["text"]
+    if isinstance(decoded, str):
+        return decoded
+    # Models that ignore the envelope can still supply structurally usable text.
+    return content
+
+
 # Request llm.
 def ask_llm(
     messages,
@@ -10885,6 +10906,7 @@ def ask_llm(
     chat_template=None,
     jinja=None,
     parse_json_response=None,
+    single_content_attempt=False,
 ):
     last_error = None
     last_connection_error = None
@@ -10892,6 +10914,13 @@ def ask_llm(
     received_response = False
     messages = normalize_llm_host_messages(messages)
     history_purpose = str((history_metadata or {}).get("purpose", ""))
+    text_response = response_format is None and (
+        parse_json_response is False
+        or history_purpose == "continuity_phase_2_h3_opening"
+    )
+    messages = require_json_system_response(
+        messages, response_format, text_response=text_response,
+    )
     # Purpose selects one standardized sampling/reasoning profile. Request
     # context and output capacity remain independent per-purpose requirements.
     llm_settings = LLM_PURPOSE_PROFILES.get(
@@ -10934,7 +10963,6 @@ def ask_llm(
     repeat_penalty = llm_settings["repeat_penalty"]
     configured_seed = llm_settings.get("seed")
     seed = generate_random_llm_seed() if configured_seed is None else configured_seed
-    reasoning_effort = llm_settings["reasoning_effort"]
     thinking_budget_tokens = llm_settings["thinking_budget_tokens"]
     reasoning_budget_message = llm_settings["reasoning_budget_message"]
     enable_thinking = llm_settings["enable_thinking"]
@@ -10963,6 +10991,9 @@ def ask_llm(
         "director_world_state_events_repair",
         "continuity_combined_reduced_state",
         "continuity_phase_2_h3_opening",
+        "character_canon", "beat_audit", "character_details", "environment_architect",
+        "segment_preparation", "director_technical_refinement",
+        "director_scene_audit", "director_audio",
     }
     log_beat_response = history_purpose in response_history_purposes
     attempt = 0
@@ -10998,8 +11029,6 @@ def ask_llm(
                 chat_template_kwargs["enable_thinking"] = bool(enable_thinking)
             if chat_template_kwargs:
                 request_payload["chat_template_kwargs"] = chat_template_kwargs
-            if reasoning_effort is not None:
-                request_payload["reasoning_effort"] = str(reasoning_effort)
             if thinking_budget_tokens is not None:
                 request_payload["thinking_budget_tokens"] = int(
                     thinking_budget_tokens
@@ -11018,22 +11047,18 @@ def ask_llm(
                     "presence_penalty",
                     "frequency_penalty",
                     "repeat_penalty",
-                    "reasoning_effort",
                     "thinking_budget_tokens",
                     "reasoning_budget_message",
                 )
                 if name in request_payload
             }
-            if response_format is not None:
-                request_payload["response_format"] = response_format
-
-            response_format_used = response_format is not None
-            response_request_variant = None
-
+            # response_format is a local schema contract only: the system
+            # prompt carries it and Python parses/validates the reply. Never
+            # request host-side constrained decoding or a schema fallback.
             append_prompt_history(
                 messages,
                 metadata={
-                    "response_format": response_format is not None,
+                    "response_format": False,
                     **(history_metadata or {}),
                     "seed": llm_seed,
                     "sampling_parameters": sampling_metadata,
@@ -11046,7 +11071,7 @@ def ask_llm(
                 f"LLM request started: {request_label} "
                 f"(attempt {attempt}/{max_attempts}, "
                 f"~{estimated_input_tokens} input tokens, "
-                f"max {effective_max_tokens} output tokens).",
+                f"{thinking_budget_tokens} thinking tokens).",
                 flush=True,
             )
             response = requests.post(
@@ -11054,47 +11079,7 @@ def ask_llm(
                 json=request_payload,
                 timeout=600
             )
-            try:
-                raise_for_llm_host_status(response)
-            except requests.HTTPError:
-                # Some LLM host/model combinations intermittently reject
-                # OpenAI-compatible JSON Schema output. The deterministic
-                # formatter can recover JSON or labeled plain text, so retry
-                # this request once without only that optional constraint.
-                if (
-                    "response_format" in request_payload
-                    and _llm_host_rejected_response_format(response)
-                ):
-                    console_log(
-                        "LLM host rejected structured response_format; "
-                        "retrying once with Python-enforced formatting."
-                    )
-                    fallback_payload = dict(request_payload)
-                    fallback_payload.pop("response_format")
-                    response_format_used = False
-                    response_request_variant = "without_response_format"
-                    append_prompt_history(
-                        fallback_payload["messages"],
-                        metadata={
-                            "response_format": False,
-                            **(history_metadata or {}),
-                            "request_variant": "without_response_format",
-                            "seed": llm_seed,
-                            "sampling_parameters": sampling_metadata,
-                            **(
-                                {"entry_type": "request"}
-                                if log_beat_response else {}
-                            ),
-                        },
-                    )
-                    response = requests.post(
-                        f"{LLM_HOST_URL}/v1/chat/completions",
-                        json=fallback_payload,
-                        timeout=600
-                    )
-                    raise_for_llm_host_status(response)
-                else:
-                    raise
+            raise_for_llm_host_status(response)
             data = response.json()
             received_response = True
             choice = data["choices"][0]
@@ -11110,15 +11095,13 @@ def ask_llm(
             )
             if log_beat_response:
                 response_metadata = {
-                    "response_format": response_format_used,
+                    "response_format": False,
                     **(history_metadata or {}),
                     "seed": llm_seed,
                     "sampling_parameters": sampling_metadata,
                     "finish_reason": finish_reason or None,
                     "entry_type": "response",
                 }
-                if response_request_variant:
-                    response_metadata["request_variant"] = response_request_variant
                 append_prompt_history(
                     [{"role": "assistant", "content": content}],
                     metadata=response_metadata,
@@ -11128,7 +11111,9 @@ def ask_llm(
                     "LLM host truncated the response at the configured "
                     f"max_tokens={effective_max_tokens} before completion."
                 )
-            if parse_json_response is False:
+            if text_response:
+                result = unwrap_json_text_response(content)
+            elif parse_json_response is False:
                 # Explicit raw-text callers own their own parsing. This is required
                 # for mixed responses such as Location + JSON + render prose.
                 result = content
@@ -11221,6 +11206,8 @@ def ask_llm(
                 f"LLM response/content was unusable (attempt "
                 f"{attempt}/{max_attempts}); retrying: {e}"
             )
+            if single_content_attempt and received_response:
+                break
             if attempt < max_attempts:
                 time.sleep(retry_delay)
 
@@ -14917,6 +14904,7 @@ def _run_forward_beat_validation(
     reset_state=False,
     candidate_factory=None,
     capture_accepted_state=False,
+    consolidated=False,
 ):
     """Validate beats sequentially, retrying only the current candidate."""
     state_path = get_beat_validation_state_path(path, state_path)
@@ -15114,7 +15102,9 @@ def _run_forward_beat_validation(
         regenerate_candidate = False
         accepted = False
         last_issue = ""
-        for validation_attempt in range(1, BEAT_RETRY_ATTEMPTS + 1):
+        observed_patch_response = None
+        validation_limit = 2 if consolidated else BEAT_RETRY_ATTEMPTS
+        for validation_attempt in range(1, validation_limit + 1):
             if validation_attempt > 1 and regenerate_candidate:
                 if candidate_factory is None:
                     candidate = planned_candidate
@@ -15199,6 +15189,63 @@ def _run_forward_beat_validation(
                     for event in assigned_current_events
                 ],
             }
+            if consolidated:
+                try:
+                    tasks = {
+                        "story": (build_beat_story_validation_messages(**shared_validator_context),
+                                  _task_schema(BEAT_VALIDATION_RESPONSE_FORMAT)),
+                        "state": (build_beat_state_validation_messages(**shared_validator_context),
+                                  _task_schema(BEAT_VALIDATION_RESPONSE_FORMAT)),
+                        "endpoint": (build_beat_finite_endpoint_messages(current_job, candidate),
+                                     _task_schema(BEAT_FINITE_ENDPOINT_RESPONSE_FORMAT)),
+                        "coherence": (build_beat_coherence_validation_messages(
+                            current_state=state_before, beat_job=current_job,
+                            candidate_beat=candidate,
+                            previous_beat=finalized_texts[-1] if finalized_texts else ""),
+                            _task_schema(BEAT_VALIDATION_RESPONSE_FORMAT)),
+                    }
+                    if capture_accepted_state:
+                        projected_state = _apply_required_event_state_effects(
+                            copy.deepcopy(state_before), assigned_current_events,
+                            entity_roles=_required_event_entity_roles(all_events),
+                        )
+                        tasks["persistent_state"] = (
+                            build_accepted_beat_state_messages(projected_state, candidate),
+                            _task_schema(build_accepted_beat_state_response_format()))
+                    result = _combined_request(
+                        "beat_audit", tasks, llm_request=llm_request,
+                        history_metadata={**dict(history_metadata or {}),
+                            "beat_number": beat_number, "validation_attempt": validation_attempt,
+                            "total_segments": int(total_segments)},
+                        instructions="Judge each criterion independently. Extract facts only "
+                        "from the candidate as if accepted; Python discards the patch on rejection.",
+                        feedback=retry_feedback if validation_attempt > 1 else "",
+                    )
+                    issues = []
+                    for key in ("story", "state", "coherence"):
+                        verdict = parse_beat_validation_result(result[key])
+                        if not verdict["valid"]:
+                            issues.append(key + ": " + (verdict["issue"] or "invalid"))
+                    if parse_beat_finite_endpoint_result(result["endpoint"]) == "ONGOING":
+                        issues.append("Finite assigned activity is still underway.")
+                    if issues:
+                        last_issue = "; ".join(issues)
+                        retry_feedback = last_issue
+                        regenerate_candidate = True
+                        console_log(f"Beat {beat_number} combined audit: INVALID; {last_issue}", flush=True)
+                        continue
+                    observed_patch_response = result.get("persistent_state")
+                    console_log(f"Beat {beat_number} combined audit: VALID.", flush=True)
+                    accepted = True
+                    break
+                except LLMConnectionError:
+                    raise
+                except (TypeError, ValueError, KeyError, OSError, requests.RequestException) as error:
+                    last_issue = f"Combined beat audit failed: {error}"
+                    retry_feedback = last_issue
+                    regenerate_candidate = False
+                    continue
+
             validator_inputs = (
                 (
                     "Story",
@@ -15471,13 +15518,15 @@ def _run_forward_beat_validation(
         )
         if capture_accepted_state:
             try:
-                observed_patch = extract_accepted_beat_state_patch(
-                    staged_state,
-                    candidate,
-                    llm_request,
-                    history_metadata=history_metadata,
-                    beat_number=beat_number,
-                )
+                if consolidated:
+                    observed_patch = parse_accepted_beat_state_patch(
+                        observed_patch_response, state_before=staged_state,
+                    )
+                else:
+                    observed_patch = extract_accepted_beat_state_patch(
+                        staged_state, candidate, llm_request,
+                        history_metadata=history_metadata, beat_number=beat_number,
+                    )
                 if observed_patch:
                     staged_state = apply_accepted_beat_state_patch(
                         staged_state,
@@ -19710,7 +19759,7 @@ def build_initial_location_subjects_messages(possible_subjects, beat_text):
                 "Are they performing an action while already in the scene: picked up a cup, kicked the wall, etc., making present=true.\n\n"
                 "Use the above determination to determine if they were present in the scene before this story beat or not.\n\n"
                 "- if the POSSIBLE SUBJECT isn't referenced at all, don't return it.\n"
-                "- List the Subject (no adjectives), present:{true:false},  and one-sentence reasoning.\n"
+                "- Return each entry with exactly the keys subject (name only), present (JSON boolean), and reason (one sentence). Use reason, not reasoning.\n"
                 "- Return a JSON array of Subjects."
             ),
         },
@@ -19755,9 +19804,17 @@ def parse_initial_location_subjects(raw_result, possible_subject_names=None):
             if alias_key and alias_key not in canonical_names:
                 aliases.setdefault(alias_key, set()).add(canonical_name)
     for item in candidate:
+        if isinstance(item, dict):
+            item = dict(item)
+            if "reasoning" in item:
+                if "reason" not in item:
+                    item["reason"] = item.pop("reasoning")
+                elif item["reason"] == item["reasoning"]:
+                    item.pop("reasoning")
         if not isinstance(item, dict) or set(item) != {"subject", "present", "reason"}:
             raise ValueError(
-                "Each Subject presence entry must contain only subject, present, and reason."
+                "Subject presence entry must contain subject, present, and reason; "
+                f"received {sorted(item) if isinstance(item, dict) else type(item).__name__}."
             )
         name = " ".join(str(item.get("subject") or "").split()).strip(" ,.;:-")
         if not name:
@@ -19867,6 +19924,11 @@ def extract_initial_location_subjects(
         )
         for attempt in range(1, max_attempts + 1):
             messages = [dict(message) for message in base_messages]
+            if last_error is not None:
+                messages[-1]["content"] += (
+                    "\n\nCorrect the previous response: " + str(last_error)
+                    + "\nReturn only the JSON array with subject, present, reason."
+                )
             try:
                 raw = llm_request(
                     messages,
@@ -21042,6 +21104,7 @@ def generate_beats_via_story_expansion(
                 beat_number
             ),
             parse_json_response=False,
+            single_content_attempt=True,
             history_metadata={
                 **(history_metadata or {}),
                 "purpose": "story_to_beats_repair",
@@ -21074,6 +21137,7 @@ def generate_beats_via_story_expansion(
         reset_state=reset_validation_state,
         candidate_factory=repair_candidate,
         capture_accepted_state=capture_accepted_state,
+        consolidated=True,
     )
 
 
@@ -24758,6 +24822,7 @@ def request_five_bullet_summary(
         summary = llm_request(
             messages,
             response_format=None,
+            parse_json_response=False,
             **({"history_metadata": history_metadata} if history_metadata else {}),
         )
         summary = normalize_summary_subject_references(
@@ -32004,6 +32069,9 @@ def ask_vision_model(
         "seed": VISION_LLM_SETTINGS["seed"],
         "repeat_penalty": VISION_LLM_SETTINGS["repeat_penalty"],
         "max_tokens": VISION_LLM_SETTINGS["max_output_tokens"],
+        "thinking_budget_tokens": VISION_LLM_SETTINGS["thinking_budget_tokens"],
+        "reasoning_budget_message": VISION_LLM_SETTINGS["reasoning_budget_message"],
+        "chat_template_kwargs": {"enable_thinking": VISION_LLM_SETTINGS["enable_thinking"]},
     }
     if VISION_MODEL:
         payload["model"] = VISION_MODEL
@@ -32034,6 +32102,13 @@ def ask_vision_model(
             },
         )
         try:
+            console_log(
+                f"Vision LLM request started: visual_end_state "
+                f"(attempt {attempt}/{max_retries}, "
+                f"~{estimate_message_tokens(history_messages)} input text tokens plus {len(image_paths)} images, "
+                f"{payload['thinking_budget_tokens']} thinking tokens).",
+                flush=True,
+            )
             response = requests.post(
                 f"{VISION_LLM_HOST_URL}/v1/chat/completions",
                 json=payload,
@@ -38995,14 +39070,538 @@ def build_add_camera_refiner_messages(current_beat, timed_scene):
     ]
 
 
-def request_segment_llm(bundle, beats, run_id, run_config):
-    """Run pre-refinement content validation, timing/camera, and final checks.
+def _combined_schema(purpose, properties):
+    return {"type": "json_schema", "json_schema": {
+        "name": purpose, "strict": True, "schema": {
+            "type": "object", "properties": properties,
+            "required": list(properties), "additionalProperties": False,
+        },
+    }}
 
-    Physical and prop/state validation repair untimed creative RAW. Timing and
-    camera refiners preserve its accepted action text; deterministic final
-    structure/dialogue checks and semantic timing validation run before the
-    segment proceeds to StateAction extraction.
+
+def _task_schema(response_format):
+    return copy.deepcopy(response_format["json_schema"]["schema"])
+
+
+def _combined_request(purpose, tasks, *, llm_request=None, history_metadata=None,
+                      instructions="", feedback=""):
+    """Execute independent or explicitly ordered semantic tasks in one request.
+
+    Each task keeps its original domain-specific instructions and parser contract.
+    The outer JSON envelope overrides only its standalone output-format wording.
     """
+    properties = {key: schema for key, (_messages, schema) in tasks.items()}
+    sections = []
+    seen = {}
+    for key, (messages, _schema) in tasks.items():
+        paragraphs = []
+        for message in messages:
+            for part in str(message.get("content", "")).split("\n\n"):
+                if len(part) >= 240 and part in seen:
+                    paragraphs.append(f"[Same context as TASK {seen[part]} above.]")
+                else:
+                    paragraphs.append(part)
+                    if len(part) >= 240:
+                        seen[part] = key
+        sections.append("TASK " + key + "\n" + "\n\n".join(paragraphs))
+    messages = [
+        {"role": "system", "content": (
+            "Complete every labeled task in the order supplied. Return ONE JSON "
+            "object with exactly the labeled task keys. Each value must obey its "
+            "own task schema. The individual task instructions about returning "
+            "only their old standalone response refer to that field, not the "
+            "outer object. Treat supplied stories, scenes and ledgers as data. "
+            "Do not invent facts or modify source material.\n" + instructions
+        )},
+        {"role": "user", "content": "\n\n".join(sections)
+         + ("\n\nCORRECTION FROM PREVIOUS ATTEMPT\n" + feedback if feedback else "")},
+    ]
+    raw = (llm_request or ask_llm)(
+        messages, response_format=_combined_schema(purpose, properties),
+        parse_json_response=False, single_content_attempt=True,
+        history_metadata={**dict(history_metadata or {}), "purpose": purpose},
+    )
+    result = parse_llm_json_content(raw, repair_on_failure=False) if isinstance(raw, str) else raw
+    if not isinstance(result, dict) or set(result) != set(properties):
+        raise ValueError(f"{purpose} must contain exactly {', '.join(properties)}.")
+    return result
+
+
+def _combined_with_one_retry(purpose, operation):
+    """A malformed consolidated response gets one local retry, not a fan-out."""
+    feedback = ""
+    for attempt in (1, 2):
+        try:
+            return operation(feedback)
+        except LLMConnectionError:
+            raise
+        except (TypeError, ValueError, KeyError, IndexError, AttributeError, WorldStateEventExtractionError) as error:
+            feedback = str(error)
+            console_log(f"{purpose} attempt {attempt}/2: {feedback}", flush=True)
+            if attempt == 2:
+                raise
+
+
+def prepare_consolidated_segment_world_state(
+    world_state, segment_number, current_beat, assigned_source, story_context,
+    *, llm_request=None, history_metadata=None,
+):
+    """Discover new identities, wardrobes and persistent props in one pass."""
+    known = [item["name"] for item in world_state["subjects"].values()]
+    wardrobe_rules = build_story_subject_wardrobe_messages("", "")[0]["content"]
+    tasks = {
+        "subjects": (
+            build_current_segment_subject_messages(current_beat, assigned_source, known),
+            _task_schema(build_current_segment_subject_response_format())),
+        "wardrobes": ([{"role": "user", "content": wardrobe_rules
+            + "\nFor each NEW subject above, return its exact name and canonical clothing. "
+              "Do not give wardrobe rows for already registered subjects.\nSTORY CONTEXT\n"
+            + str(story_context or "")}], {
+                "type": "array", "items": {
+                    "type": "object", "properties": {"name": {"type": "string"},
+                        "clothing": {"type": "string"}}, "required": ["name", "clothing"],
+                    "additionalProperties": False}}),
+        "props": (build_current_segment_persistent_prop_messages(
+            current_beat, assigned_source, world_state),
+            _task_schema(build_current_segment_persistent_prop_response_format())),
+    }
+    def parse(feedback):
+        result = _combined_request("segment_preparation", tasks, llm_request=llm_request,
+            history_metadata={**dict(history_metadata or {}), "segment": int(segment_number)},
+            instructions="Resolve subjects first, then their wardrobes, then props. "
+            "The newly discovered subjects are valid named holders for the prop task; "
+            "never fabricate a registered ID. A discovered identity does not establish presence.",
+            feedback=feedback)
+        candidates = parse_current_segment_subject_result(result["subjects"], current_beat, assigned_source)
+        state = seed_current_segment_subject_identities(world_state, candidates)
+        before_names = {name.casefold() for name in known}
+        added = [row for row in candidates if row["name"].casefold() not in before_names]
+        expected = {row["name"].casefold(): row["name"] for row in added}
+        wardrobes = {}
+        for row in result["wardrobes"]:
+            key = str(row["name"]).casefold()
+            if key not in expected or expected[key] in wardrobes:
+                raise ValueError("Unexpected or duplicate new-subject wardrobe.")
+            name = expected[key]
+            clothing = parse_story_subject_wardrobe_result({"clothing": row["clothing"]}, subject_name=name)
+            wardrobes[name] = _world_state_wardrobe_from_canonical_text(clothing)
+        if set(wardrobes) != set(expected.values()):
+            raise ValueError("New-subject wardrobe coverage is incomplete.")
+        if wardrobes:
+            state = seed_canonical_wardrobes(state, wardrobes)
+        props = parse_current_segment_persistent_prop_result(
+            result["props"], current_beat, assigned_source, state)
+        if props:
+            state = register_extracted_persistent_props(state, props)
+        return state, [row["name"] for row in added]
+    return _combined_with_one_retry("segment_preparation", parse)
+
+
+def extract_consolidated_character_details(
+    character_canon, expanded_story, story, beats, subject_definitions, *,
+    canonical_data="", path=CHARACTER_CANON_FILE, llm_request=None, history_metadata=None,
+):
+    """Batch wardrobes and opening-scene presence across the entire cast."""
+    canon = copy.deepcopy(character_canon)
+    records = [row for row in canon.get("characters", []) if row.get("name")]
+    names = {row["name"].casefold(): row["name"] for row in records}
+    authored = {name.casefold() for _, name in parse_defined_subjects(subject_definitions)}
+    if not authored <= set(names):
+        raise ValueError("A defined Subject is missing from character canon.")
+    if not names:
+        return canon, [], []
+    wardrobe_rules = build_story_subject_wardrobe_messages("", "")[0]["content"]
+    row_schema = {"type": "object", "properties": {
+        "name": {"type": "string"}, "clothing": {"type": "string"},
+        "status": {"type": "string", "enum": ["present", "absent", "unknown"]},
+        "initial_state": {"type": "string"}, "reason": {"type": "string"},
+    }, "required": ["name", "clothing", "status", "initial_state", "reason"],
+        "additionalProperties": False}
+    tasks = {"characters": ([{"role": "user", "content": (
+        wardrobe_rules + "\nFor EVERY canonical character return one record with their exact "
+        "name, clothing, status, initial_state and reason. Status describes the beginning of "
+        "the story BEFORE any action in Beat 1, not whether they appear in Beat 1. A character "
+        "entering during Beat 1 or explicitly entering for the first time later is absent. "
+        "Do not infer absence from mere omission or late first mention. Use unknown if "
+        "unsupported. Present requires a concise source-grounded initial state; absent/unknown "
+        "require empty initial_state. Give a short reason. Preserve explicit canon; use the "
+        "beats as primary evidence for starting presence.\nCANON\n"
+        + json.dumps(records, ensure_ascii=False) + "\nAUTHORED SUBJECTS\n"
+        + str(subject_definitions or "") + "\nSTORY SOURCE\n" + str(story or "")
+        + "\nEXPANDED STORY\n" + str(expanded_story or "")
+        + "\nBEATS\n" + "\n".join(f"{i}: {beat}" for i, beat in enumerate(beats, 1))
+    )}], {"type": "array", "items": row_schema})}
+    def parse(feedback):
+        result = _combined_request("character_details", tasks, llm_request=llm_request,
+            history_metadata=history_metadata, feedback=feedback)
+        replies = {}
+        for row in result["characters"]:
+            key = row["name"].casefold()
+            if key not in names or key in replies:
+                raise ValueError("Character details contains an unknown or duplicate character.")
+            replies[key] = row
+        if set(replies) != set(names):
+            raise ValueError("Character details must cover the entire canonical cast.")
+        result_canon = copy.deepcopy(canon)
+        present, registered = [], []
+        for record in result_canon["characters"]:
+            name = record["name"]
+            row = replies[name.casefold()]
+            record["clothing"] = parse_story_subject_wardrobe_result(
+                {"clothing": row["clothing"]}, subject_name=name)
+            classification = parse_registered_subject_story_start_result({
+                "subject": name, "status": row["status"], "initial_state": row["initial_state"],
+            }, {"name": name}, story, beats)
+            if not str(row["reason"]).strip():
+                raise ValueError("Character presence requires a reason.")
+            if name.casefold() in authored:
+                registered.append(classification)
+            elif classification["status"] == "present":
+                present.append({"name": name, "initial_state": classification["initial_state"],
+                    "reason": row["reason"]})
+        result_canon["fields"] = list(dict.fromkeys([*(result_canon.get("fields") or []), "clothing"]))
+        saved = save_character_canon(result_canon, _character_canon_source_hash(
+            canonical_data, expanded_story, subject_definitions), path=path)
+        return saved, present, registered
+    return _combined_with_one_retry("character_details", parse)
+
+
+def extract_consolidated_environment(expanded_story, *, visual_style=DEFAULT_VISUAL_STYLE,
+                                     llm_request=None, history_metadata=None):
+    """Build location, static seed, spatial refinement and structured setting together."""
+    tasks = {
+        "locations": (build_story_location_messages(expanded_story),
+            _task_schema(build_story_location_response_format())),
+        "static_setting": (build_static_setting_extraction_messages(
+            expanded_story, "[use locations.overall_location]", visual_style=visual_style),
+            _task_schema(build_static_setting_extraction_response_format())),
+        "spatial_refinement": (build_story_setting_spatial_refinement_messages(
+            "[use static_setting.setting_description]"), {"type": "string"}),
+        "structured_setting": (build_story_setting_description_messages(
+            "[use spatial_refinement]", "[use static_setting.setting_description]"),
+            {"type": "object", "properties": {
+                "location_state": {"type": "object", "properties": {
+                    "location": {"type": "object", "additionalProperties": True},
+                    "anchors": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
+                    "objects": {"type": "array", "items": {"type": "object", "additionalProperties": True}}},
+                    "required": ["location", "anchors", "objects"], "additionalProperties": False},
+                "text_description": {"type": "string"}},
+                "required": ["location_state", "text_description"], "additionalProperties": False}),
+    }
+    def parse(feedback):
+        result = _combined_request("environment_architect", tasks, llm_request=llm_request,
+            history_metadata=history_metadata, feedback=feedback,
+            instructions="Perform the tasks in order. Bracketed use-expressions refer to "
+            "your earlier task output. The structured_setting output is JSON, not mixed prose. "
+            "Do not expand story facts with invented permanent fixtures.")
+        locations = parse_story_location_result(result["locations"])
+        parse_static_setting_extraction(result["static_setting"], fallback=locations["overall_location"])
+        spatial = _parse_plain_extractor_text(result["spatial_refinement"], "Spatial setting refinement")
+        structured = result["structured_setting"]
+        state = structured["location_state"]
+        parsed = parse_story_setting_description(
+            "Location: " + str(state["location"]["name"]) + "\n"
+            + json.dumps(state, ensure_ascii=False) + "\n" + structured["text_description"])
+        return {**locations, "setting_description": parsed["text_description"],
+                "location_state": parsed["location_state"], "spatial_location_description": spatial}
+    return _combined_with_one_retry("environment_architect", parse)
+
+
+class ConsolidatedSceneRejected(RuntimeError):
+    """A semantic verdict rejected the candidate (not a response-format error)."""
+
+
+def refine_consolidated_raw_scene(creative_scene, current_beat, subject_definitions,
+                                  duration, *, llm_request=None, history_metadata=None):
+    """Time, frame and disambiguate immutable creative actions in a single call."""
+    actions = _normalize_timing_refiner_action_lines(creative_scene)
+    known_names = {name.casefold(): name for _, name in parse_defined_subjects(subject_definitions)}
+    tasks = {
+        "timing": (build_add_scene_timing_refiner_messages(creative_scene, duration),
+                   _task_schema(ADD_SCENE_TIMING_REFINER_RESPONSE_FORMAT)),
+        "cameras": ([{"role": "user", "content": ADD_CAMERA_REFINER_SYSTEM
+            + "\nReturn one camera instruction STRING per numbered RAW action, in order "
+              "(empty string for no instruction). Do not include [CAMERA: ] wrappers. "
+              "Use the timing task's timestamps mentally; never return action prose.\nCURRENT BEAT\n"
+            + str(current_beat or "")}], {"type": "array", "items": {"type": "string"}}),
+        "pronoun_edits": ([{"role": "user", "content":
+            build_director_pronoun_resolution_messages("", subject_definitions)[0]["content"]
+            + "\nInstead of rewriting RAW, return a list of precise edits. Each edit has "
+              "line (one-based RAW action index), pronoun (the original word), occurrence "
+              "(one-based occurrence of that pronoun on that original action line, counting "
+              "case-insensitively), and name (exact known Subject name). Never edit dialogue "
+              "inside <d> tags or possessive determiners; use [] when no change is needed. "
+              "KNOWN SUBJECTS\n" + str(subject_definitions or "N/A")}],
+            {"type": "array", "items": {"type": "object", "properties": {
+                "line": {"type": "integer", "minimum": 1},
+                "pronoun": {"type": "string"}, "occurrence": {"type": "integer", "minimum": 1},
+                "name": {"type": "string"}},
+                "required": ["line", "pronoun", "occurrence", "name"], "additionalProperties": False}}),
+    }
+    def parse(feedback):
+        result = _combined_request("director_technical_refinement", tasks,
+            llm_request=llm_request, history_metadata=history_metadata, feedback=feedback,
+            instructions=f"The video action duration is exactly {duration:g} seconds. "
+            "The numbered actions in the timing task are the immutable creative RAW. If timing "
+            "is infeasible return not_enough_time, empty timestamps, cameras and pronoun_edits. "
+            "Python will apply only the specified annotations/edits; never rewrite actions.")
+        timing = _parse_add_scene_timing_refiner_result(result["timing"])
+        if timing["status"] == "not_enough_time":
+            raise ConsolidatedSceneRejected("TIMING: the creative scene cannot fit in the segment duration.")
+        issue = _timing_refiner_timestamp_error(actions, timing["timestamps"], duration)
+        if issue:
+            raise ValueError(issue)
+        cameras = result["cameras"]
+        if not isinstance(cameras, list) or len(cameras) != len(actions) or any(
+            not isinstance(camera, str) or re.search(r"[\[\]\r\n]", camera)
+            for camera in cameras
+        ):
+            raise ValueError("Return one plain camera instruction (or empty string) per action.")
+        edits = {}
+        if not isinstance(result["pronoun_edits"], list):
+            raise ValueError("pronoun_edits must be an array.")
+        for edit in result["pronoun_edits"]:
+            line, occurrence, pronoun = edit["line"], edit["occurrence"], edit["pronoun"]
+            name = known_names.get(str(edit["name"]).casefold())
+            if (type(line) is not int or not 1 <= line <= len(actions)
+                or type(occurrence) is not int or occurrence < 1
+                or str(pronoun).casefold() not in {"he", "she", "they", "him", "her", "them"}
+                or not name):
+                raise ValueError("Invalid pronoun edit or unknown Subject name.")
+            matches = list(re.finditer(r"(?<!\w)" + re.escape(pronoun) + r"(?!\w)",
+                                       actions[line - 1], re.IGNORECASE))
+            if occurrence > len(matches):
+                raise ValueError("Pronoun edit does not identify an existing word.")
+            match = matches[occurrence - 1]
+            if any(d.start() <= match.start() < d.end() for d in re.finditer(
+                    r"<d>.*?</d>", actions[line - 1], re.IGNORECASE)):
+                raise ValueError("Pronoun edit attempts to modify dialogue.")
+            key = (line - 1, match.start(), match.end())
+            if key in edits:
+                raise ValueError("Duplicate pronoun edit.")
+            edits[key] = name
+        resolved_actions = list(actions)
+        for (index, start, end), name in sorted(edits.items(), reverse=True):
+            resolved_actions[index] = resolved_actions[index][:start] + name + resolved_actions[index][end:]
+        timed = _assemble_timed_scene(resolved_actions, timing["timestamps"])
+        camera_scene = "\n".join(
+            f"At {timestamp}, " + (f"[CAMERA: {camera.strip()}] " if camera.strip() else "") + action
+            for timestamp, camera, action in zip(timing["timestamps"], cameras, resolved_actions))
+        issue = _camera_refiner_content_error(timed, camera_scene)
+        if issue:
+            raise ValueError(issue)
+        return _normalize_director_end_continuity_marker(camera_scene)
+    return _combined_with_one_retry("director_technical_refinement", parse)
+
+
+def audit_consolidated_raw_scene(raw_scene, bundle, world_state, *, segment_number,
+                                 timeline_duration, run_id=None, run_config=None,
+                                 llm_request=None, history_metadata=None):
+    """Validate the final scene independently, map identities, and dry-run events."""
+    current_beat = str(bundle.get("current_beat_text") or "")
+    subjects = str(bundle.get("subject_definitions") or "")
+    semantic_scene = _director_strip_camera_instructions(raw_scene)
+    context = dict(
+        previous_shot_end=bundle.get("previous_final_frame", "") if segment_number > 1 else "",
+        static_setting_description=bundle.get("static_setting_description", ""),
+        subject_definitions=subjects,
+        canonical_location_state=bundle.get("canonical_location_state"),
+        character_references=bundle.get("character_references"),
+    )
+    structure = _director_raw_scene_structure_errors(raw_scene, timeline_duration)
+    dialogue_issue = director_required_dialogue_issue(current_beat, semantic_scene)
+    if structure or dialogue_issue:
+        raise ConsolidatedSceneRejected("; ".join([*structure, *([dialogue_issue] if dialogue_issue else [])]))
+    known_subjects, _ = _director_raw_subject_vocabulary(world_state)
+    skip_subjects = _director_raw_subject_resolution_can_be_skipped(raw_scene, world_state)
+    verdict_schema = _task_schema(BEAT_VALIDATION_RESPONSE_FORMAT)
+    tasks = {
+        "physical": (build_director_raw_scene_physical_messages(
+            current_beat, semantic_scene, known_subject_state=world_state, **context), verdict_schema),
+        "prop_state": (build_director_raw_scene_prop_state_messages(
+            current_beat, semantic_scene, prop_ledger=world_state, **context), verdict_schema),
+        "timing": (build_director_raw_scene_timing_messages(semantic_scene), verdict_schema),
+    }
+    if not skip_subjects:
+        tasks["visible_subjects"] = (build_director_raw_subject_resolution_messages(
+            raw_scene, known_subjects), _task_schema(DIRECTOR_RAW_SUBJECT_RESOLUTION_RESPONSE_FORMAT))
+    tasks["events"] = (build_world_state_event_messages(semantic_scene),
+                       _task_schema(build_world_state_event_response_format()))
+
+    def parse(feedback):
+        result = _combined_request("director_scene_audit", tasks, llm_request=llm_request,
+            history_metadata=history_metadata, feedback=feedback,
+            instructions="Audit the finished scene independently; report ALL physical, prop, "
+            "and timing issues, not only the first. Never rewrite RAW. For events, use exact "
+            "canonical names from the visible-subject mapping when one is supplied, otherwise "
+            "use source names. Do not invent events; Python alone validates and applies them.")
+        # Reuse the existing parser and deterministic checks without making more LLM calls.
+        checks = {
+            "physical": validate_director_raw_scene_physical(
+                current_beat, semantic_scene, known_subject_state=world_state, **context,
+                llm_request=lambda *_a, **_k: result["physical"]),
+            "prop_state": validate_director_raw_scene_prop_state(
+                current_beat, semantic_scene, prop_ledger=world_state, **context,
+                llm_request=lambda *_a, **_k: result["prop_state"]),
+            "timing": parse_beat_validation_result(result["timing"]),
+        }
+        issues = [key.upper() + ": " + (verdict["issue"] or "invalid")
+                  for key, verdict in checks.items() if not verdict["valid"]]
+        if issues:
+            raise ConsolidatedSceneRejected("; ".join(issues))
+        resolved, rows = resolve_director_raw_scene_subjects(
+            raw_scene, world_state, segment_seconds=timeline_duration,
+            llm_request=lambda *_a, **_k: result["visible_subjects"])
+        resolved_names = list(dict.fromkeys(row["name"] for row in rows))
+        if not skip_subjects:
+            resolved, _ = _director_carry_forward_final_subjects(
+                resolved, subject_definitions=subjects, resolved_subject_names=resolved_names)
+        immutable_raw = _director_strip_camera_instructions(resolved)
+        events = _parse_world_state_event_response(result["events"])
+        translated = translate_world_state_events(
+            world_state, events, immutable_raw, segment_number=int(segment_number))
+        opening_hash = world_state_sha256(world_state)
+        return {"raw_scene": resolved, "resolved_subject_names": resolved_names,
+            "raw_subject_names": list(dict.fromkeys(row["name"] for row in rows if row["is_new"])),
+            "state_action_result": {**translated, "events": events, "raw_scene": immutable_raw,
+                "opening_state_sha256": opening_hash}}
+    return _combined_with_one_retry("director_scene_audit", parse)
+
+
+def request_consolidated_audio(raw_scene, bundle, run_config, *, llm_request=None,
+                                history_metadata=None):
+    tasks = {"soundscape": (build_h3_soundscape_messages(raw_scene),
+                           _task_schema(H3_SOUNDSCAPE_RESPONSE_FORMAT))}
+    if not (run_config or {}).get("no_music", False):
+        tasks["music"] = (build_h3_music_messages(raw_scene,
+            conditioning_mode=bundle.get("conditioning_mode"), previous_music=bundle.get("previous_music", "")),
+            _task_schema(H3_MUSIC_RESPONSE_FORMAT))
+    def parse(feedback):
+        result = _combined_request("director_audio", tasks, llm_request=llm_request,
+            history_metadata=history_metadata, feedback=feedback)
+        return {
+            "overall_soundscape": parse_h3_soundscape_result(result["soundscape"], raw_scene=raw_scene),
+            "non_diegetic_music": parse_h3_music_result(result["music"]) if "music" in result else "N/A",
+        }
+    try:
+        return _combined_with_one_retry("director_audio", parse)
+    except LLMConnectionError:
+        raise
+    except (TypeError, ValueError, KeyError) as error:
+        console_log(f"WARNING: Audio unavailable after one retry; preserving accepted RAW: {error}", flush=True)
+        return {"overall_soundscape": "N/A", "non_diegetic_music": "N/A"}
+
+
+def _log_consolidated_scene_diagnostics(raw_scene, bundle, segment_number):
+    """Preserve the pre-existing deterministic, non-blocking debug diagnostics."""
+    request1_topology_contracts = build_director_barrier_topology_contract(
+        bundle.get("assigned_state_effects", []), bundle.get("subject_definitions", ""),
+        bundle.get("assigned_source", ""), bundle.get("current_beat_text", ""),
+        bundle.get("opening_state", ""),
+    )
+    request1_barrier_binding = build_director_barrier_binding_contract(
+        bundle.get("assigned_state_effects", []),
+    )
+    diagnostics = []
+
+    def collect_diagnostic(check, *args):
+        try:
+            result = check(*args)
+            if isinstance(result, str):
+                if result.strip():
+                    diagnostics.append(result.strip())
+            elif result:
+                diagnostics.extend(str(item) for item in result if str(item).strip())
+        except Exception as error:
+            diagnostics.append(
+                f"{getattr(check, '__name__', 'diagnostic')} failed: {error}"
+            )
+
+    collect_diagnostic(_director_explicit_limb_conflict_errors, raw_scene)
+    collect_diagnostic(_director_explicit_object_state_conflict_errors, raw_scene)
+    collect_diagnostic(
+        _director_opening_held_reacquire_errors,
+        raw_scene,
+        bundle.get("registry_state"),
+    )
+    collect_diagnostic(
+        _director_opening_held_unassigned_stow_errors,
+        raw_scene,
+        bundle.get("registry_state"),
+        bundle.get("assigned_source", ""),
+    )
+    collect_diagnostic(
+        _director_occupied_hands_errors,
+        raw_scene,
+        bundle.get("registry_state"),
+    )
+    collect_diagnostic(
+        _director_unassigned_release_from_storage_errors,
+        raw_scene,
+        bundle.get("assigned_source", ""),
+    )
+    collect_diagnostic(
+        _director_assigned_item_state_errors,
+        raw_scene,
+        bundle.get("assigned_state_effects", []),
+    )
+    collect_diagnostic(
+        _director_unauthorized_destination_crossing_errors,
+        raw_scene,
+        request1_topology_contracts,
+    )
+    collect_diagnostic(
+        _director_missing_containment_crossing_errors,
+        raw_scene,
+        bundle.get("assigned_state_effects", []),
+        bundle.get("opening_state", ""),
+    )
+    collect_diagnostic(
+        _director_wrong_bound_barrier_errors,
+        raw_scene,
+        request1_barrier_binding,
+    )
+    collect_diagnostic(
+        _director_unassigned_external_end_errors,
+        raw_scene,
+        bundle.get("opening_state", ""),
+        bundle.get("assigned_state_effects", []),
+        bundle.get("subject_definitions", ""),
+    )
+    collect_diagnostic(
+        _director_preserved_containment_errors,
+        raw_scene,
+        bundle.get("opening_state", ""),
+        bundle.get("assigned_state_effects", []),
+    )
+    try:
+        missing_director_subjects = _missing_named_director_subjects(
+            bundle.get("current_beat_text", ""),
+            raw_scene,
+            bundle.get("subject_definitions", ""),
+        )
+        if missing_director_subjects:
+            diagnostics.append(
+                "RAW SCENE dropped named Subject(s) explicitly required by "
+                "CURRENT BEAT: " + ", ".join(missing_director_subjects) + "."
+            )
+    except Exception as error:
+        diagnostics.append(
+            f"_missing_named_director_subjects failed: {error}"
+        )
+
+    if diagnostics:
+        console_log(
+            f"Director baseline diagnostics for Segment {segment_number} "
+            "(non-blocking):",
+            flush=True,
+        )
+        for issue in dict.fromkeys(diagnostics):
+            console_log(f"  WARNING: {issue}", flush=True)
+
+
+def request_segment_llm(bundle, beats, run_id, run_config):
+    """Run independent creative RAW, technical refinement, scene audit and audio."""
     del beats
     try:
         segment_number = int(bundle.get("segment", 1))
@@ -39112,819 +39711,61 @@ def request_segment_llm(bundle, beats, run_id, run_config):
             ),
             flush=True,
         )
-    request1_topology_contracts = build_director_barrier_topology_contract(
-        bundle.get("assigned_state_effects", []),
-        bundle.get("subject_definitions", ""),
-        bundle.get("assigned_source", ""),
-        current_beat_for_topology,
-        bundle.get("opening_state", ""),
+    current_beat_text = str(bundle.get("current_beat_text") or "").strip()
+    metadata = {
+        "run_id": run_id, "source_sha256": (run_config or {}).get("source_sha256"),
+        "segment": segment_number, "conditioning_mode": conditioning_mode,
+        "opening_state_sha256": bundle.get("opening_state_sha256"),
+    }
+    creative = ask_llm(
+        build_director_raw_scene_creative_messages(request1_base_messages, duration),
+        response_format=None, parse_json_response=False, single_content_attempt=True,
+        history_metadata={**metadata, "purpose": "director_raw_scene_creative", "attempt": 1},
     )
-    request1_barrier_binding = build_director_barrier_binding_contract(
-        bundle.get("assigned_state_effects", [])
-    )
-
-    request1_result = None
-    raw_scene = ""
-    request1_retry_requirements = []
-
-    def build_request1_retry_messages(requirement):
-        """Retry from the clean base while retaining every observed blocker."""
-        requirement = " ".join(str(requirement or "").split()).strip()
-        if requirement and requirement not in request1_retry_requirements:
-            request1_retry_requirements.append(requirement)
-        messages = copy.deepcopy(request1_base_messages)
-        if messages and request1_retry_requirements:
-            messages[-1] = dict(messages[-1])
-            requirements = "\n".join(
-                f"- {item}" for item in request1_retry_requirements
-            )
-            messages[-1]["content"] = (
-                f"{messages[-1].get('content', '')}\n\n"
-                "RETRY REQUIREMENTS — satisfy ALL of these while preserving CURRENT "
-                "BEAT and its outcome and without beginning NEXT BEAT:\n"
-                f"{requirements}"
-            )
-        return messages
-
-    request1_messages = request1_base_messages
-    for request1_attempt in range(1, DIRECTOR_RAW_SCENE_ATTEMPTS + 1):
-        current_beat_text = str(bundle.get("current_beat_text") or "").strip()
-        raw_repair_attempt = 0
-        regenerate_raw = False
-        validator_metadata = {
-            "run_id": run_id,
-            "source_sha256": (run_config or {}).get("source_sha256"),
-            "segment": segment_number,
-            "attempt": request1_attempt,
-            "conditioning_mode": conditioning_mode,
-            "opening_state_sha256": bundle.get("opening_state_sha256"),
-        }
-        previous_shot_end = (
-            bundle.get("previous_final_frame", "")
-            if segment_number > 1
-            else ""
-        )
-        static_setting_description = bundle.get("static_setting_description", "")
-
-        def raw_validator_metadata(repair_attempt):
-            metadata = dict(validator_metadata)
-            if repair_attempt is not None:
-                metadata["repair_attempt"] = repair_attempt
-            return metadata
-
-        creative_messages = build_director_raw_scene_creative_messages(
-            request1_messages,
-            duration,
-        )
-        creative_metadata = {
-            **validator_metadata,
-            "purpose": "director_raw_scene_creative",
-            "attempt": request1_attempt,
-            "stage": "untimed_creative",
-        }
-        creative_scene_result = ask_llm(
-            creative_messages,
-            response_format=None,
-            parse_json_response=False,
-            history_metadata=creative_metadata,
-        )
-        creative_scene = _strip_creative_raw_timestamps(
-            _normalize_raw_scene_result(creative_scene_result)
-        ).split("End continuity state:", 1)[0].strip()
-        console_log(
-            "DIRECTOR CREATIVE RAW RESPONSE " + json.dumps(
-                {
-                    "segment": segment_number,
-                    "attempt": request1_attempt,
-                    "opening_state_sha256": bundle.get("opening_state_sha256"),
-                    "response": creative_scene_result,
-                },
-                ensure_ascii=False,
-                default=str,
-            ),
-            flush=True,
-        )
-
-        if not creative_scene or creative_scene == "N/A":
-            if request1_attempt >= DIRECTOR_RAW_SCENE_ATTEMPTS:
-                raise BeatGenerationError(
-                    f"Director creative RAW returned no usable scene for Segment "
-                    f"{segment_number} after {DIRECTOR_RAW_SCENE_ATTEMPTS} attempts."
-                )
-            request1_messages = build_request1_retry_messages(
-                "Return a non-empty untimed scene for CURRENT BEAT."
-            )
-            continue
-
-        def validate_creative_candidate(candidate, repair_attempt=None):
-            """Validate RAW content/state before timing or camera refinement."""
-            if not current_beat_text:
-                return None
-            try:
-                result = validate_director_raw_scene_physical(
-                    current_beat_text,
-                    candidate,
-                    previous_shot_end=previous_shot_end,
-                    static_setting_description=static_setting_description,
-                    known_subject_state=world_state_opening,
-                    subject_definitions=subject_definitions,
-                    canonical_location_state=canonical_location_state,
-                    character_references=character_references,
-                    history_metadata=raw_validator_metadata(repair_attempt),
-                )
-            except (
-                LLMConnectionError,
-                requests.RequestException,
-                OSError,
-                ValueError,
-                TypeError,
-            ) as error:
-                if isinstance(error, LLMConnectionError):
-                    raise
-                result = {
-                    "valid": False,
-                    "issue": f"RAW physical validator failed: {error}",
-                }
-            log_director_raw_validator_result(
-                "physical/spatial creative",
-                result,
-                segment_number=segment_number,
-                director_attempt=request1_attempt,
-                repair_attempt=repair_attempt,
-            )
-            if not result.get("valid"):
-                return (
-                    "PHYSICAL/SPATIAL",
-                    result.get("issue") or (
-                        "RAW SCENE has an impossible subject movement or action order."
-                    ),
-                )
-
-            try:
-                prop_state = validate_director_raw_scene_prop_state(
-                    current_beat_text,
-                    candidate,
-                    previous_shot_end=previous_shot_end,
-                    prop_ledger=prop_ledger,
-                    static_setting_description=static_setting_description,
-                    subject_definitions=subject_definitions,
-                    canonical_location_state=canonical_location_state,
-                    character_references=character_references,
-                    history_metadata=raw_validator_metadata(repair_attempt),
-                )
-            except (
-                LLMConnectionError,
-                requests.RequestException,
-                OSError,
-                ValueError,
-                TypeError,
-            ) as error:
-                if isinstance(error, LLMConnectionError):
-                    raise
-                prop_state = {
-                    "valid": False,
-                    "issue": f"RAW prop/state validator failed: {error}",
-                }
-            log_director_raw_validator_result(
-                "prop/state creative",
-                prop_state,
-                segment_number=segment_number,
-                director_attempt=request1_attempt,
-                repair_attempt=repair_attempt,
-            )
-            if not prop_state.get("valid"):
-                return (
-                    "PROP/STATE",
-                    prop_state.get("issue") or (
-                        "RAW SCENE has inconsistent prop, transfer, or final object state."
-                    ),
-                )
-            return None
-
-        while True:
-            creative_failure = validate_creative_candidate(
-                creative_scene,
-                raw_repair_attempt or None,
-            )
-            if creative_failure is None:
-                break
-            failure_category, creative_issue = creative_failure
-            if raw_repair_attempt >= DIRECTOR_RAW_SCENE_REPAIR_ATTEMPTS:
-                if request1_attempt >= DIRECTOR_RAW_SCENE_ATTEMPTS:
-                    raise BeatGenerationError(
-                        f"Director RAW {failure_category} validation remained invalid "
-                        f"for Segment {segment_number} after "
-                        f"{DIRECTOR_RAW_SCENE_REPAIR_ATTEMPTS} repairs: {creative_issue}"
-                    )
-                console_log(
-                    "Director RAW repair exhausted before timed formatting; "
-                    f"regenerating creative RAW (Director attempt "
-                    f"{request1_attempt + 1}/{DIRECTOR_RAW_SCENE_ATTEMPTS}); "
-                    f"last validator={failure_category}: {creative_issue}",
-                    flush=True,
-                )
-                request1_messages = build_request1_retry_messages(
-                    f"{failure_category}: {creative_issue}"
-                )
-                regenerate_raw = True
-                break
-
-            raw_repair_attempt += 1
-            console_log(
-                "DIRECTOR RAW REPAIR DISPATCH " + json.dumps(
-                    {
-                        "purpose": "director_raw_scene_repair",
-                        "stage": "untimed_creative",
-                        "segment": segment_number,
-                        "director_attempt": request1_attempt,
-                        "repair_attempt": raw_repair_attempt,
-                        "validator": failure_category,
-                        "issue": creative_issue,
-                    },
-                    ensure_ascii=False,
-                    default=str,
-                ),
-                flush=True,
-            )
-            repaired_creative = ask_llm(
-                build_director_raw_scene_repair_messages(
-                    creative_scene,
-                    [creative_issue],
-                ),
-                response_format=None,
-                parse_json_response=False,
-                history_metadata={
-                    **validator_metadata,
-                    "purpose": "director_raw_scene_repair",
-                    "attempt": raw_repair_attempt,
-                    "director_attempt": request1_attempt,
-                    "validator": failure_category,
-                    "stage": "untimed_creative",
-                },
-            )
-            console_log(
-                "DIRECTOR RAW SCENE REPAIR RESPONSE " + json.dumps(
-                    {
-                        "segment": segment_number,
-                        "director_attempt": request1_attempt,
-                        "repair_attempt": raw_repair_attempt,
-                        "validator": failure_category,
-                        "issue": creative_issue,
-                        "response": repaired_creative,
-                    },
-                    ensure_ascii=False,
-                    default=str,
-                ),
-                flush=True,
-            )
-            if isinstance(repaired_creative, str) and repaired_creative.strip():
-                creative_scene = _strip_creative_raw_timestamps(
-                    _normalize_raw_scene_result(repaired_creative)
-                ).split("End continuity state:", 1)[0].strip()
-
-        if regenerate_raw:
-            continue
-
-        timed_scene = ""
-        timing_failure = ""
-        timing_infeasible = False
-        action_lines = _normalize_timing_refiner_action_lines(creative_scene)
-        for timing_attempt in range(1, DIRECTOR_RAW_REFINER_ATTEMPTS + 1):
-            timing_output = None
-            try:
-                timing_output = ask_llm(
-                    build_add_scene_timing_refiner_messages(
-                        creative_scene,
-                        duration,
-                        issue=timing_failure,
-                    ),
-                    response_format=ADD_SCENE_TIMING_REFINER_RESPONSE_FORMAT,
-                    history_metadata={
-                        **validator_metadata,
-                        "purpose": "add_scene_timing_refiner",
-                        "attempt": timing_attempt,
-                        "director_attempt": request1_attempt,
-                    },
-                )
-                timing_result = _parse_add_scene_timing_refiner_result(
-                    timing_output
-                )
-                if timing_result["status"] == "not_enough_time":
-                    timing_infeasible = True
-                    timing_failure = (
-                        "The accepted creative scene cannot reasonably fit in "
-                        f"{duration:g} seconds."
-                    )
-                    console_log(
-                        "DIRECTOR TIMING REFINER RESPONSE " + json.dumps(
-                            {
-                                "segment": segment_number,
-                                "director_attempt": request1_attempt,
-                                "timing_attempt": timing_attempt,
-                                "creative_scene": creative_scene,
-                                "response": timing_output,
-                                "issue": timing_failure,
-                            },
-                            ensure_ascii=False,
-                            default=str,
-                        ),
-                        flush=True,
-                    )
-                    break
-                timing_failure = _timing_refiner_timestamp_error(
-                    action_lines,
-                    timing_result["timestamps"],
-                    duration,
-                )
-                if not timing_failure:
-                    timed_scene = _assemble_timed_scene(
-                        action_lines,
-                        timing_result["timestamps"],
-                    )
-                    console_log(
-                        "DIRECTOR TIMING REFINER RESPONSE " + json.dumps(
-                            {
-                                "segment": segment_number,
-                                "director_attempt": request1_attempt,
-                                "timing_attempt": timing_attempt,
-                                "creative_scene": creative_scene,
-                                "response": timing_output,
-                                "accepted": True,
-                            },
-                            ensure_ascii=False,
-                            default=str,
-                        ),
-                        flush=True,
-                    )
-                    break
-            except (
-                LLMConnectionError,
-                requests.RequestException,
-                OSError,
-                ValueError,
-                TypeError,
-                json.JSONDecodeError,
-            ) as error:
-                if isinstance(error, LLMConnectionError):
-                    raise
-                timing_failure = f"Malformed timing-refiner response: {error}"
-            console_log(
-                "DIRECTOR TIMING REFINER RESPONSE " + json.dumps(
-                    {
-                        "segment": segment_number,
-                        "director_attempt": request1_attempt,
-                        "timing_attempt": timing_attempt,
-                        "opening_state_sha256": bundle.get(
-                            "opening_state_sha256"
-                        ),
-                        "creative_scene": creative_scene,
-                        "response": timing_output,
-                        "issue": timing_failure,
-                    },
-                    ensure_ascii=False,
-                    default=str,
-                ),
-                flush=True,
-            )
-        if timing_infeasible:
-            console_log(
-                "DIRECTOR TIMING INFEASIBLE " + json.dumps(
-                    {
-                        "segment": segment_number,
-                        "director_attempt": request1_attempt,
-                        "issue": timing_failure,
-                    },
-                    ensure_ascii=False,
-                ),
-                flush=True,
-            )
-            if request1_attempt >= DIRECTOR_RAW_SCENE_ATTEMPTS:
-                raise BeatGenerationError(
-                    f"Director timing remained infeasible for Segment "
-                    f"{segment_number} after {DIRECTOR_RAW_SCENE_ATTEMPTS} "
-                    f"creative attempts: {timing_failure}"
-                )
-            request1_messages = build_request1_retry_messages(
-                f"TIMING INFEASIBLE: {timing_failure}"
-            )
-            continue
-        if not timed_scene:
-            raise BeatGenerationError(
-                f"Timing refiner failed to preserve the accepted RAW scene for "
-                f"Segment {segment_number} after "
-                f"{DIRECTOR_RAW_REFINER_ATTEMPTS} attempts: {timing_failure}"
-            )
-
+    creative_scene = _strip_creative_raw_timestamps(
+        _normalize_raw_scene_result(creative)).split("End continuity state:", 1)[0].strip()
+    audit = None
+    for attempt in (1, 2):
         try:
-            timing_validation = validate_director_raw_scene_timing(
-                timed_scene,
-                history_metadata=raw_validator_metadata(None),
+            if not creative_scene or creative_scene == "N/A":
+                raise ConsolidatedSceneRejected("Creative RAW is empty.")
+            raw_scene = refine_consolidated_raw_scene(
+                creative_scene, current_beat_text, subject_definitions, duration,
+                history_metadata={**metadata, "attempt": attempt},
             )
-        except (
-            LLMConnectionError,
-            requests.RequestException,
-            OSError,
-            ValueError,
-            TypeError,
-        ) as error:
-            if isinstance(error, LLMConnectionError):
-                raise
-            timing_validation = {
-                "valid": False,
-                "issue": f"RAW timing validator failed: {error}",
-            }
-        log_director_raw_validator_result(
-            "timing",
-            timing_validation,
-            segment_number=segment_number,
-            director_attempt=request1_attempt,
-            repair_attempt=None,
-        )
-        if not timing_validation.get("valid"):
-            timing_issue = timing_validation.get("issue") or (
-                "RAW SCENE timestamps do not realistically accommodate the actions."
+            if continuation_offset:
+                raw_scene = _shift_continuation_timestamps_for_guide(raw_scene, continuation_offset)
+            audit = audit_consolidated_raw_scene(
+                raw_scene, bundle, world_state_opening,
+                segment_number=segment_number, timeline_duration=h3_prompt_duration,
+                run_id=run_id, run_config=run_config,
+                history_metadata={**metadata, "attempt": attempt},
             )
-            if request1_attempt >= DIRECTOR_RAW_SCENE_ATTEMPTS:
-                raise BeatGenerationError(
-                    f"Director timing remained infeasible for Segment "
-                    f"{segment_number} after {DIRECTOR_RAW_SCENE_ATTEMPTS} "
-                    f"creative attempts: {timing_issue}"
-                )
-            console_log(
-                f"Director semantic timing rejected Segment {segment_number}; "
-                f"regenerating creative RAW (Director attempt "
-                f"{request1_attempt + 1}/{DIRECTOR_RAW_SCENE_ATTEMPTS}): "
-                f"{timing_issue}",
-                flush=True,
-            )
-            request1_messages = build_request1_retry_messages(
-                f"TIMING: {timing_issue}"
-            )
-            continue
-
-        camera_scene = timed_scene
-        camera_failure = ""
-        camera_accepted = False
-        for camera_attempt in range(1, DIRECTOR_RAW_REFINER_ATTEMPTS + 1):
-            camera_output = None
-            try:
-                camera_output = ask_llm(
-                    build_add_camera_refiner_messages(
-                        current_beat_text,
-                        timed_scene,
-                    ),
-                    response_format=None,
-                    parse_json_response=False,
-                    history_metadata={
-                        **validator_metadata,
-                        "purpose": "add_camera_refiner",
-                        "attempt": camera_attempt,
-                        "director_attempt": request1_attempt,
-                    },
-                )
-                if not isinstance(camera_output, str):
-                    raise ValueError("Camera refiner must return scene text.")
-                camera_failure = _camera_refiner_content_error(
-                    timed_scene,
-                    camera_output,
-                )
-                if not camera_failure:
-                    camera_scene = camera_output
-                    camera_accepted = True
-                    console_log(
-                        "DIRECTOR CAMERA REFINER RESPONSE " + json.dumps(
-                            {
-                                "segment": segment_number,
-                                "director_attempt": request1_attempt,
-                                "camera_attempt": camera_attempt,
-                                "timed_scene": timed_scene,
-                                "response": camera_output,
-                                "accepted": True,
-                            },
-                            ensure_ascii=False,
-                            default=str,
-                        ),
-                        flush=True,
-                    )
-                    break
-            except (
-                LLMConnectionError,
-                requests.RequestException,
-                OSError,
-                ValueError,
-                TypeError,
-            ) as error:
-                if isinstance(error, LLMConnectionError):
-                    raise
-                camera_failure = f"Malformed camera-refiner response: {error}"
-            console_log(
-                "DIRECTOR CAMERA REFINER RESPONSE " + json.dumps(
-                    {
-                        "segment": segment_number,
-                        "director_attempt": request1_attempt,
-                        "camera_attempt": camera_attempt,
-                        "timed_scene": timed_scene,
-                        "response": camera_output,
-                        "issue": camera_failure,
-                    },
-                    ensure_ascii=False,
-                    default=str,
-                ),
-                flush=True,
-            )
-        if not camera_accepted:
-            raise PipelineStageRetryError(
-                stage_name="add_camera_refiner",
-                previous_stage="add_scene_timing_refiner",
-                diagnostic=(
-                    f"Segment {segment_number}; after "
-                    f"{DIRECTOR_RAW_REFINER_ATTEMPTS} attempts: {camera_failure}"
-                ),
-            )
-
-        raw_scene = _normalize_director_end_continuity_marker(
-            camera_scene
-        ).strip()
-        request1_result = {
-            "raw_scene": raw_scene,
-            "finite_activity_complete": False,
-            "named_beneficiaries_complete": False,
-            "activity_tools_settled": False,
-            "beat_complete": False,
-            "completion_metadata_source": "existing_raw_validation_pending",
-        }
-        if raw_scene and raw_scene != "N/A":
-            request1_result["raw_scene"] = raw_scene
-
-            def validate_raw_candidate(candidate, repair_attempt=None):
-                """Return the first failing RAW-scene validator and its issue."""
-                semantic_candidate = _director_strip_camera_instructions(
-                    candidate
-                )
-                structure_errors = _director_raw_scene_structure_errors(
-                    candidate,
-                    duration,
-                )
-                if structure_errors:
-                    issue = "; ".join(structure_errors)
-                    log_director_raw_validator_result(
-                        "shot-script structure",
-                        {"valid": False, "issue": issue},
-                        segment_number=segment_number,
-                        director_attempt=request1_attempt,
-                        repair_attempt=repair_attempt,
-                    )
-                    return "SHOT SCRIPT", issue
-                log_director_raw_validator_result(
-                    "shot-script structure",
-                    {"valid": True, "issue": ""},
-                    segment_number=segment_number,
-                    director_attempt=request1_attempt,
-                    repair_attempt=repair_attempt,
-                )
-
-                dialogue_issue = director_required_dialogue_issue(
-                    current_beat_text,
-                    semantic_candidate,
-                )
-                if dialogue_issue:
-                    issue = (
-                        "CURRENT BEAT requires intelligible speech. "
-                        + dialogue_issue
-                        + " Use one brief direct line in the form "
-                        "Speaker said <d>exact words</d>."
-                    )
-                    log_director_raw_validator_result(
-                        "dialogue",
-                        {"valid": False, "issue": issue},
-                        segment_number=segment_number,
-                        director_attempt=request1_attempt,
-                        repair_attempt=repair_attempt,
-                    )
-                    return "DIALOGUE", issue
-                log_director_raw_validator_result(
-                    "dialogue",
-                    {"valid": True, "issue": ""},
-                    segment_number=segment_number,
-                    director_attempt=request1_attempt,
-                    repair_attempt=repair_attempt,
-                )
-
-                return None
-
-            final_failure = validate_raw_candidate(raw_scene)
-            if final_failure is not None:
-                failure_category, issue = final_failure
-                if request1_attempt >= DIRECTOR_RAW_SCENE_ATTEMPTS:
-                    raise BeatGenerationError(
-                        f"Director final {failure_category} validation remained invalid "
-                        f"for Segment {segment_number} after "
-                        f"{DIRECTOR_RAW_SCENE_ATTEMPTS} creative attempts: {issue}"
-                    )
-                console_log(
-                    f"Final RAW {failure_category} validation failed after the "
-                    f"text-preserving refiners; regenerating creative RAW "
-                    f"(Director attempt {request1_attempt + 1}/"
-                    f"{DIRECTOR_RAW_SCENE_ATTEMPTS}): {issue}",
-                    flush=True,
-                )
-                request1_messages = build_request1_retry_messages(
-                    f"{failure_category}: {issue}"
-                )
-                continue
-
-            # The old combined formatter's self-reported completion flags no
-            # longer exist. Preserve their downstream shape as a record that
-            # the accepted split RAW pipeline passed every blocking validator.
-            request1_result.update({
-                "finite_activity_complete": True,
-                "named_beneficiaries_complete": True,
-                "activity_tools_settled": True,
-                "beat_complete": True,
-                "completion_metadata_source": "validated_split_raw_pipeline",
-            })
-
-            # Baseline-reset rule: old deterministic Director guards report
-            # defects but do not reject or regenerate the scene. This lets a
-            # complete prompt set expose which rules are actually worth adding
-            # back as blockers.
-            diagnostics = []
-
-            def collect_diagnostic(check, *args):
-                try:
-                    result = check(*args)
-                    if isinstance(result, str):
-                        if result.strip():
-                            diagnostics.append(result.strip())
-                    elif result:
-                        diagnostics.extend(str(item) for item in result if str(item).strip())
-                except Exception as error:
-                    diagnostics.append(
-                        f"{getattr(check, '__name__', 'diagnostic')} failed: {error}"
-                    )
-
-            collect_diagnostic(_director_explicit_limb_conflict_errors, raw_scene)
-            collect_diagnostic(_director_explicit_object_state_conflict_errors, raw_scene)
-            collect_diagnostic(
-                _director_opening_held_reacquire_errors,
-                raw_scene,
-                bundle.get("registry_state"),
-            )
-            collect_diagnostic(
-                _director_opening_held_unassigned_stow_errors,
-                raw_scene,
-                bundle.get("registry_state"),
-                bundle.get("assigned_source", ""),
-            )
-            collect_diagnostic(
-                _director_occupied_hands_errors,
-                raw_scene,
-                bundle.get("registry_state"),
-            )
-            collect_diagnostic(
-                _director_unassigned_release_from_storage_errors,
-                raw_scene,
-                bundle.get("assigned_source", ""),
-            )
-            collect_diagnostic(
-                _director_assigned_item_state_errors,
-                raw_scene,
-                bundle.get("assigned_state_effects", []),
-            )
-            collect_diagnostic(
-                _director_unauthorized_destination_crossing_errors,
-                raw_scene,
-                request1_topology_contracts,
-            )
-            collect_diagnostic(
-                _director_missing_containment_crossing_errors,
-                raw_scene,
-                bundle.get("assigned_state_effects", []),
-                bundle.get("opening_state", ""),
-            )
-            collect_diagnostic(
-                _director_wrong_bound_barrier_errors,
-                raw_scene,
-                request1_barrier_binding,
-            )
-            collect_diagnostic(
-                _director_unassigned_external_end_errors,
-                raw_scene,
-                bundle.get("opening_state", ""),
-                bundle.get("assigned_state_effects", []),
-                bundle.get("subject_definitions", ""),
-            )
-            collect_diagnostic(
-                _director_preserved_containment_errors,
-                raw_scene,
-                bundle.get("opening_state", ""),
-                bundle.get("assigned_state_effects", []),
-            )
-            try:
-                missing_director_subjects = _missing_named_director_subjects(
-                    bundle.get("current_beat_text", ""),
-                    raw_scene,
-                    bundle.get("subject_definitions", ""),
-                )
-                if missing_director_subjects:
-                    diagnostics.append(
-                        "RAW SCENE dropped named Subject(s) explicitly required by "
-                        "CURRENT BEAT: " + ", ".join(missing_director_subjects) + "."
-                    )
-            except Exception as error:
-                diagnostics.append(
-                    f"_missing_named_director_subjects failed: {error}"
-                )
-
-            if diagnostics:
-                console_log(
-                    f"Director baseline diagnostics for Segment {segment_number} "
-                    "(non-blocking):",
-                    flush=True,
-                )
-                for issue in dict.fromkeys(diagnostics):
-                    console_log(f"  WARNING: {issue}", flush=True)
+            raw_scene = audit["raw_scene"]
             break
-
-        if request1_attempt >= DIRECTOR_RAW_SCENE_ATTEMPTS:
-            raise BeatGenerationError(
-                f"Director Request 1 returned no usable RAW SCENE for Segment "
-                f"{segment_number} after {DIRECTOR_RAW_SCENE_ATTEMPTS} attempts."
+        except ConsolidatedSceneRejected as error:
+            if attempt == 2:
+                raise PipelineStageRetryError(
+                    stage_name="director_scene_audit", previous_stage="director_raw_scene",
+                    diagnostic=f"Segment {segment_number}: one RAW repair exhausted: {error}",
+                ) from error
+            console_log(f"Director scene rejected; dispatching one RAW repair: {error}", flush=True)
+            repair_messages = build_director_raw_scene_repair_messages(creative_scene, [str(error)])
+            repair_messages[-1]["content"] += "\n\nCURRENT BEAT\n" + current_beat_text
+            repaired = ask_llm(
+                repair_messages, response_format=None, parse_json_response=False,
+                single_content_attempt=True,
+                history_metadata={**metadata, "purpose": "director_raw_scene_repair", "attempt": 1},
             )
+            creative_scene = _strip_creative_raw_timestamps(
+                _normalize_raw_scene_result(repaired)).split("End continuity state:", 1)[0].strip()
 
-        console_log(
-            f"Director Request 1 returned no usable RAW SCENE "
-            f"(attempt {request1_attempt}/{DIRECTOR_RAW_SCENE_ATTEMPTS}); "
-            "retrying the same segment.",
-            flush=True,
-        )
-        request1_messages = build_request1_retry_messages(
-            "SHOT SCRIPT: Return a non-empty timed RAW SCENE for CURRENT BEAT."
-        )
-
-    if request1_result is None or not raw_scene:
-        raise BeatGenerationError(
-            "Director Request 1 returned no usable scene result."
-        )
-
-    if continuation_offset:
-        raw_scene = _shift_continuation_timestamps_for_guide(
-            raw_scene,
-            continuation_offset,
-        )
-        shifted_range_errors = _director_timestamp_range_errors(
-            raw_scene,
-            segment_seconds=h3_prompt_duration,
-        )
-        if shifted_range_errors:
-            raise BeatGenerationError(
-                f"Segment {segment_number} continuation timestamp shift produced "
-                "out-of-range RAW timestamps: "
-                + "; ".join(shifted_range_errors)
-            )
-        request1_result["raw_scene"] = raw_scene
-
-    try:
-        resolved_raw_scene = resolve_director_raw_scene_pronouns(
-            raw_scene,
-            bundle.get("subject_definitions", ""),
-            history_metadata={
-                "run_id": run_id,
-                "source_sha256": (run_config or {}).get("source_sha256"),
-                "segment": segment_number,
-                "conditioning_mode": conditioning_mode,
-            },
-            segment_seconds=h3_prompt_duration,
-        )
-        if resolved_raw_scene != raw_scene:
-            raw_scene = resolved_raw_scene
-            request1_result["raw_scene"] = raw_scene
-            console_log(
-                f"Segment {segment_number} RAW person pronouns resolved to "
-                "explicit names before H3 formatting.",
-                flush=True,
-            )
-    except (
-        LLMConnectionError,
-        requests.RequestException,
-        OSError,
-        ValueError,
-        TypeError,
-    ) as error:
-        if isinstance(error, LLMConnectionError):
-            raise
-        raise PipelineStageRetryError(
-            stage_name="director_raw_scene_pronoun_resolution",
-            previous_stage="director_raw_scene",
-            diagnostic=f"Segment {segment_number}: {error}",
-        )
-
-    console_log()
-    console_log("=" * 64)
-    console_log(f"DIRECTOR REQUEST 1: RAW SCENE - SEGMENT {segment_number}")
-    console_log("=" * 64)
-    console_log(raw_scene)
-    console_log("=" * 64)
+    request1_result = {
+        "raw_scene": raw_scene, "finite_activity_complete": True,
+        "named_beneficiaries_complete": True, "activity_tools_settled": True,
+        "beat_complete": True, "completion_metadata_source": "validated_consolidated_raw_pipeline",
+    }
+    console_log(f"DIRECTOR FINAL RAW SCENE - SEGMENT {segment_number}\n{raw_scene}", flush=True)
 
     # Request 2 gets a scene-scoped projection of continuity as helpful opening
     # context. It is not a semantic validator for Request 1.
@@ -39939,139 +39780,10 @@ def request_segment_llm(bundle, beats, run_id, run_config):
                 conditioning_mode=conditioning_mode,
             )
 
-    console_log()
-    console_log("=" * 64)
-    console_log(f"H3 SOUNDSCAPE REQUEST - SEGMENT {segment_number}")
-    console_log("=" * 64)
-
-    soundscape = "N/A"
-    soundscape_messages = build_h3_soundscape_messages(raw_scene)
-    for audio_attempt in range(1, 3):
-        try:
-            raw_soundscape = ask_llm(
-                soundscape_messages,
-                response_format=H3_SOUNDSCAPE_RESPONSE_FORMAT,
-                history_metadata={
-                    "run_id": run_id,
-                    "source_sha256": (run_config or {}).get("source_sha256"),
-                    "purpose": "director_h3_soundscape",
-                    "segment": segment_number,
-                    "attempt": audio_attempt,
-                    "conditioning_mode": conditioning_mode,
-                },
-            )
-            soundscape = parse_h3_soundscape_result(
-                raw_soundscape,
-                raw_scene=raw_scene,
-            )
-            console_log(
-                f"H3 soundscape segment {segment_number}: {soundscape!r}",
-                flush=True,
-            )
-            break
-        except (
-            LLMConnectionError,
-            requests.RequestException,
-            OSError,
-            ValueError,
-            TypeError,
-        ) as error:
-            if isinstance(error, LLMConnectionError):
-                raise
-            if audio_attempt < 2:
-                console_log(
-                    f"H3 soundscape segment {segment_number} invalid "
-                    f"(attempt {audio_attempt}/2); retrying: {error}",
-                    flush=True,
-                )
-                soundscape_messages = [
-                    dict(message) for message in soundscape_messages
-                ]
-                soundscape_messages[-1]["content"] += (
-                    "\n\nRETRY: Return plain natural-language audible events only. "
-                    "Do not return punctuation-only text, silent actions, or state "
-                    "descriptions."
-                )
-                continue
-            console_log(
-                f"WARNING: H3 soundscape segment {segment_number} failed; "
-                f"stepping back to Director RAW: {error}",
-                flush=True,
-            )
-            raise PipelineStageRetryError(
-                stage_name="director_h3_soundscape",
-                previous_stage="director_raw_scene",
-                diagnostic=f"Segment {segment_number}: {error}",
-            )
-
-    music = "N/A"
-    if not (run_config or {}).get("no_music", False):
-        console_log(f"H3 MUSIC REQUEST - SEGMENT {segment_number}")
-        console_log("=" * 64)
-
-        music_messages = build_h3_music_messages(
-            raw_scene,
-            conditioning_mode=conditioning_mode,
-            previous_music=bundle.get("previous_music", ""),
-        )
-        for audio_attempt in range(1, 3):
-            try:
-                raw_music = ask_llm(
-                    music_messages,
-                    response_format=H3_MUSIC_RESPONSE_FORMAT,
-                    history_metadata={
-                        "run_id": run_id,
-                        "source_sha256": (run_config or {}).get("source_sha256"),
-                        "purpose": "director_h3_music",
-                        "segment": segment_number,
-                        "attempt": audio_attempt,
-                        "conditioning_mode": conditioning_mode,
-                    },
-                )
-                music = parse_h3_music_result(raw_music)
-                console_log(
-                    f"H3 music segment {segment_number}: {music!r}",
-                    flush=True,
-                )
-                break
-            except (
-                LLMConnectionError,
-                requests.RequestException,
-                OSError,
-                ValueError,
-                TypeError,
-            ) as error:
-                if isinstance(error, LLMConnectionError):
-                    raise
-                if audio_attempt < 2:
-                    console_log(
-                        f"H3 music segment {segment_number} invalid "
-                        f"(attempt {audio_attempt}/2); retrying: {error}",
-                        flush=True,
-                    )
-                    music_messages = [dict(message) for message in music_messages]
-                    music_messages[-1]["content"] += (
-                        "\n\nRETRY: Return one short musical cue only. After any "
-                        "required continuation prefix, use at most 24 words. Do not "
-                        "name characters, actions, or sound effects."
-                    )
-                    continue
-                console_log(
-                    f"WARNING: H3 music segment {segment_number} failed; "
-                    "stepping back to Director RAW: "
-                    f"{error}",
-                    flush=True,
-                )
-                raise PipelineStageRetryError(
-                    stage_name="director_h3_music",
-                    previous_stage="director_raw_scene",
-                    diagnostic=f"Segment {segment_number}: {error}",
-                )
-
-    audio_result = {
-        "overall_soundscape": soundscape,
-        "non_diegetic_music": music,
-    }
+    _log_consolidated_scene_diagnostics(raw_scene, bundle, segment_number)
+    audio_result = request_consolidated_audio(
+        raw_scene, bundle, run_config, history_metadata=metadata,
+    )
 
     # RAW is the narrative authority. Python copies its canonical timed actions
     # directly into the final H3 description; subject metadata already comes
@@ -40086,6 +39798,7 @@ def request_segment_llm(bundle, beats, run_id, run_config):
 
     payload = dict(bundle)
     payload["raw_scene"] = raw_scene
+    payload["scene_audit"] = audit
     payload["request1_result"] = copy.deepcopy(request1_result)
     payload["h3_mode"] = mode
     payload["authoritative_opening_state"] = h3_opening_summary or (
@@ -40735,6 +40448,7 @@ def _run_main(
                 story=story,
                 subject_definitions=subject_definitions,
                 history_metadata={"run_id": run_id},
+                reuse_saved=(recovery_resume_segment is not None or resume_segment > 1),
             ),
             log=console_log,
         )
@@ -40827,12 +40541,16 @@ def _run_main(
         if pre_director_replay is not None
         else load_text_file(EXPANDED_STORY_FILE, required=False)
     )
-    if expanded_story_context and pre_director_replay is None:
-        character_canon = run_pipeline_stage_with_backstep(
-            "story_subject_wardrobe_extract",
-            lambda: canonicalize_defined_subject_wardrobes(
+    combined_initial_subjects = []
+    combined_registered_presence = []
+    if pre_director_replay is None:
+        character_canon, combined_initial_subjects, combined_registered_presence = run_pipeline_stage_with_backstep(
+            "character_details",
+            lambda: extract_consolidated_character_details(
                 character_canon,
-                expanded_story_context,
+                expanded_story_context or story,
+                story,
+                beats,
                 base_subject_definitions,
                 canonical_data=canonical_data,
                 history_metadata={"run_id": run_id},
@@ -40881,75 +40599,13 @@ def _run_main(
             story_location_metadata["location_state"] = copy.deepcopy(
                 prior.get("location_state", {})
             )
-        elif expanded_story_context:
-            def extract_locations():
-                nonlocal story_location_metadata
-                story_location_metadata = extract_story_locations(
-                    expanded_story_context,
+        else:
+            story_location_metadata = run_pipeline_stage_with_backstep(
+                "environment_architect",
+                lambda: extract_consolidated_environment(
+                    expanded_story_context or story, visual_style=visual_style,
                     history_metadata={"run_id": run_id},
-                )
-                return story_location_metadata
-
-            static_setting = ""
-
-            def extract_static_setting_stage():
-                nonlocal static_setting
-                static_setting = extract_static_setting(
-                    expanded_story_context,
-                    story_location_metadata["overall_location"],
-                    visual_style=visual_style,
-                    history_metadata={"run_id": run_id},
-                )
-                return static_setting
-
-            spatial_location = ""
-
-            def refine_spatial_setting_stage():
-                nonlocal spatial_location
-                spatial_location = refine_story_setting_spatially(
-                    static_setting,
-                    history_metadata={"run_id": run_id},
-                )
-                return spatial_location
-
-            def extract_structured_setting_stage():
-                spatial_setting = extract_story_setting_description(
-                    spatial_location,
-                    static_setting=static_setting,
-                    history_metadata={"run_id": run_id},
-                )
-                story_location_metadata["setting_description"] = (
-                    spatial_setting["text_description"]
-                )
-                story_location_metadata["location_state"] = copy.deepcopy(
-                    spatial_setting["location_state"]
-                )
-                story_location_metadata["spatial_location_description"] = (
-                    spatial_location
-                )
-                return spatial_setting
-
-            run_pipeline_stage_with_backstep(
-                "story_location_extract",
-                extract_locations,
-                log=console_log,
-            )
-            run_pipeline_stage_with_backstep(
-                "static_setting_extract",
-                extract_static_setting_stage,
-                previous_stage=lambda _error: extract_locations(),
-                log=console_log,
-            )
-            run_pipeline_stage_with_backstep(
-                "story_setting_spatial_refine",
-                refine_spatial_setting_stage,
-                previous_stage=lambda _error: extract_static_setting_stage(),
-                log=console_log,
-            )
-            run_pipeline_stage_with_backstep(
-                "story_setting_extract",
-                extract_structured_setting_stage,
-                previous_stage=lambda _error: refine_spatial_setting_stage(),
+                ),
                 log=console_log,
             )
             console_log(
@@ -40958,12 +40614,6 @@ def _run_main(
                 f"starting={story_location_metadata['starting_location']!r}; "
                 f"setting={story_location_metadata['setting_description']!r}; "
                 f"location_state={story_location_metadata['location_state']!r}",
-                flush=True,
-            )
-        else:
-            console_log(
-                "WARNING: expanded_story.txt is unavailable; Segment 1 will "
-                "continue without extracted location metadata.",
                 flush=True,
             )
 
@@ -40982,12 +40632,7 @@ def _run_main(
         and resume_segment == 1
         and beats
     ):
-        initial_location_subjects = extract_initial_location_subjects(
-            beats,
-            base_subject_definitions,
-            possible_subjects=canonical_subject_names,
-            history_metadata={"run_id": run_id},
-        )
+        initial_location_subjects = combined_initial_subjects
         initial_location_subjects_extracted = True
         if initial_location_subjects:
             console_log(
@@ -41240,12 +40885,16 @@ def _run_main(
                 location_id=location_id,
             )
         if pre_director_replay is None and location_id:
-            world_state = extract_registered_subject_story_start_presence(
-                world_state,
-                story,
-                beats,
+            registered_names = {
+                row["name"].casefold() for row in world_state["subjects"].values()
+                if row.get("presence") == "unknown"
+                and row.get("provenance", {}).get("identity", {}).get("authority")
+                    == "user_authored_subject_definitions"
+            }
+            world_state = seed_registered_subject_story_start_presence(
+                world_state, [row for row in combined_registered_presence
+                              if row["name"].casefold() in registered_names],
                 location_id=location_id,
-                history_metadata={"run_id": run_id},
             )
         generation_state["world_state"] = world_state
         subject_definitions = world_state_subject_definitions(
@@ -41722,7 +41371,7 @@ def _run_main(
         )
         current_phase = story_arc_phase_for_beat(macro_arc, segment_number)
         assigned_source = director_assigned_source(current_phase, segment_number)
-        world_state, added = prepare_segment_world_state_for_director(
+        world_state, added = prepare_consolidated_segment_world_state(
             world_state,
             segment_number,
             current_beat,
@@ -42073,142 +41722,19 @@ def _run_main(
 
         request2_result_for_fixture = copy.deepcopy(payload["llm_result"])
         llm_result = dict(payload["llm_result"])
-        raw_subject_names = []
-        resolved_subject_names = []
-        accepted_raw_scene = str(payload.get("raw_scene") or "").strip()
-        resolved_raw_scene = accepted_raw_scene
-        subject_resolution_error = None
-        subject_resolution_succeeded = False
-        raw_scene_timeline_duration = _director_raw_scene_timeline_duration(
-            segment_bundle["current_duration"],
-            segment_bundle.get("conditioning_mode"),
-        )
-        pre_subject_timestamp_errors = _director_timestamp_range_errors(
-            accepted_raw_scene,
-            segment_seconds=raw_scene_timeline_duration,
-        )
-        if pre_subject_timestamp_errors:
-            raise BeatGenerationError(
-                f"Segment {segment} RAW has timestamps outside its duration "
-                "before visible-Subject resolution: "
-                + "; ".join(pre_subject_timestamp_errors)
-            )
-        subject_resolution_bypassed = _director_raw_subject_resolution_can_be_skipped(
-            accepted_raw_scene,
-            segment_bundle.get("world_state_opening"),
-        )
-        for subject_attempt in range(1, 3):
-            try:
-                resolved_raw_scene, resolved_subjects = resolve_director_raw_scene_subjects(
-                    accepted_raw_scene,
-                    world_state=segment_bundle.get("world_state_opening"),
-                    history_metadata={
-                        "run_id": run_id,
-                        "source_sha256": run_config["source_sha256"],
-                        "segment": segment,
-                        "attempt": subject_attempt,
-                    },
-                    segment_seconds=raw_scene_timeline_duration,
-                )
-                resolved_subject_names = list(dict.fromkeys(
-                    str(item.get("name") or "").strip()
-                    for item in resolved_subjects
-                    if isinstance(item, dict) and str(item.get("name") or "").strip()
-                ))
-                raw_subject_names = list(dict.fromkeys(
-                    str(item.get("name") or "").strip()
-                    for item in resolved_subjects
-                    if (
-                        isinstance(item, dict)
-                        and item.get("is_new") is True
-                        and str(item.get("name") or "").strip()
-                    )
-                ))
-                subject_resolution_succeeded = True
-                break
-            except (
-                LLMConnectionError,
-                requests.RequestException,
-                OSError,
-                ValueError,
-                TypeError,
-            ) as error:
-                if isinstance(error, LLMConnectionError):
-                    raise
-                subject_resolution_error = error
-                if subject_attempt < 2:
-                    console_log(
-                        f"RAW Subject resolution failed for Segment {segment} "
-                        f"(attempt {subject_attempt}/2); retrying: {error}",
-                        flush=True,
-                    )
-        if not subject_resolution_succeeded:
-            raise PipelineStageRetryError(
-                stage_name="director_raw_scene_visible_subject_resolution",
-                previous_stage="director_raw_scene",
-                diagnostic=(
-                    f"Segment {segment} after 2 attempts: "
-                    f"{subject_resolution_error}"
-                ),
-            )
-        if subject_resolution_bypassed:
-            # Keep the accepted Director text byte-for-byte intact throughout
-            # this no-discovery path, including its existing end-state wording.
-            resolved_raw_scene = accepted_raw_scene
-            carried_final_subjects = []
-        else:
-            resolved_raw_scene, carried_final_subjects = (
-                _director_carry_forward_final_subjects(
-                    resolved_raw_scene,
-                    subject_definitions=subject_definitions,
-                    resolved_subject_names=resolved_subject_names,
-                )
-            )
-        if carried_final_subjects:
-            console_log(
-                f"Segment {segment} deterministic final-participant carry-forward: "
-                + ", ".join(carried_final_subjects),
-                flush=True,
-            )
-        payload["raw_scene"] = resolved_raw_scene
-        if isinstance(payload.get("request1_result"), dict):
-            payload["request1_result"]["raw_scene"] = resolved_raw_scene
-        llm_result["detailed_description"] = inject_persistent_state_into_description(
-            _raw_scene_timed_description(resolved_raw_scene),
-        )
-        payload["llm_result"] = llm_result
+        audit = payload["scene_audit"]
+        raw_subject_names = audit["raw_subject_names"]
+        resolved_subject_names = audit["resolved_subject_names"]
+        resolved_raw_scene = audit["raw_scene"]
+        request1_result = payload["request1_result"]
         loras = payload["loras"]
-        request1_result = payload.get("request1_result", {})
-        if beats and not (
-            isinstance(request1_result, dict)
-            and request1_result.get("beat_complete") is True
-        ):
-            raise BeatGenerationError(
-                f"Segment {segment} has no confirmed complete Request 1 result."
-            )
         opening_world_state = segment_bundle.get("world_state_opening")
-        if not isinstance(opening_world_state, dict):
+        state_action_result = audit["state_action_result"]
+        if state_action_result["opening_state_sha256"] != world_state_sha256(opening_world_state):
             raise WorldStateEventExtractionError(
-                f"Segment {segment} has no immutable opening WorldState for "
-                "event extraction."
-            )
-        try:
-            state_action_result = extract_and_dry_run_world_state_events(
-                opening_world_state,
-                resolved_raw_scene,
-                segment_number=segment,
-                run_id=run_id,
-                run_config=run_config,
-            )
-        except LLMConnectionError:
-            raise
-        except Exception as error:
-            if isinstance(error, (WorldStateEventExtractionError, PipelineStageRetryError)):
-                raise
-            raise WorldStateEventExtractionError(
-                f"WorldState event extraction failed for Segment {segment}: "
-                f"{error}"
-            ) from error
+                f"Segment {segment}: audited events do not match the current opening WorldState.")
+        if beats and request1_result.get("beat_complete") is not True:
+            raise BeatGenerationError(f"Segment {segment}: audited RAW did not complete its beat.")
         state_action_raw_scene = _director_strip_camera_instructions(
             resolved_raw_scene
         )

@@ -274,7 +274,7 @@ class LLMSamplingRoutingTests(unittest.TestCase):
                 minimax.CREATIVE_LLM_SETTINGS[name],
             )
         self.assertEqual(request_json["seed"], 777)
-        self.assertEqual(request_json["reasoning_effort"], "medium")
+        self.assertNotIn("reasoning_effort", request_json)
         self.assertEqual(request_json["thinking_budget_tokens"], 256)
         random_seed.assert_called_once_with()
 
@@ -314,7 +314,7 @@ class LLMSamplingRoutingTests(unittest.TestCase):
         self.assertEqual(request_json["top_p"], 0.95)
         self.assertEqual(request_json["top_k"], 0)
         self.assertEqual(request_json["min_p"], 0.05)
-        self.assertEqual(request_json["reasoning_effort"], "medium")
+        self.assertNotIn("reasoning_effort", request_json)
         self.assertEqual(request_json["thinking_budget_tokens"], 256)
         random_seed.assert_called_once_with()
 
@@ -352,7 +352,7 @@ class LLMSamplingRoutingTests(unittest.TestCase):
         self.assertEqual(request_json["top_p"], 0.95)
         self.assertEqual(request_json["top_k"], 0)
         self.assertEqual(request_json["min_p"], 0.05)
-        self.assertEqual(request_json["reasoning_effort"], "high")
+        self.assertNotIn("reasoning_effort", request_json)
         self.assertEqual(request_json["thinking_budget_tokens"], 1024)
         self.assertEqual(
             request_json["reasoning_budget_message"],
@@ -394,7 +394,7 @@ class LLMSamplingRoutingTests(unittest.TestCase):
         request_json = post.call_args.kwargs["json"]
         self.assertEqual(request_json["temperature"], 0.6)
         self.assertEqual(request_json["seed"], 777)
-        self.assertEqual(request_json["reasoning_effort"], "high")
+        self.assertNotIn("reasoning_effort", request_json)
         self.assertEqual(request_json["thinking_budget_tokens"], 1024)
         _random_seed.assert_called_once_with()
 
@@ -441,7 +441,7 @@ class LLMSamplingRoutingTests(unittest.TestCase):
             )
         self.assertEqual(request_json["temperature"], 0.6)
         self.assertEqual(request_json["seed"], 777)
-        self.assertEqual(request_json["reasoning_effort"], "high")
+        self.assertNotIn("reasoning_effort", request_json)
         self.assertEqual(request_json["thinking_budget_tokens"], 1024)
         _random_seed.assert_called_once_with()
 
@@ -473,7 +473,7 @@ class LLMSamplingRoutingTests(unittest.TestCase):
         request_json = post.call_args.kwargs["json"]
         self.assertEqual(request_json["temperature"], 0)
         self.assertEqual(request_json["seed"], minimax.BENCHMARK_SEED)
-        self.assertEqual(request_json["reasoning_effort"], "high")
+        self.assertNotIn("reasoning_effort", request_json)
         self.assertEqual(request_json["thinking_budget_tokens"], 1024)
         self.assertEqual(
             request_json["reasoning_budget_message"],
@@ -523,7 +523,7 @@ class LLMSamplingRoutingTests(unittest.TestCase):
         post.assert_not_called()
 
     @patch("minimax.requests.post")
-    def test_unrelated_http_400_does_not_drop_response_format(self, post):
+    def test_unrelated_http_400_uses_single_transport_attempt(self, post):
         response = Mock()
         response.status_code = 400
         response.text = '{"error":{"message":"No models loaded."}}'
@@ -539,48 +539,7 @@ class LLMSamplingRoutingTests(unittest.TestCase):
 
         self.assertEqual(result, "")
         self.assertEqual(post.call_count, 1)
-        self.assertIn("response_format", post.call_args.kwargs["json"])
-
-    @patch("minimax.requests.post")
-    def test_schema_specific_http_400_retries_without_response_format(self, post):
-        rejected = Mock()
-        rejected.status_code = 400
-        rejected.text = (
-            '{"error":{"message":"response_format json_schema is unsupported"}}'
-        )
-        rejected.raise_for_status.side_effect = minimax.requests.HTTPError("400")
-
-        accepted = Mock()
-        accepted.status_code = 200
-        accepted.text = ""
-        accepted.raise_for_status = Mock()
-        accepted.json.return_value = {
-            "choices": [
-                {
-                    "message": {"content": '{"ok": true}'},
-                    "finish_reason": "stop",
-                }
-            ]
-        }
-        post.side_effect = [rejected, accepted]
-
-        result = minimax.ask_llm(
-            [{"role": "user", "content": "test"}],
-            response_format={"type": "json_object"},
-            max_retries=1,
-            retry_delay=0,
-        )
-
-        self.assertEqual(result, {"ok": True})
-        self.assertEqual(post.call_count, 2)
-        self.assertIn(
-            "response_format",
-            post.call_args_list[0].kwargs["json"],
-        )
-        self.assertNotIn(
-            "response_format",
-            post.call_args_list[1].kwargs["json"],
-        )
+        self.assertNotIn("response_format", post.call_args.kwargs["json"])
 
     @patch("minimax.generate_random_llm_seed", return_value=999)
     @patch("minimax.requests.post")
@@ -626,7 +585,7 @@ class LLMSamplingRoutingTests(unittest.TestCase):
                 request_json["chat_template_kwargs"],
                 {"enable_thinking": True},
             )
-            self.assertEqual(request_json["reasoning_effort"], "high")
+            self.assertNotIn("reasoning_effort", request_json)
             self.assertEqual(request_json["thinking_budget_tokens"], 1024)
             self.assertEqual(
                 request_json["reasoning_budget_message"],
@@ -663,7 +622,7 @@ class LLMSamplingRoutingTests(unittest.TestCase):
                     request_json["chat_template_kwargs"],
                     {"enable_thinking": True},
                 )
-                self.assertEqual(request_json["reasoning_effort"], "high")
+                self.assertNotIn("reasoning_effort", request_json)
                 self.assertEqual(request_json["thinking_budget_tokens"], 1024)
                 self.assertEqual(
                     request_json["reasoning_budget_message"],
