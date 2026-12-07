@@ -1,5 +1,4 @@
 """Regression coverage for recoverable LLM formatting failures."""
-import json
 from unittest.mock import Mock
 
 import minimax
@@ -49,10 +48,17 @@ def test_canon_retries_invalid_field_with_feedback(tmp_path):
     assert "duplicates field" in llm.call_args.args[0][-1]["content"]
 
 
-def test_structured_output_failed_502_allows_fallback():
-    response = Mock(status_code=502, text=json.dumps(
-        {"error": {"code": "structured_output_failed"}}
-    ))
-    assert minimax._llm_host_rejected_response_format(response)
-    response.text = "Bad Gateway"
-    assert not minimax._llm_host_rejected_response_format(response)
+def test_http_failure_does_not_trigger_schema_fallback(monkeypatch):
+    response = Mock(status_code=502, text='{"error":{"code":"structured_output_failed"}}')
+    response.raise_for_status.side_effect = minimax.requests.HTTPError("502")
+    post = Mock(return_value=response)
+    monkeypatch.setattr(minimax.requests, "post", post)
+    monkeypatch.setattr(minimax, "append_prompt_history", Mock())
+    result = minimax.ask_llm(
+        [{"role": "user", "content": "Extract canon."}],
+        response_format=minimax.build_character_canon_response_format(),
+        max_retries=1, retry_delay=0,
+    )
+    assert result == ""
+    post.assert_called_once()
+    assert "response_format" not in post.call_args.kwargs["json"]

@@ -10592,17 +10592,6 @@ def raise_for_llm_host_status(response):
         ) from error
 
 
-def _llm_host_rejected_response_format(response):
-    """Recognize explicit schema rejection or failed structured generation."""
-    status = getattr(response, "status_code", None)
-    body = str(getattr(response, "text", "") or "").casefold()
-    if status in (400, 422, 500, 502) and "structured_output_failed" in body:
-        return True
-    return status == 400 and (
-        "response_format" in body or "json_schema" in body or "json schema" in body
-    )
-
-
 # Merge adjacent same-role turns before Mistral's strict Jinja template.
 def normalize_llm_host_messages(messages):
     """Merge adjacent same-role turns and append the optional global system text."""
@@ -11063,16 +11052,13 @@ def ask_llm(
                 )
                 if name in request_payload
             }
-            if response_format is not None:
-                request_payload["response_format"] = response_format
-
-            response_format_used = response_format is not None
-            response_request_variant = None
-
+            # response_format is a local schema contract only: the system
+            # prompt carries it and Python parses/validates the reply. Never
+            # request host-side constrained decoding or a schema fallback.
             append_prompt_history(
                 messages,
                 metadata={
-                    "response_format": response_format is not None,
+                    "response_format": False,
                     **(history_metadata or {}),
                     "seed": llm_seed,
                     "sampling_parameters": sampling_metadata,
@@ -11093,47 +11079,7 @@ def ask_llm(
                 json=request_payload,
                 timeout=600
             )
-            try:
-                raise_for_llm_host_status(response)
-            except requests.HTTPError:
-                # Some LLM host/model combinations intermittently reject
-                # OpenAI-compatible JSON Schema output. The deterministic
-                # formatter can recover JSON or labeled plain text, so retry
-                # this request once without only that optional constraint.
-                if (
-                    "response_format" in request_payload
-                    and _llm_host_rejected_response_format(response)
-                ):
-                    console_log(
-                        "LLM host rejected structured response_format; "
-                        "retrying once with Python-enforced formatting."
-                    )
-                    fallback_payload = dict(request_payload)
-                    fallback_payload.pop("response_format")
-                    response_format_used = False
-                    response_request_variant = "without_response_format"
-                    append_prompt_history(
-                        fallback_payload["messages"],
-                        metadata={
-                            "response_format": False,
-                            **(history_metadata or {}),
-                            "request_variant": "without_response_format",
-                            "seed": llm_seed,
-                            "sampling_parameters": sampling_metadata,
-                            **(
-                                {"entry_type": "request"}
-                                if log_beat_response else {}
-                            ),
-                        },
-                    )
-                    response = requests.post(
-                        f"{LLM_HOST_URL}/v1/chat/completions",
-                        json=fallback_payload,
-                        timeout=600
-                    )
-                    raise_for_llm_host_status(response)
-                else:
-                    raise
+            raise_for_llm_host_status(response)
             data = response.json()
             received_response = True
             choice = data["choices"][0]
@@ -11149,15 +11095,13 @@ def ask_llm(
             )
             if log_beat_response:
                 response_metadata = {
-                    "response_format": response_format_used,
+                    "response_format": False,
                     **(history_metadata or {}),
                     "seed": llm_seed,
                     "sampling_parameters": sampling_metadata,
                     "finish_reason": finish_reason or None,
                     "entry_type": "response",
                 }
-                if response_request_variant:
-                    response_metadata["request_variant"] = response_request_variant
                 append_prompt_history(
                     [{"role": "assistant", "content": content}],
                     metadata=response_metadata,

@@ -11,11 +11,9 @@ def response(content):
     return result
 
 
-def test_structured_schema_survives_host_fallback(monkeypatch):
+def test_structured_schema_is_prompt_only_from_first_request(monkeypatch):
     schema = minimax.build_character_canon_response_format()
-    rejected = Mock(status_code=400, text="response_format unsupported")
-    rejected.raise_for_status.side_effect = minimax.requests.HTTPError("400")
-    post = Mock(side_effect=[rejected, response('{"characters":[]}')])
+    post = Mock(return_value=response('{"characters":[]}'))
     monkeypatch.setattr(minimax.requests, "post", post)
     monkeypatch.setattr(minimax, "append_prompt_history", Mock())
     result = minimax.ask_llm([{"role": "user", "content": "Extract canon."}],
@@ -26,7 +24,10 @@ def test_structured_schema_survives_host_fallback(monkeypatch):
         assert system["role"] == "system"
         assert "Return JSON only" in system["content"]
         assert '"other_facts"' in system["content"]
-    assert "response_format" not in post.call_args_list[-1].kwargs["json"]
+    post.assert_called_once()
+    assert "response_format" not in post.call_args.kwargs["json"]
+    history = minimax.append_prompt_history
+    assert history.call_args_list[0].kwargs["metadata"]["response_format"] is False
 
 
 def test_creative_text_json_envelope_is_removed(monkeypatch):
@@ -41,6 +42,7 @@ def test_creative_text_json_envelope_is_removed(monkeypatch):
     assert result == prose
     assert '{"text":' in post.call_args.kwargs["json"]["messages"][0]["content"]
     assert post.call_count == 1
+    assert "response_format" not in post.call_args.kwargs["json"]
 
 
 def test_canon_recovers_missing_optional_array_and_extra_root_keys(tmp_path):

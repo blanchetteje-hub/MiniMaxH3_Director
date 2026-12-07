@@ -900,7 +900,8 @@ class LlmHostIntegrationTests(unittest.TestCase):
 
         request_json = post.call_args.kwargs["json"]
         self.assertNotIn("model", request_json)
-        self.assertEqual(request_json["response_format"], minimax.RESPONSE_FORMAT)
+        self.assertNotIn("response_format", request_json)
+        self.assertIn("Return JSON only", request_json["messages"][0]["content"])
 
     @mock.patch("minimax.generate_random_llm_seed")
     @mock.patch("minimax.requests.post")
@@ -1172,35 +1173,17 @@ class LlmHostIntegrationTests(unittest.TestCase):
         self.assertIn("correction", outgoing_messages[1]["content"])
 
     @mock.patch("minimax.requests.post")
-    def test_ask_llm_falls_back_when_structured_output_gets_http_400(self, post):
-        rejected = mock.Mock(
-            status_code=400,
-            text='{"error":"structured response_format is unavailable"}'
-        )
-        rejected.raise_for_status.side_effect = minimax.requests.HTTPError(
-            "400 Client Error: Bad Request"
-        )
+    def test_ask_llm_accepts_wrapped_json_without_host_schema(self, post):
         payload = response(
-            "[Shot 1] Live-action, cinematic, Mark and Jill stand together.",
+            "[Shot 1] Live-action, cinematic, two people stand together.",
             []
         )
-        fallback_result = {"segment": payload}
-        post.side_effect = [
-            rejected,
-            FakeResponse(json.dumps(fallback_result))
-        ]
-
+        post.return_value = FakeResponse(json.dumps({"segment": payload}))
         self.assertEqual(minimax.ask_llm([], max_retries=1), payload)
-
-        first_payload = post.call_args_list[0].kwargs["json"]
-        fallback_payload = post.call_args_list[1].kwargs["json"]
-        self.assertIn("response_format", first_payload)
-        self.assertNotIn("response_format", fallback_payload)
-        self.assertEqual(
-            fallback_payload["messages"],
-            first_payload["messages"]
-        )
-        self.assertEqual(fallback_payload["seed"], first_payload["seed"])
+        post.assert_called_once()
+        outgoing = post.call_args.kwargs["json"]
+        self.assertNotIn("response_format", outgoing)
+        self.assertIn("Return JSON only", outgoing["messages"][0]["content"])
 
     @mock.patch("minimax.requests.post")
     def test_ask_llm_reports_llm_host_http_error_body(self, post):
