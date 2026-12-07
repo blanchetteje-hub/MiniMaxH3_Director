@@ -49,7 +49,7 @@ class CharacterCanonTests(unittest.TestCase):
         self.assertIn(CANONICAL_DATA, prompt)
         self.assertIn(STORY, prompt)
         self.assertIn(SUBJECTS, prompt)
-        self.assertIn("If a configured value is missing, invent one reasonable value once.", prompt)
+        self.assertIn("If age or gender is missing, invent one reasonable value once.", prompt)
         self.assertIn("Do not invent characters.", prompt)
 
     def test_response_schema_requires_three_fields_and_allows_extra_facts(self):
@@ -60,10 +60,15 @@ class CharacterCanonTests(unittest.TestCase):
             {"name", "age", "clothing", "gender", "other_facts"},
         )
         self.assertEqual(set(item["required"]), set(item["properties"]))
-        self.assertIn(
-            "age|clothing|gender",
-            item["properties"]["other_facts"]["items"]["properties"]["field"]["pattern"],
+        # Keep the schema compatible with grammar-based hosts; Python rejects
+        # duplicates of the core fields rather than using regex lookahead.
+        self.assertNotIn(
+            "pattern", item["properties"]["other_facts"]["items"]["properties"]["field"]
         )
+        with self.assertRaises(ValueError):
+            minimax.parse_character_canon_result(
+                character_result(other_facts=[{"field": "age", "value": "99"}])
+            )
 
     def test_source_matched_character_canon_is_regenerated_by_llm(self):
         with tempfile.TemporaryDirectory() as directory:

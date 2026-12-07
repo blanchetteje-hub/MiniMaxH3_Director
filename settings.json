@@ -161,10 +161,10 @@
         "thinking_budget_tokens": 2048
       },
       "character_canon": {
-        "profile": "SMART_CREATIVE_LLM_SETTINGS",
+        "profile": "EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 8192,
         "context_token_budget": 8192,
-        "thinking_budget_tokens": 2048
+        "thinking_budget_tokens": 512
       },
       "story_subject_wardrobe_extract": {
         "profile": "SMART_CREATIVE_LLM_SETTINGS",

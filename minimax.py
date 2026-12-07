@@ -7227,7 +7227,12 @@ def build_character_canon_messages(canonical_data, story, subject_definitions=""
             "role": "system",
             "content": (
                 "Convert the supplied canonical character information to JSON. "
-                "Preserve every explicit fact and return JSON only."
+                "Preserve every explicit fact. Return JSON only, with exactly this "
+                'shape: {"characters":[{"name":"string","age":"string",'
+                '"clothing":"string","gender":"string","other_facts":'
+                '[{"field":"string","value":"string"}]}]}. '
+                "Use an empty other_facts array when none are stated, and an empty "
+                "characters array if there are no named characters. No Markdown."
             ),
         },
         {
@@ -7239,7 +7244,7 @@ def build_character_canon_messages(canonical_data, story, subject_definitions=""
                 "any explicit values for those fields. If age or gender is missing, "
                 "invent one reasonable value once. For clothing, copy explicit source "
                 "clothing when present; otherwise return N/A. Do not invent clothing "
-                "in this call: the later per-Subject expanded-story appropriate attire "
+                "in this call: the later batched expanded-story appropriate attire "
                 "extractor owns final canonical wardrobe. Return name, age, clothing, "
                 "and gender for every named character. Do not invent characters. Put "
                 "only additionally stated character facts in other_facts; never replace "
@@ -7265,7 +7270,6 @@ def build_character_canon_response_format():
                 "properties": {
                     "characters": {
                         "type": "array",
-                        "minItems": 1,
                         "items": {
                             "type": "object",
                             "properties": {
@@ -7281,7 +7285,6 @@ def build_character_canon_response_format():
                                             "field": {
                                                 "type": "string",
                                                 "minLength": 1,
-                                                "pattern": "^(?!(?:age|clothing|gender)$).+",
                                             },
                                             "value": {"type": "string", "minLength": 1},
                                         },
@@ -7312,8 +7315,8 @@ def parse_character_canon_result(raw_result):
     if not isinstance(candidate, dict) or set(candidate) != {"characters"}:
         raise ValueError("Character canon must contain only characters.")
     raw_characters = candidate.get("characters")
-    if not isinstance(raw_characters, list) or not raw_characters:
-        raise ValueError("Character canon requires at least one character.")
+    if not isinstance(raw_characters, list):
+        raise ValueError("Character canon requires a characters array.")
     characters = []
     fields = ["age", "clothing", "gender"]
     seen = set()
@@ -7367,6 +7370,97 @@ def parse_character_canon_result(raw_result):
         seen.add(key)
         characters.append(record)
     return {"fields": list(fields), "characters": characters}
+
+
+def normalize_character_canon_response(raw_result):
+    """Repair common JSON shape variants locally, without a second inference."""
+    candidate = (parse_llm_json_content(raw_result, repair_on_failure=False)
+                 if isinstance(raw_result, str) else raw_result)
+    for _ in range(3):
+        if not isinstance(candidate, dict):
+            break
+        if "characters" in candidate:
+            candidate = candidate["characters"]
+            break
+        if "name" in candidate:
+            candidate = [candidate]
+            break
+        wrapper = next((key for key in ("character_canon", "character_profiles", "data", "cast")
+                        if key in candidate), None)
+        if wrapper is None:
+            break
+        candidate = candidate[wrapper]
+    if isinstance(candidate, dict):
+        if not candidate or not all(isinstance(row, dict) for row in candidate.values()):
+            raise ValueError("Character canon must contain a recognizable character list.")
+        candidate = [{"name": name, **row} for name, row in candidate.items()]
+    if not isinstance(candidate, list):
+        raise ValueError("Character canon must contain a recognizable character list.")
+
+    def as_text(value, default=""):
+        if value is None or isinstance(value, bool):
+            return default
+        if isinstance(value, (int, float)):
+            return str(value)
+        if isinstance(value, str):
+            return " ".join(value.split()) or default
+        if isinstance(value, list):
+            return ", ".join(part for item in value if (part := as_text(item))) or default
+        if isinstance(value, dict):
+            return "; ".join(f"{key}: {part}" for key, item in value.items()
+                             if (part := as_text(item))) or default
+        return default
+
+    rows = []
+    for item in candidate:
+        if not isinstance(item, dict):
+            raise ValueError("Character canon entries must be objects.")
+        normalized = {str(key).strip().casefold(): value for key, value in item.items()}
+        name = as_text(normalized.get("name"))
+        if not name:
+            raise ValueError("Character canon entry is missing a name.")
+        record = {key: as_text(normalized.get(key), default) for key, default in (
+            ("age", "unknown"), ("clothing", "N/A"), ("gender", "unknown"))}
+        facts = normalized.get("other_facts", normalized.get("facts", []))
+        if isinstance(facts, dict):
+            facts = [{"field": key, "value": value} for key, value in facts.items()]
+        if facts is None:
+            facts = []
+        if not isinstance(facts, list):
+            raise ValueError("other_facts must be an array or an object of named facts.")
+        extras = []
+        for fact in facts:
+            if not isinstance(fact, dict) or "field" not in fact or "value" not in fact:
+                raise ValueError("Each canonical fact requires field and value.")
+            field, value = as_text(fact["field"]), as_text(fact["value"])
+            if field and value:
+                extras.append({"field": field, "value": value})
+        for field, value in normalized.items():
+            if field in {"name", "age", "clothing", "gender", "other_facts", "facts"}:
+                continue
+            value = as_text(value)
+            if value:
+                extras.append({"field": field, "value": value})
+        rows.append({"name": name, **record, "other_facts": extras})
+    return parse_character_canon_result({"characters": rows})
+
+
+def ensure_authored_character_canon(canon, subject_definitions):
+    """Keep every authored character, without guessing missing source facts."""
+    result = copy.deepcopy(canon)
+    seen = {row["name"].casefold() for row in result["characters"]}
+    authored = {row["name"].casefold(): row
+                for row in parse_subject_registry(subject_definitions).values()}
+    for _, name in parse_defined_subjects(subject_definitions):
+        authored.setdefault(name.casefold(), {"name": name})
+    for row in authored.values():
+        name = row["name"]
+        if name.casefold() not in seen:
+            result["characters"].append({"name": name, "age": "unknown",
+                "clothing": "N/A", "gender": row.get("gender") or "unknown"})
+            seen.add(name.casefold())
+            console_log(f"Character canon: seeded omitted authored Subject {name!r}.", flush=True)
+    return result
 
 
 def _character_canon_source_hash(canonical_data, story="", subject_definitions=""):
@@ -7435,7 +7529,6 @@ def load_or_generate_character_canon(
                 and saved.get("source_sha256") == expected_hash
                 and isinstance(saved.get("fields"), list)
                 and isinstance(saved.get("characters"), list)
-                and saved["characters"]
             ):
                 # Validate the persisted records through the same parser.
                 core = {"name", "age", "clothing", "gender"}
@@ -7459,7 +7552,7 @@ def load_or_generate_character_canon(
         canonical_data, story, subject_definitions,
     )
     last_error = None
-    for attempt in range(1, 4):
+    for attempt in (1, 2):
         messages = [dict(message) for message in base_messages]
         if last_error is not None:
             messages[-1]["content"] += (
@@ -7470,20 +7563,25 @@ def load_or_generate_character_canon(
             raw_result = llm_request(
                 messages,
                 response_format=build_character_canon_response_format(),
+                parse_json_response=False, single_content_attempt=True,
                 history_metadata={
                     **(history_metadata or {}),
                     "purpose": "character_canon",
                 },
             )
-            canon = parse_character_canon_result(raw_result)
+            canon = ensure_authored_character_canon(
+                normalize_character_canon_response(raw_result), subject_definitions)
             return save_character_canon(canon, expected_hash, path=path)
         except (TypeError, ValueError) as error:
             last_error = error
             console_log(
-                f"Character canon attempt {attempt}/3 rejected: {error}",
+                f"Character canon attempt {attempt}/2 rejected: {error}",
                 flush=True,
             )
-    raise ValueError(f"Character canon failed after 3 attempts: {last_error}") from last_error
+    raise ValueError(
+        f"Character canon failed after one repair: {last_error}. "
+        "See prompt history for the original model responses."
+    ) from last_error
 
 
 def build_story_subject_wardrobe_messages(
@@ -10767,6 +10865,48 @@ def reset_prompt_history(path=PROMPT_HISTORY_FILE):
             history_file.write("[]\n")
 
 
+def require_json_system_response(messages, response_format=None, *, text_response=False):
+    """Put the JSON output contract in every dispatched system message."""
+    output = copy.deepcopy(messages)
+    if text_response:
+        instruction = (
+            'Return JSON only: {"text":"the complete requested text"}. '
+            "Put the requested prose verbatim inside the text string, escaping "
+            "newlines and quotation marks as JSON requires. Earlier instructions "
+            "to return plain text mean the contents of this string. No text "
+            "outside the JSON object."
+        )
+    else:
+        instruction = (
+            "Return JSON only, as one valid JSON value matching the requested "
+            "fields and types. Do not use Markdown fences, explanations, or extra keys."
+        )
+        if isinstance(response_format, dict):
+            schema = response_format.get("json_schema", {}).get("schema")
+            if schema:
+                instruction += "\nREQUIRED JSON RESPONSE SCHEMA\n" + json.dumps(
+                    schema, ensure_ascii=False, separators=(",", ":"))
+    if output and output[0]["role"] == "system":
+        output[0]["content"] = output[0]["content"].rstrip() + "\n\n" + instruction
+    else:
+        output.insert(0, {"role": "system", "content": instruction})
+    return output
+
+
+def unwrap_json_text_response(content):
+    """Keep existing text consumers compatible with the JSON wire protocol."""
+    try:
+        decoded = parse_llm_json_content(content, repair_on_failure=False)
+    except (TypeError, ValueError):
+        return content
+    if isinstance(decoded, dict) and set(decoded) == {"text"} and isinstance(decoded["text"], str):
+        return decoded["text"]
+    if isinstance(decoded, str):
+        return decoded
+    # Models that ignore the envelope can still supply structurally usable text.
+    return content
+
+
 # Request llm.
 def ask_llm(
     messages,
@@ -10785,6 +10925,13 @@ def ask_llm(
     received_response = False
     messages = normalize_llm_host_messages(messages)
     history_purpose = str((history_metadata or {}).get("purpose", ""))
+    text_response = response_format is None and (
+        parse_json_response is False
+        or history_purpose == "continuity_phase_2_h3_opening"
+    )
+    messages = require_json_system_response(
+        messages, response_format, text_response=text_response,
+    )
     # Purpose selects one standardized sampling/reasoning profile. Request
     # context and output capacity remain independent per-purpose requirements.
     llm_settings = LLM_PURPOSE_PROFILES.get(
@@ -10855,7 +11002,7 @@ def ask_llm(
         "director_world_state_events_repair",
         "continuity_combined_reduced_state",
         "continuity_phase_2_h3_opening",
-        "beat_audit", "character_details", "environment_architect",
+        "character_canon", "beat_audit", "character_details", "environment_architect",
         "segment_preparation", "director_technical_refinement",
         "director_scene_audit", "director_audio",
     }
@@ -11020,7 +11167,9 @@ def ask_llm(
                     "LLM host truncated the response at the configured "
                     f"max_tokens={effective_max_tokens} before completion."
                 )
-            if parse_json_response is False:
+            if text_response:
+                result = unwrap_json_text_response(content)
+            elif parse_json_response is False:
                 # Explicit raw-text callers own their own parsing. This is required
                 # for mixed responses such as Location + JSON + render prose.
                 result = content
@@ -24729,6 +24878,7 @@ def request_five_bullet_summary(
         summary = llm_request(
             messages,
             response_format=None,
+            parse_json_response=False,
             **({"history_metadata": history_metadata} if history_metadata else {}),
         )
         summary = normalize_summary_subject_references(
