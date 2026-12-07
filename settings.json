@@ -150,9 +150,9 @@
       },
       "story_to_beats": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
-        "max_tokens": 4096,
+        "max_tokens": 8192,
         "context_token_budget": 16384,
-        "thinking_budget_tokens": 2048
+        "thinking_budget_tokens": 4096
       },
       "story_to_beats_repair": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
