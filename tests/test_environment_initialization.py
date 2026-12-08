@@ -19,24 +19,48 @@ BEATS = ["Amy lines up mugs behind the bar.", "A faun enters; Amy pours a drink.
 
 
 def fixture():
+    def item(name, kind, bounds, appearance, role, mobility, access=None, **extra):
+        return {"name": name, "type": kind, "bounds": bounds, "appearance": appearance,
+                "world_state_role": role, "mobility": mobility, "solid": True,
+                "access": access or {}, **extra}
     return {
         "overall_location": "Medieval fantasy tavern",
         "location_state": {
-            "location": {"name": "Medieval fantasy tavern interior", "appearance": "Timber-framed hall, sawdust floor, shuttered windows and candles",
-                         "dimensions": "10 m east-west by 7 m north-south, 3 m high",
-                         "circulation": "1.2 m aisle along the bar; 1 m opening at its east end to reach the service side. Keep west entrance clear."},
+            "location": {"name": "Medieval fantasy tavern interior",
+                         "appearance": "Timber-framed rectangular hall, sawdust floor, shuttered windows and candles",
+                         "size": [10, 7, 3]},
             "anchors": [
-                {"name": "Oak entrance door", "type": "door", "position": "west wall center",
-                 "dimensions": "1 m wide by 2 m high", "appearance": "Heavy oak, iron latch and bolt",
-                 "world_state_role": "fixture", "mobility": "fixed", "capabilities": {"openable": True, "lockable": True}},
-                {"name": "Bar", "type": "counter", "position": "north side, 1.2 m from north wall, east end open",
-                 "dimensions": "4 m long by 0.7 m deep by 1 m high", "appearance": "Oak counter with copper taps",
-                 "world_state_role": "fixture_support", "mobility": "fixed"},
+                item("Oak entrance door", "door", [0, 1, 0, 0, 1.6, 2.4], "Heavy oak, iron latch and bolt",
+                     "fixture", "fixed", {"east": "Public aisle"}, capabilities={"openable": True, "lockable": True}),
+                item("Bar", "counter", [2, 4.8, 0, 4, 0.8, 1.05], "Worn oak",
+                     "fixture_support", "fixed", {"south": "Public aisle", "north": "Service aisle", "east": "East end opening"}, facing="south"),
+                item("Copper taps", "tap fixture", [3, 5.2, 1.05, 0.6, 0.35, 0.35], "Polished copper",
+                     "fixture", "fixed", {"north": "Service aisle"}, attached_to="Bar", facing="north"),
+                item("Drip tray", "tray", [3, 4.95, 1.05, 0.6, 0.25, 0.03], "Copper",
+                     "fixture_support", "fixed", attached_to="Bar"),
+                item("Brass bell", "bell", [5.7, 5.2, 1.05, 0.2, 0.2, 0.2], "Tarnished brass",
+                     "fixture", "fixed", {"north": "Service aisle"}, attached_to="Bar"),
+                item("South shuttered window", "window", [2, 0, 1, 0.8, 0, 1.2], "Oak shutters",
+                     "fixture", "fixed"),
+                item("North candle sconce", "sconce", [2, 6.8, 1.6, 0.2, 0.2, 0.4], "Iron with tallow candle",
+                     "fixture", "fixed"),
             ],
             "objects": [
-                {"name": "Stool", "type": "stool", "position": "south of bar, outside aisle",
-                 "dimensions": "0.4 m diameter by 0.7 m high", "appearance": "Oak",
-                 "world_state_role": "support", "mobility": "movable"},
+                item("Stool", "stool", [7.4, 3.3, 0, 0.45, 0.45, 0.75], "Round oak seat",
+                     "support", "movable"),
+                item("Stool 2", "stool", [8.1, 3.3, 0, 0.45, 0.45, 0.75], "Round oak seat",
+                     "support", "movable"),
+                item("Round table 1", "table", [8, 4.7, 0, 1, 1, 0.75], "Dark oak",
+                     "support", "movable"),
+                item("Round table 2", "table", [8, 1, 0, 1, 1, 0.75], "Dark oak",
+                     "support", "movable"),
+                item("Bench", "bench", [3, 0.1, 0, 1.8, 0.4, 0.45], "Rough oak",
+                     "support", "movable"),
+            ],
+            "walkways": [
+                {"name": "Public aisle", "bounds": [0, 1, 0, 7.2, 3.8, 2.4]},
+                {"name": "East end opening", "bounds": [6, 4.8, 0, 1.2, 1.8, 2.4]},
+                {"name": "Service aisle", "bounds": [2, 5.6, 0, 4, 1.2, 2.4]},
             ],
         },
     }
@@ -60,9 +84,11 @@ class EnvironmentInitializationTests(unittest.TestCase):
         reference = minimax.build_location_reference_h3_prompt(result["setting_description"])
         positions = minimax._director_static_position_map(result["location_state"])
         self.assertIn("360 orbital", reference)
-        self.assertIn("1 m opening at its east end", reference)
-        self.assertIn("west wall center", reference)
-        self.assertIn("north side", positions["bar"])
+        self.assertIn("East end opening", reference)
+        self.assertIn("1.2 m east-west", reference)
+        self.assertIn("north side of Bar", reference)
+        self.assertIn("west boundary", reference)
+        self.assertIn("north area", positions["bar"])
         self.assertNotIn("Amy", reference)
         first, location_id = seed_canonical_static_location_state(empty_world_state(), result["location_state"])
         second, second_id = seed_canonical_static_location_state(empty_world_state(), result["location_state"])
@@ -93,13 +119,13 @@ class EnvironmentInitializationTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), original)
 
     def test_invalid_map_and_duplicate_keys_rejected(self):
-        for change in ("duplicate", "missing_position", "movable_anchor", "unsupported_role", "bad_capability"):
+        for change in ("duplicate", "missing_bounds", "movable_anchor", "unsupported_role", "bad_capability"):
             value = fixture()
             state = value["location_state"]
             if change == "duplicate":
                 state["objects"].append(copy.deepcopy(state["anchors"][0]))
-            elif change == "missing_position":
-                del state["objects"][0]["position"]
+            elif change == "missing_bounds":
+                del state["objects"][0]["bounds"]
             elif change == "movable_anchor":
                 state["anchors"][0]["mobility"] = "movable"
             elif change == "unsupported_role":
@@ -111,11 +137,56 @@ class EnvironmentInitializationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate JSON key"):
             env.parse_result('{"overall_location":"a","overall_location":"b","location_state":{}}')
 
+    def test_geometry_rejects_conflicts(self):
+        for change, error in [
+            ("outside", "outside location"), ("overlap", "Overlapping solid"),
+            ("blocked", "intersects solid"), ("access", "does not touch"),
+            ("no_door_access", "opening needs a walkway"), ("disconnected", "Disconnected"),
+            ("attachment", "does not touch its attachment"), ("duplicate_bounds", "Overlapping solid"),
+            ("nan", "finite nonnegative"),
+        ]:
+            value = fixture()
+            state = value["location_state"]
+            if change == "outside":
+                state["objects"][0]["bounds"][0] = 11
+            elif change == "overlap":
+                state["objects"][1]["bounds"][0] = 7.5
+            elif change == "blocked":
+                state["objects"][0]["bounds"][0] = 5
+            elif change == "access":
+                state["anchors"][1]["access"]["north"] = "Public aisle"
+            elif change == "no_door_access":
+                state["anchors"][0]["access"] = {}
+            elif change == "disconnected":
+                state["walkways"].append({"name": "Remote pocket", "bounds": [9, 6, 0, 1, 1, 2]})
+            elif change == "attachment":
+                state["anchors"][2]["bounds"][0] = 8
+            elif change == "duplicate_bounds":
+                state["objects"][1]["bounds"] = state["objects"][0]["bounds"].copy()
+            else:
+                state["location"]["size"][0] = float("nan")
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, error):
+                env.parse_result(value)
+
+    def test_h3_and_director_get_same_quantitative_layout(self):
+        result = env.parse_result(fixture())
+        state = result["location_state"]
+        ref = result["setting_description"]
+        self.assertIn("4 m east-west × 0.8 m north-south × 1.05 m high", ref)
+        self.assertIn("attached to Bar", ref)
+        self.assertIn("south side of Bar", ref)
+        self.assertIn("north side of Bar", ref)
+        self.assertIn("north side of Copper taps", ref)
+        self.assertIn("connects to Public aisle and Service aisle", ref)
+        self.assertNotIn("e-16", ref)
+        self.assertEqual(state["location"]["size"], [10, 7, 3])
+        self.assertEqual(state["anchors"][1]["bounds"], [2, 4.8, 0, 4, 0.8, 1.05])
+
     def test_open_space_without_furniture_is_valid(self):
         raw = {"overall_location": "desert", "location_state": {
             "location": {"name": "desert plain", "appearance": "Flat sand beneath sunlight",
-                         "dimensions": "100 m of open terrain", "circulation": "Unobstructed in every direction"},
-            "anchors": [], "objects": []}}
+                         "size": [100, 100, 10]},
+            "anchors": [], "objects": [], "walkways": []}}
         self.assertEqual(env.parse_result(raw)["starting_location"], "desert plain")
 
     def test_p5_failure_does_not_restart_pipeline(self):
