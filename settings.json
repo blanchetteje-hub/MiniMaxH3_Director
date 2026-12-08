@@ -23,8 +23,8 @@
     "GENERATED_PROMPTS_FILE": "data/generated_prompts.txt",
     "EXPANDED_STORY_FILE": "data/expanded_story.txt",
     "LORA_DIRECTORY": "/mnt/h/StableDiffusion/loras",
-    "comfy_output_windows": "H:\\images\\output",
-    "comfy_input_windows": "H:\\images\\input",
+    "comfy_output_windows": "/home/j/AI/ComfyUI/output",
+    "comfy_input_windows": "/home/j/AI/ComfyUI/input",
     "comfy_output_posix": "~/AI/ComfyUI/output",
     "comfy_input_posix": "~/AI/ComfyUI/input"
   },
