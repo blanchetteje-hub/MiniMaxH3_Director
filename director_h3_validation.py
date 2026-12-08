@@ -1,0 +1,161 @@
+"""D3: validate a saved H3 prompt without rerunning the Director or committing state."""
+import json
+from dataclasses import asdict
+from pathlib import Path
+import re
+
+from narrative_planning import _atomic_text, _unique_object
+from prompt_loader import render_prompt
+from world_state import (
+    UNKNOWN, build_state_action_only_contract, new_world_state,
+    parse_and_dry_run_state_actions, seed_canonical_static_location_state,
+    seed_current_segment_subject_identities, validate_world_state,
+)
+
+PURPOSE = "director_h3_validation"
+ISSUE_TYPES = {
+    "beat_execution", "opening_state_conflict", "identity_presence",
+    "physical_continuity", "unauthorized_change", "unsupported_state_change",
+}
+
+
+def seed_calibration_state(characters, environment):
+    """Seed the isolated Beat 1 test from explicit P4/P5 facts only."""
+    state = new_world_state({"source_sha256": characters.get("source_sha256")})
+    state = seed_current_segment_subject_identities(
+        state, [{"name": row["name"], "gender": row["gender"]}
+                for row in characters["characters"]], identity_authority="character_canon")
+    state, location_id = seed_canonical_static_location_state(
+        state, environment["location_state"], location_name=environment["starting_location"])
+    subjects = {subject["name"]: subject for subject in state["subjects"].values()}
+    seen = set()
+    for row in characters["opening_presence"]:
+        name, status = row["name"], row["status"]
+        if name not in subjects or name in seen or status not in {"present", "absent", UNKNOWN}:
+            raise ValueError(f"Invalid opening presence: {row!r}")
+        seen.add(name)
+        subject = subjects[name]
+        subject["presence"] = status
+        subject["location_id"] = location_id if status == "present" else UNKNOWN
+        # Preserve exact P4 prose rather than inferring support, posture or wardrobe slots.
+        subject["provenance"]["presence"] = {
+            "authority": "character_initialization", "initial_state": row["initial_state"],
+        }
+    if seen != set(subjects):
+        raise ValueError("Opening presence must cover the canonical cast")
+    validate_world_state(state)
+    return state
+
+
+def build_messages(beat, next_beat, characters, references, opening_state, environment,
+                   candidate, *, beat_number=1):
+    if not beat.strip() or not candidate.strip():
+        raise ValueError("A beat and saved H3 prompt are required")
+    contract = build_state_action_only_contract(opening_state)
+    encode = lambda value: json.dumps(value, ensure_ascii=False, indent=2)
+    messages = [
+        {"role": "system", "content": render_prompt(PURPOSE, "system")},
+        {"role": "user", "content": render_prompt(
+            PURPOSE, "user", BEAT_NUMBER=str(beat_number), BEAT=beat,
+            NEXT_BEAT=next_beat or "None.",
+            CHARACTERS_AND_REFERENCES=encode({"characters": characters, "references": references}),
+            OPENING_STATE=encode(opening_state), ENVIRONMENT=environment,
+            ACTION_CONTRACT=encode({k: contract[k] for k in ("vocabulary", "prompt_operation_shapes")}),
+            CANDIDATE=candidate)},
+    ]
+    return messages, contract
+
+
+def parse_result(raw):
+    if isinstance(raw, str):
+        raw = json.loads(raw, object_pairs_hook=_unique_object)
+    if not isinstance(raw, dict) or set(raw) != {"valid", "issues", "state_actions"}:
+        raise ValueError("Expected exactly valid, issues and state_actions")
+    valid, issues, actions = raw["valid"], raw["issues"], raw["state_actions"]
+    if type(valid) is not bool or not isinstance(issues, list) or not isinstance(actions, list):
+        raise ValueError("Invalid D3 result types")
+    if valid != (not issues) or (not valid and actions):
+        raise ValueError("A rejected scene needs issues and no actions; an accepted scene needs no issues")
+    for issue in issues:
+        if (not isinstance(issue, dict) or set(issue) != {"type", "evidence", "correction"}
+                or any(not isinstance(v, str) or not v.strip() for v in issue.values())
+                or issue["type"] not in ISSUE_TYPES):
+            raise ValueError(f"Invalid D3 issue: {issue!r}")
+    return raw
+
+
+def validate(beat, next_beat, characters, references, opening_state, environment,
+             candidate, *, llm_request, beat_number=1):
+    messages, contract = build_messages(beat, next_beat, characters, references, opening_state,
+                                        environment, candidate, beat_number=beat_number)
+    detail = re.search(r"(?ms)^detailed_description:\s*\n(.*?)^overall_soundscape:", candidate)
+    if not detail:
+        raise ValueError("Saved H3 prompt must contain detailed_description and overall_soundscape")
+    raw = llm_request(messages, response_format=None, parse_json_response=False,
+                      single_content_attempt=True, max_retries=1, complete_prompt=True,
+                      history_metadata={"purpose": PURPOSE, "beat": beat_number})
+    report = parse_result(raw)
+    if not report["valid"]:
+        return {**report, "dry_run": None}
+    try:
+        dry_run = parse_and_dry_run_state_actions(
+            opening_state, {"state_actions": report["state_actions"]},
+            segment_number=beat_number, name_resolution=contract["name_resolution"],
+            raw_scene=detail[1].strip())
+    except ValueError as error:
+        return {**report, "dry_run": {"accepted": False, "error": str(error)}}
+    return {**report, "dry_run": {
+        "accepted": dry_run["accepted"] and not dry_run["omitted_support_actions"],
+        "resolved_actions": dry_run["state_actions"],
+        "outcomes": [asdict(outcome) for outcome in dry_run["outcomes"]],
+        "omitted_support_actions": dry_run["omitted_support_actions"],
+    }}
+
+
+def main():
+    import argparse
+    import sys
+    from contextlib import redirect_stdout
+    with redirect_stdout(sys.stderr):
+        import minimax
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--beat", type=int, default=1)
+    parser.add_argument("--prompt", required=True, help="Saved D1 H3 prompt")
+    parser.add_argument("--beats", default=minimax.BEATS_FILE)
+    parser.add_argument("--characters", default=minimax.CHARACTER_CANON_FILE)
+    parser.add_argument("--environment", default=minimax.ENVIRONMENT_CANON_FILE)
+    parser.add_argument("--subjects", default=minimax.SUBJECT_DEFINITIONS_FILE)
+    parser.add_argument("--references", help="Additional reference bindings used in D1")
+    parser.add_argument("--opening-state", help="Committed WorldState JSON; required for later beats")
+    parser.add_argument("--output", help="Optional JSON validation report; never writes WorldState")
+    parser.add_argument("--preview", action="store_true", help="Print the request without inference")
+    args = parser.parse_args()
+    beats = minimax.load_beats(args.beats)
+    if not 1 <= args.beat <= len(beats):
+        parser.error("Beat number is out of range")
+    if args.beat > 1 and not args.opening_state:
+        parser.error("Later beats require --opening-state")
+    read_json = lambda path: json.loads(Path(path).read_text(encoding="utf-8"))
+    characters, env = read_json(args.characters), read_json(args.environment)
+    state = read_json(args.opening_state) if args.opening_state else seed_calibration_state(characters, env)
+    refs = minimax.load_text_file(args.subjects, required=False)
+    if args.references:
+        refs += "\n" + Path(args.references).read_text(encoding="utf-8")
+    candidate = Path(args.prompt).read_text(encoding="utf-8")
+    inputs = (beats[args.beat - 1], beats[args.beat] if args.beat < len(beats) else "",
+              characters["characters"], refs, state, env["setting_description"], candidate)
+    if args.preview:
+        messages, _ = build_messages(*inputs, beat_number=args.beat)
+        print(json.dumps(messages, indent=2, ensure_ascii=False))
+        return 0
+    with redirect_stdout(sys.stderr):
+        report = validate(*inputs, llm_request=minimax.ask_llm, beat_number=args.beat)
+    output = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
+    if args.output:
+        _atomic_text(args.output, output)
+    print(output, end="")
+    return 0 if report["valid"] and report["dry_run"]["accepted"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
