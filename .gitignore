@@ -15,6 +15,8 @@ story_arc.json.sha256
 subjects.txt
 fix.py
 canonical_data.txt
+character_canon.json
+character_initialization_test.json
 canonical_state.txt
 amy.jpg
 amy.webp

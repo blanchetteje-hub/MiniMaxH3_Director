@@ -53,6 +53,7 @@ from gpt_formatter import (
 from mistral_formatter import MistralFormatter
 from qwen_formatter import QwenFormatter
 from prompt_loader import render_prompt
+from character_initialization import CharacterInitializationError, initialize as initialize_characters
 from pipeline_recovery import PipelineStageRetryError, run_pipeline_stage_with_backstep
 from story_planner import StoryPlan, build_story_plan
 from world_state import (
@@ -10598,20 +10599,23 @@ def ask_llm(
     jinja=None,
     parse_json_response=None,
     single_content_attempt=False,
+    complete_prompt=False,
 ):
     last_error = None
     last_connection_error = None
     last_content = None
     received_response = False
-    messages = normalize_llm_host_messages(messages)
+    if not complete_prompt:
+        messages = normalize_llm_host_messages(messages)
     history_purpose = str((history_metadata or {}).get("purpose", ""))
-    text_response = response_format is None and (
+    text_response = not complete_prompt and response_format is None and (
         parse_json_response is False
         or history_purpose == "continuity_phase_2_h3_opening"
     )
-    messages = require_json_system_response(
-        messages, response_format, text_response=text_response,
-    )
+    if not complete_prompt:
+        messages = require_json_system_response(
+            messages, response_format, text_response=text_response,
+        )
     # Purpose selects one standardized sampling/reasoning profile. Request
     # context and output capacity remain independent per-purpose requirements.
     llm_settings = LLM_PURPOSE_PROFILES.get(
@@ -10682,7 +10686,7 @@ def ask_llm(
         "director_world_state_events_repair",
         "continuity_combined_reduced_state",
         "continuity_phase_2_h3_opening",
-        "character_canon", "beat_audit", "character_details", "environment_architect",
+        "character_canon", "beat_audit", "character_details", "character_initialization", "environment_architect",
         "segment_preparation", "director_technical_refinement",
         "director_scene_audit", "director_audio",
     }
@@ -10895,7 +10899,7 @@ def ask_llm(
             last_error = e
             console_log(
                 f"LLM response/content was unusable (attempt "
-                f"{attempt}/{max_attempts}); retrying: {e}"
+                f"{attempt}/{max_attempts}); {'stopping' if complete_prompt else 'retrying'}: {e}"
             )
             if single_content_attempt and received_response:
                 break
@@ -10907,6 +10911,9 @@ def ask_llm(
             f"LLM host could not be reached after {max_attempts} attempts. "
             f"Last error: {last_connection_error}"
         ) from last_connection_error
+
+    if complete_prompt:
+        raise RuntimeError(f"LLM request failed: {last_error}")
 
     # A reachable model that keeps returning malformed/truncated content is a
     # content failure, not a fatal transport failure. Preserve its last reply
@@ -38527,33 +38534,8 @@ def _run_main(
         and recovery_resume_segment is None
     ):
         prepare_new_generation()
-    character_canon = (
-        copy.deepcopy(replay_inputs["character_canon"])
-        if pre_director_replay is not None
-        else run_pipeline_stage_with_backstep(
-            "character_canon",
-            lambda: load_or_generate_character_canon(
-                canonical_data,
-                story=story,
-                subject_definitions=subject_definitions,
-                history_metadata={"run_id": run_id},
-                reuse_saved=(recovery_resume_segment is not None or resume_segment > 1),
-            ),
-            log=console_log,
-        )
-    )
+    # P4 runs only after accepted beats: upstream planning uses authored inputs.
     subject_information = format_beat_generation_subjects(subject_definitions)
-    canonical_character_facts = format_character_canon_for_beats(character_canon)
-    canonical_subject_names, canonical_subject_genders = (
-        canonical_character_subject_hints(character_canon)
-    )
-    canonical_subject_descriptions = (
-        canonical_character_subject_descriptions(character_canon)
-    )
-    if canonical_character_facts:
-        subject_information = (
-            subject_information + "\n" + canonical_character_facts
-        ).strip()
     phrase_exclusions_found = (
         bool(replay_inputs.get("phrase_exclusions"))
         if pre_director_replay is not None
@@ -38632,36 +38614,22 @@ def _run_main(
     )
     combined_initial_subjects = []
     combined_registered_presence = []
-    if pre_director_replay is None:
-        character_canon, combined_initial_subjects, combined_registered_presence = run_pipeline_stage_with_backstep(
-            "character_details",
-            lambda: extract_consolidated_character_details(
-                character_canon,
-                expanded_story_context or story,
-                story,
-                beats,
-                base_subject_definitions,
-                canonical_data=canonical_data,
-                history_metadata={"run_id": run_id},
-            ),
-            log=console_log,
+    if pre_director_replay is not None:
+        character_canon = copy.deepcopy(replay_inputs["character_canon"])
+    else:
+        character_canon, combined_initial_subjects, combined_registered_presence = initialize_characters(
+            story, expanded_story_context or story, beats,
+            base_subject_definitions, canonical_data,
+            authored_names=[row["name"] for row in parse_subject_registry(base_subject_definitions).values()],
+            llm_request=ask_llm, path=CHARACTER_CANON_FILE,
+            reuse_saved=not getattr(args, "new_run", False) or recovery_resume_segment is not None,
+            history_metadata={"run_id": run_id},
         )
-        subject_information = format_beat_generation_subjects(
-            subject_definitions
-        )
-        canonical_character_facts = format_character_canon_for_beats(
-            character_canon
-        )
-        if canonical_character_facts:
-            subject_information = (
-                subject_information + "\n" + canonical_character_facts
-            ).strip()
-        canonical_subject_names, canonical_subject_genders = (
-            canonical_character_subject_hints(character_canon)
-        )
-        canonical_subject_descriptions = (
-            canonical_character_subject_descriptions(character_canon)
-        )
+    canonical_character_facts = format_character_canon_for_beats(character_canon)
+    if canonical_character_facts:
+        subject_information = (subject_information + "\n" + canonical_character_facts).strip()
+    canonical_subject_names, canonical_subject_genders = canonical_character_subject_hints(character_canon)
+    canonical_subject_descriptions = canonical_character_subject_descriptions(character_canon)
 
     if generate_beats_only:
         console_log(
@@ -40835,8 +40803,9 @@ def main():
                             render_executor,
                             recovery_resume_segment=recovery_resume_segment,
                         )
-        except (LLMConnectionError, ComfyUIConnectionError):
-            # The only automatic fatal conditions: required external runtime is
+        except (LLMConnectionError, ComfyUIConnectionError, CharacterInitializationError):
+            # P4 failures also stop for explicit diagnosis rather than restarting.
+            # The legacy automatic fatal conditions: required external runtime is
             # unreachable. Prompt-only mode never enters the ComfyUI path.
             raise
         except KeyboardInterrupt:
@@ -40892,6 +40861,9 @@ if __name__ == "__main__":
             f"\nFATAL: cannot connect to the LLM runtime: {error}",
             file=sys.stderr,
         )
+        raise SystemExit(1) from None
+    except CharacterInitializationError as error:
+        console_log(f"\nFATAL: {error}", file=sys.stderr)
         raise SystemExit(1) from None
     except ComfyUIConnectionError as error:
         console_log(

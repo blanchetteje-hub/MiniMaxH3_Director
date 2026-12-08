@@ -1,0 +1,226 @@
+"""P4: independent cast initialization, validation and source-bound checkpoint."""
+
+import hashlib
+import json
+from pathlib import Path
+import re
+import tempfile
+import os
+
+from prompt_loader import render_prompt
+
+
+PURPOSE = "character_initialization"
+VERSION = 4
+_CORE = ("name", "age", "gender", "clothing")
+_PRESENCE = ("status", "initial_state", "reason")
+_KEYS = set(_CORE + _PRESENCE + ("other_facts",))
+
+
+class CharacterInitializationError(RuntimeError):
+    """P4 failed; stop rather than regenerate accepted upstream artifacts."""
+
+
+def build_messages(story, expanded_story, beats, subject_definitions="", canonical_data=""):
+    """Assemble the two exact messages sent by production."""
+    return [
+        {"role": "system", "content": render_prompt(PURPOSE, "system")},
+        {"role": "user", "content": render_prompt(
+            PURPOSE, "user",
+            STORY=story, SUBJECTS=subject_definitions,
+            CANONICAL_DATA=canonical_data, EXPANDED_STORY=expanded_story,
+            BEATS="\n".join(f"{i}. {beat}" for i, beat in enumerate(beats, 1)),
+        )},
+    ]
+
+
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
+def _text(value, label, *, empty=False):
+    if not isinstance(value, str):
+        raise ValueError(f"{label} must be a string")
+    value = " ".join(value.split())
+    if not value and not empty:
+        raise ValueError(f"{label} must not be empty")
+    return value
+
+
+def parse_result(raw, authored_names=()):
+    """Validate exact wire shape; return canon and opening-presence projections."""
+    if isinstance(raw, str):
+        raw = json.loads(raw, object_pairs_hook=_unique_object)
+    if not isinstance(raw, dict) or set(raw) != {"characters"} or not isinstance(raw["characters"], list):
+        raise ValueError("Expected one JSON object containing a characters array")
+    authored = {name.casefold(): name for name in authored_names}
+    seen, characters, presence = set(), [], []
+    fields = ["age", "clothing", "gender"]
+    for row in raw["characters"]:
+        if not isinstance(row, dict) or set(row) != _KEYS:
+            raise ValueError(f"Character record must have exactly {sorted(_KEYS)}")
+        record = {key: _text(row[key], key) for key in _CORE}
+        name = record["name"]
+        key = name.casefold()
+        if key in seen:
+            raise ValueError(f"Duplicate character: {name}")
+        if key in authored and name != authored[key]:
+            raise ValueError(f"Use exact authored name: {authored[key]}")
+        seen.add(key)
+        clothing = record["clothing"].strip(" ,.;")
+        if not clothing or clothing.casefold() == key:
+            raise ValueError(f"Unusable clothing for {name}")
+        record["clothing"] = "N/A" if clothing.casefold() == "n/a" else clothing
+        facts = row["other_facts"]
+        if not isinstance(facts, list):
+            raise ValueError(f"other_facts must be an array for {name}")
+        for fact in facts:
+            if not isinstance(fact, dict) or set(fact) != {"field", "value"}:
+                raise ValueError(f"Each additional fact for {name} needs field and value")
+            field = re.sub(r"[^a-z0-9]+", "_", _text(fact["field"], "field").casefold()).strip("_")
+            if not field or not field[0].isalpha() or field in _KEYS or field in record:
+                raise ValueError(f"Invalid or duplicate additional fact for {name}: {field!r}")
+            record[field] = _text(fact["value"], "value")
+            if field not in fields:
+                fields.append(field)
+        status = row["status"]
+        initial_state = _text(row["initial_state"], "initial_state", empty=True)
+        reason = _text(row["reason"], "reason")
+        if status not in ("present", "absent", "unknown"):
+            raise ValueError(f"Invalid opening status for {name}")
+        if (status == "present") != bool(initial_state):
+            raise ValueError(f"Opening state for {name} must be populated only when present")
+        characters.append(record)
+        presence.append({"name": name, "status": status, "initial_state": initial_state, "reason": reason})
+    if missing := set(authored) - seen:
+        raise ValueError("Missing authored Subjects: " + ", ".join(authored[key] for key in sorted(missing)))
+    return {"fields": fields, "characters": characters, "opening_presence": presence}
+
+
+def _from_checkpoint(saved, authored_names):
+    """Revalidate the single stored artifact against the same contract."""
+    if set(saved) != {"version", "source_sha256", "fields", "characters", "opening_presence"}:
+        raise ValueError("Invalid character initialization checkpoint")
+    if not isinstance(saved["characters"], list) or not isinstance(saved["opening_presence"], list):
+        raise ValueError("Invalid character initialization checkpoint lists")
+    if len(saved["characters"]) != len(saved["opening_presence"]):
+        raise ValueError("Character initialization checkpoint coverage mismatch")
+    rows = []
+    for record, opening in zip(saved["characters"], saved["opening_presence"]):
+        if not isinstance(record, dict) or not isinstance(opening, dict) or set(opening) != {"name", *_PRESENCE}:
+            raise ValueError("Invalid character initialization checkpoint record")
+        if record["name"] != opening["name"]:
+            raise ValueError("Character initialization checkpoint identity mismatch")
+        rows.append({
+            **{key: record[key] for key in _CORE},
+            **{key: opening[key] for key in _PRESENCE},
+            "other_facts": [{"field": key, "value": val} for key, val in record.items() if key not in _CORE],
+        })
+    parsed = parse_result({"characters": rows}, authored_names)
+    if any(parsed[key] != saved[key] for key in parsed):
+        raise ValueError("Character initialization checkpoint normalization mismatch")
+    return saved
+
+
+def _save(path, data):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
+            temp = handle.name
+            json.dump(data, handle, indent=2, ensure_ascii=False)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, path)
+    finally:
+        if temp and os.path.exists(temp):
+            os.unlink(temp)
+
+
+def initialize(story, expanded_story, beats, subject_definitions="", canonical_data="", *,
+               authored_names=(), llm_request, path, reuse_saved=True, history_metadata=None):
+    """Execute P4 once, or reuse a validated exact-input checkpoint. Never retry."""
+    try:
+        authored_names = tuple(authored_names)
+        messages = build_messages(story, expanded_story, beats, subject_definitions, canonical_data)
+        source_hash = hashlib.sha256(json.dumps(
+            {"version": VERSION, "messages": messages, "authored_names": list(authored_names)},
+            ensure_ascii=False, sort_keys=True,
+        ).encode("utf-8")).hexdigest()
+        saved = None
+        if reuse_saved:
+            try:
+                saved = json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
+            except FileNotFoundError:
+                pass
+        if isinstance(saved, dict) and saved.get("version") == VERSION and saved.get("source_sha256") == source_hash:
+            artifact = _from_checkpoint(saved, authored_names)
+        else:
+            raw = llm_request(
+                messages, response_format=None, parse_json_response=False,
+                single_content_attempt=True, max_retries=1, complete_prompt=True,
+                history_metadata={**(history_metadata or {}), "purpose": PURPOSE},
+            )
+            artifact = {"version": VERSION, "source_sha256": source_hash, **parse_result(raw, authored_names)}
+            _save(path, artifact)
+        # The existing WorldState seeding interface consumes two presence lists.
+        authored = {name.casefold() for name in authored_names}
+        present = [
+            {key: row[key] for key in ("name", "initial_state", "reason")}
+            for row in artifact["opening_presence"]
+            if row["name"].casefold() not in authored and row["status"] == "present"
+        ]
+        registered = [
+            {key: row[key] for key in ("name", "status", "initial_state")}
+            for row in artifact["opening_presence"] if row["name"].casefold() in authored
+        ]
+        return artifact, present, registered
+    except Exception as error:
+        raise CharacterInitializationError(f"Character initialization failed: {error}") from error
+
+
+def main():
+    """Inspect or execute just P4 against existing project inputs."""
+    import argparse
+    import sys
+    from contextlib import redirect_stdout
+
+    with redirect_stdout(sys.stderr):
+        import minimax
+
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("--story", default=minimax.STORY_FILE)
+    parser.add_argument("--expanded-story", default=minimax.EXPANDED_STORY_FILE)
+    parser.add_argument("--beats", default=minimax.BEATS_FILE)
+    parser.add_argument("--subjects", default=minimax.SUBJECT_DEFINITIONS_FILE)
+    parser.add_argument("--canonical-data", default=minimax.CANONICAL_DATA_FILE)
+    parser.add_argument("--output", help="Execute once and write the accepted result here. Omit to preview messages only.")
+    args = parser.parse_args()
+    story, _ = minimax.parse_story_beat_instructions(minimax.load_text_file(args.story))
+    expanded_story = minimax.load_text_file(args.expanded_story, required=False) or story
+    subjects = minimax.load_text_file(args.subjects, required=False)
+    canon = minimax.load_text_file(args.canonical_data, required=False)
+    beats = minimax.load_beats(args.beats)
+    if not story or not beats:
+        parser.error("An authored story and accepted beats are required.")
+    if args.output is None:
+        print(json.dumps(build_messages(story, expanded_story, beats, subjects, canon), indent=2, ensure_ascii=False))
+        return
+    with redirect_stdout(sys.stderr):
+        result, _, _ = initialize(
+            story, expanded_story, beats, subjects, canon,
+            authored_names=[row["name"] for row in minimax.parse_subject_registry(subjects).values()],
+            llm_request=minimax.ask_llm, path=args.output, reuse_saved=False,
+        )
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

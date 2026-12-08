@@ -496,6 +496,12 @@
         "context_token_budget": 60000,
         "thinking_budget_tokens": 2048
       },
+      "character_initialization": {
+        "profile": "SMART_CREATIVE_LLM_SETTINGS",
+        "max_tokens": 8192,
+        "context_token_budget": 60000,
+        "thinking_budget_tokens": 2048
+      },
       "environment_architect": {
         "profile": "SMART_CREATIVE_LLM_SETTINGS",
         "max_tokens": 8192,

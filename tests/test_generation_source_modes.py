@@ -83,7 +83,8 @@ def test_automatic_recovery_does_not_clear_new_run_again(recovery, should_reset)
          mock.patch.object(minimax, 'load_text_file', side_effect=lambda path, **kwargs: '' if path == minimax.SUBJECT_DEFINITIONS_FILE else 'A story.'), \
          mock.patch.object(minimax, 'load_canonical_data', return_value='Amy is an adult.'), \
          mock.patch.object(minimax, 'prepare_new_generation') as reset, \
-         mock.patch.object(minimax, 'load_or_generate_character_canon', side_effect=RuntimeError('stop at LLM')):
+         mock.patch.object(minimax, 'load_or_generate_beats', return_value=['Beat'] * 5), \
+         mock.patch.object(minimax, 'initialize_characters', side_effect=RuntimeError('stop at LLM')):
         with pytest.raises(RuntimeError, match='stop at LLM'):
             minimax._run_main(None, recovery_resume_segment=recovery)
         assert reset.called == should_reset

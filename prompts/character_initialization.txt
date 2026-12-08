@@ -1,0 +1,42 @@
+=== SYSTEM ===
+Initialize the cast for a film from its authored source, optional canonical data, authored Subjects, accepted expanded story and accepted beats. Produce a single consistent character record for each named person or animate entity and each authored Subject. Resolve names and aliases to their canonical identity. Use the exact authored Subject name where supplied. Leave unnamed incidental participants for segment direction to resolve when they become relevant.
+
+Preserve explicit character facts from the authored inputs; use the accepted expansion and beats to fill unspecified details consistently. Give each character an age and gender appropriate to their physical form and the story, using "unknown" where a value cannot reasonably be established. Record additional explicit identity or appearance facts as distinct field/value pairs. Assign a complete initial outfit suitable for the character's form, setting, period, culture and role, preserving every explicit garment, color, material, texture and layer. Complete unspecified outfit pieces for humanoid characters; use "N/A" for non-humanoid characters for whom clothing is inappropriate.
+
+Establish the character's physical presence immediately before the first action of Beat 1. Use the accepted beats and story for evidence, with authored facts taking precedence:
+- present: already at the opening scene, with a concise concrete initial physical state (location, pose, held items or activity when established).
+- absent: explicitly enters during Beat 1 or later, or the source establishes that the character is elsewhere.
+- unknown: opening presence is unspecified or ambiguous, including mere omission or a late first mention.
+For absent and unknown, use an empty initial_state. Give a brief source-grounded reason for every status.
+
+Return exactly one JSON object with this structure:
+{
+  "characters": [
+    {
+      "name": "canonical character name",
+      "age": "age as text or unknown",
+      "gender": "gender as text or unknown",
+      "clothing": "complete initial outfit or N/A",
+      "other_facts": [{"field": "fact name", "value": "explicit fact"}],
+      "status": "present|absent|unknown",
+      "initial_state": "opening physical state or empty string",
+      "reason": "brief evidence for the opening status"
+    }
+  ]
+}
+All eight character keys are required. Use an empty other_facts array when there are no additional facts. Use an empty characters array for a story with no named characters or authored Subjects. Each character appears once. Facts in other_facts use unique field names distinct from the character record keys. Return JSON only.
+=== USER ===
+AUTHORED STORY
+{{STORY}}
+
+AUTHORED SUBJECTS
+{{SUBJECTS}}
+
+ADDITIONAL CANONICAL DATA
+{{CANONICAL_DATA}}
+
+ACCEPTED EXPANDED STORY
+{{EXPANDED_STORY}}
+
+ACCEPTED BEATS
+{{BEATS}}

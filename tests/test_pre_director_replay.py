@@ -69,6 +69,7 @@ def test_pre_director_replay_skips_upstream_llms_and_matches_request1(tmp_path):
 
     upstream_functions = (
         "load_or_generate_character_canon",
+        "initialize_characters",
         "load_canonical_data",
         "load_beats",
         "load_story_arc",

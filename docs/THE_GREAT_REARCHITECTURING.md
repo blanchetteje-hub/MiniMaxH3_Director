@@ -162,17 +162,21 @@ Checklist:
 
 #### P4 — Character initialization (merge canon and details)
 
-Today, character_canon runs before expansion despite its output not being passed to the story-expansion or story-to-beats requests; character_details later handles clothing again and establishes opening presence. Proposed: one coherent initialization operation after the accepted story/beat plan, with authored details available to all earlier stages that need them.
+Previously, character_canon ran before expansion and character_details later repeated clothing and opening presence extraction. **Implemented first-pass replacement (2026-12-08):** one `character_initialization` operation after the accepted beats, with authored source, Subjects, additional canonical data, expanded story and beats as inputs. See `prompts/character_initialization.txt` for the entire wire contract and `character_initialization.py` for its independently testable builder, parser and checkpoint.
+
+The accepted artifact uses the existing `character_canon.json` filename with version 4; it retains the downstream flat canon fields and adds opening-presence records for the cast. Input/prompt hash matching permits exact-input reuse. The old canon/details functions remain historical helpers, no longer called by normal project startup. Existing WorldState seed interfaces and earlier planning prompts are unchanged. An invalid/truncated reply fails once and stops the runtime supervisor instead of triggering content repair, a backstep or a restart.
+
+To inspect P4 alone, run `python character_initialization.py` from the project directory. To run it once on the local host using the same inputs and prompt, use `python character_initialization.py --output character_initialization_test.json`. Optional input-path arguments are listed by `--help`. This does not run the earlier planning stages or ComfyUI. **Local-model semantic calibration and user acceptance are pending.**
 
 Checklist:
-- [ ] Determine the minimal canonical character schema: identity, visual description, applicable clothing, explicit additional facts, initial presence/location/state.
+- [x] Determine the initial canonical character schema: identity, visual description, applicable clothing, explicit additional facts, initial presence/location/state.
 - [ ] Keep user-defined identities and pictures immutable; distinguish explicit and generated facts.
-- [ ] Distinguish present before Beat 1, entering during Beat 1, absent and unknown.
+- [x] Distinguish present before Beat 1, entering during Beat 1, absent and unknown. (Contract and deterministic validation; local-model calibration pending.)
 - [ ] Establish consistent initial appearance and attire without inventing conflicts.
 - [ ] Decide how unnamed functional participants and genuinely new subjects receive stable identities.
-- [ ] Ensure Python assigns IDs and owns registration; the LLM supplies semantic facts.
+- [x] Ensure Python assigns IDs and owns registration; the LLM supplies semantic facts (existing WorldState registration boundary).
 - [ ] Test against returning characters, crowds, unnamed roles, and sources with no defined subjects.
-- [ ] Approve P4; retire duplicate canon/details stages.
+- [ ] Approve P4 after local-model acceptance; remove obsolete standalone legacy helpers. Normal startup no longer dispatches the old canon/details calls.
 
 #### P5 — Environment initialization (keep concept; replace internals)
 
@@ -610,4 +614,4 @@ Update this section as decisions are made. A checked architecture principle is n
 - [ ] What explicit local transport retry budget, if any, is justified?
 - [ ] How should completed legacy projects/checkpoints be handled at cutover (support, migrate, or require a new run)?
 
-**Next action:** review the actual baseline failure/retry trace, agree on the initial implementation approach and common operation contract, then take the story expansion operation in isolation. Do not start the post-generation redesign or add more LLM heads to the legacy pipeline while doing so.
+**Next action:** calibrate the implemented P4 operation in isolation on the intended local model and review its output before approving another operation. The remaining P1–P3 and P5 work is unchanged.

@@ -55,10 +55,10 @@ class GenerateBeatsCliTests(unittest.TestCase):
 
         with mock.patch("minimax.parse_args", return_value=args), mock.patch(
             "minimax.load_text_file", side_effect=fake_load
-        ), mock.patch("minimax.load_or_generate_character_canon", return_value={
+        ), mock.patch("minimax.initialize_characters", return_value=({
             "fields": ["age", "clothing", "gender"],
             "characters": [{"name": "Amy", "age": "30", "clothing": "jeans", "gender": "female"}],
-        }), mock.patch("minimax.load_or_generate_beats", generated), mock.patch(
+        }, [], [])) as initialize, mock.patch("minimax.load_or_generate_beats", generated), mock.patch(
             "minimax.reset_prompt_history"
         ), mock.patch(
             "minimax.validate_runtime_environment"
@@ -80,6 +80,8 @@ class GenerateBeatsCliTests(unittest.TestCase):
         )
         self.assertEqual(generated.call_args.args[2], 7)
         self.assertTrue(generated.call_args.kwargs["force_generate"])
+        initialize.assert_called_once()
+        self.assertEqual(initialize.call_args.args[2], generated.return_value)
         runtime_validation.assert_not_called()
         load_arc.assert_not_called()
 

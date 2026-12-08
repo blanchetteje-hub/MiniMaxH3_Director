@@ -11,7 +11,8 @@
 | `story_expansion` | `SMART_CREATIVE_LLM_SETTINGS` | Expand the source into filmable narrative | Source story/summary and expansion guidance | Expanded story text |
 | `story_to_beats` | `SMART_EXTRACTOR_LLM_SETTINGS` | Derive ordered filmable beats | Expanded story and source/beat budget context | Structured beats |
 | `story_to_beats_repair` | `SMART_EXTRACTOR_LLM_SETTINGS` | Repair invalid beat derivation | Original story, draft beats, specific validation issue | Corrected beats |
-| `character_canon` | `SMART_CREATIVE_LLM_SETTINGS` | Establish stable configurable character facts | Story, predefined Subjects and configured canon fields | Canonical character facts |
+| `character_initialization` | `SMART_CREATIVE_LLM_SETTINGS` | Initialize the entire cast once after beat planning | Authored source, Subjects, canon, expanded story and beats | Character records with age, gender, clothing, extra facts, opening presence/state/reason |
+| `character_canon` (legacy helper) | `SMART_CREATIVE_LLM_SETTINGS` | Establish stable configurable character facts | Story, predefined Subjects and configured canon fields | Canonical character facts |
 | `story_subject_wardrobe_extract` | `SMART_CREATIVE_LLM_SETTINGS` | Determine one Subject's canonical appropriate wardrobe | Expanded story, Subject identity, appearance and setting | Structured/canonical wardrobe for that Subject |
 | `story_location_extract` | `EXTRACTOR_LLM_SETTINGS` | Identify story locations and initial setting | Expanded story and established story context | Overall and opening location information |
 | `static_setting_extract` | `EXTRACTOR_LLM_SETTINGS` | Extract permanent location facts without action-only objects | Expanded story and named location context | Static setting description |

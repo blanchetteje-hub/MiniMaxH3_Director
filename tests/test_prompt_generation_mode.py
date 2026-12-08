@@ -163,7 +163,7 @@ def test_director_only_saved_expansion_seeds_location_world_state(tmp_path):
         mock.patch.object(minimax, "PHRASE_EXCLUSIONS_FILE", phrase_exclusions_file),
         mock.patch.object(minimax, "load_beats", return_value=[f"Beat {i}" for i in range(1, 7)]),
         mock.patch.object(minimax, "load_canonical_data", return_value={}),
-        mock.patch.object(minimax, "load_or_generate_character_canon", return_value={}),
+        mock.patch.object(minimax, "initialize_characters", return_value=({}, [], [])),
         mock.patch.object(minimax, "canonicalize_defined_subject_wardrobes", return_value={}),
         mock.patch.object(minimax, "reset_prompt_history"),
         mock.patch.object(minimax, "save_generated_prompts_file"),
@@ -317,10 +317,10 @@ def test_prompts_are_saved_automatically_before_rendering(count, render_enabled)
         mock.patch("minimax.configure_formatter"),
         mock.patch("minimax.configure_reference_image_overrides"),
         mock.patch("minimax.load_text_file", side_effect=load_text),
-        mock.patch("minimax.load_or_generate_character_canon", return_value={
+        mock.patch("minimax.initialize_characters", return_value=({
             "fields": ["age", "clothing", "gender"],
             "characters": [{"name": "Amy", "age": "30", "clothing": "jeans", "gender": "female"}],
-        }),
+        }, [], [])),
         mock.patch(
             "minimax.parse_story_beat_instructions",
             return_value=("A story.", []),

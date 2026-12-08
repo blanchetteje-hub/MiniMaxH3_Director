@@ -1,5 +1,13 @@
 # MiniMax H3 — Development Handoff
 
+## 2026-12-08 — Phase I P4: character initialization
+
+- Normal startup now executes one `character_initialization` call after accepted beats, replacing the pre-planning canon call and later batched wardrobe/presence call. The complete SYSTEM/USER contract is in `prompts/character_initialization.txt`; the stage lives in `character_initialization.py`.
+- Version 4 of `character_canon.json` contains the normalized canon and opening-presence rows. Exact input/prompt hashes permit reuse; malformed responses never overwrite accepted artifacts. P4 failures stop the supervisor without retries, JSON repair or predecessor regeneration. The existing WorldState seed boundary, replay path and unrelated prompts stay unchanged.
+- Preview with `python character_initialization.py`; execute once against the local host with `python character_initialization.py --output character_initialization_test.json`. Run this after preparing beats.
+- Focused contract, transport, planning-mode and consolidated-pipeline tests: 41 passed, 12 subtests passed. Four unrelated failures (legacy Director prompt heading and three startup test fixtures missing settings.json) were reproduced on the parent commit. No live local-model run or semantic acceptance yet.
+- Next: test P4 using the local model and representative stories; review its exact raw responses and accept the prompt before proceeding to another operation.
+
 ## 2026-10-14 — LLM stage retry and predecessor recovery
 
 - Added a shared pipeline-stage recovery helper. Each stage retains its bounded

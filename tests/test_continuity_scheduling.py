@@ -184,10 +184,10 @@ class ContinuitySchedulingTests(unittest.TestCase):
             mock.patch("minimax.configure_formatter"),
             mock.patch("minimax.configure_reference_image_overrides"),
             mock.patch("minimax.load_text_file", side_effect=load_text),
-            mock.patch("minimax.load_or_generate_character_canon", return_value={
+            mock.patch("minimax.initialize_characters", return_value=({
                 "fields": ["age", "clothing", "gender"],
                 "characters": [{"name": "Amy", "age": "30", "clothing": "jeans", "gender": "female"}],
-            }),
+            }, [], [])),
             mock.patch(
                 "minimax.parse_story_beat_instructions",
                 return_value=("Amy walks toward a doorway.", []),
@@ -296,10 +296,10 @@ class ContinuitySchedulingTests(unittest.TestCase):
             mock.patch("minimax.configure_formatter"),
             mock.patch("minimax.configure_reference_image_overrides"),
             mock.patch("minimax.load_text_file", side_effect=load_text),
-            mock.patch("minimax.load_or_generate_character_canon", return_value={
+            mock.patch("minimax.initialize_characters", return_value=({
                 "fields": ["age", "clothing", "gender"],
                 "characters": [{"name": "Amy", "age": "30", "clothing": "jeans", "gender": "female"}],
-            }),
+            }, [], [])),
             mock.patch(
                 "minimax.parse_story_beat_instructions",
                 return_value=("Amy walks toward a doorway.", []),
