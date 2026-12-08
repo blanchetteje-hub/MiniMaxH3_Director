@@ -14,7 +14,6 @@ REFERENCES = "<Subject 1> is Amy, referenced in <Picture 1>."
 
 def response():
     return {
-        "subject_definitions": "<Subject 1> is Amy, referenced in <Picture 1>.",
         "retention_analysis": "Keep Amy's appearance and the tavern layout consistent.",
         "detailed_description": ("[Shot 1] A medium shot of Amy standing behind the counter.\n"
                                  "At 00:00.500 seconds, Amy reaches for a clay mug.\n"
@@ -37,7 +36,7 @@ class DirectorH3Tests(unittest.TestCase):
         self.assertIn(REFERENCES, messages[1]["content"])
         self.assertEqual(model.call_args.kwargs["max_retries"], 1)
         self.assertEqual(model.call_args.kwargs["history_metadata"]["purpose"], director.PURPOSE)
-        self.assertEqual(result, response())
+        self.assertEqual(result, {"subject_definitions": REFERENCES, **response()})
         text = director.format_h3(result)
         self.assertEqual([line[:-1] for line in text.splitlines() if line[:-1] in director.FIELDS], list(director.FIELDS))
         self.assertIn("At 00:08.000 seconds", text)
@@ -53,7 +52,7 @@ class DirectorH3Tests(unittest.TestCase):
             ("detailed_description", "No shots"),
             ("detailed_description", response()["detailed_description"].replace("00:08.000", "00:09.000")),
             ("detailed_description", response()["detailed_description"].replace("00:03.000", "00:00.400")),
-            ("subject_definitions", "<Subject 1> uses <Picture 9>."),
+            ("retention_analysis", "<Subject 1> uses <Picture 9>."),
             ("non_diegetic_music", "Loud music"),
             ("retention_analysis", ""),
         ):
@@ -63,9 +62,31 @@ class DirectorH3Tests(unittest.TestCase):
                 director.parse_result(raw, 8, REFERENCES, no_music=True)
 
     def test_unreferenced_character_names_allowed(self):
-        raw = response()
-        raw["subject_definitions"] = "Amy is a 25-year-old barkeep in a linen blouse."
-        self.assertEqual(director.parse_result(raw, 8, ""), raw)
+        text = director.build_subject_definitions(CHARACTERS, "", response()["detailed_description"])
+        self.assertIn("<Subject 1> is Amy.", text)
+        self.assertIn("linen blouse", text)
+        self.assertNotIn("<Picture", text)
+
+    def test_deterministic_visibility_and_media_bindings(self):
+        characters = CHARACTERS + [
+            {"name": "Faun Patron", "age": 32, "gender": "female", "clothing": "green tunic"},
+            {"name": "Troll Patron", "age": 50, "gender": "female", "clothing": "wool cloak"},
+        ]
+        references = REFERENCES + "\n<Subject 2> is Faun Patron, referenced in <Picture 2>.\n<Picture 3> references the tavern."
+        text = director.build_subject_definitions(characters, references,
+            '[Shot 1] Amy wipes the counter. Amy says, "Faun Patron." Troll Patron approaches.')
+        self.assertIn(REFERENCES, text)
+        self.assertNotIn("<Subject 2>", text)
+        self.assertNotIn("<Picture 2>", text)
+        self.assertIn("<Picture 3> references the tavern.", text)
+        self.assertIn("<Subject 3> is Troll Patron.", text)
+        self.assertEqual(text, director.build_subject_definitions(characters, references,
+            '[Shot 1] Amy wipes the counter. Amy says, "Faun Patron." Troll Patron approaches.'))
+
+    def test_model_cannot_supply_subject_definitions(self):
+        raw = {"subject_definitions": REFERENCES, **response()}
+        with self.assertRaises(ValueError):
+            director.parse_result(raw, 8, REFERENCES)
 
 
 if __name__ == "__main__":

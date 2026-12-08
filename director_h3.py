@@ -10,6 +10,7 @@ from prompt_loader import render_prompt
 PURPOSE = "director_h3"
 FIELDS = ("subject_definitions", "retention_analysis", "detailed_description",
           "overall_soundscape", "non_diegetic_music")
+MODEL_FIELDS = FIELDS[1:]
 _TIME = re.compile(r"(?m)^At (\d{2,}):(\d{2})\.(\d{3}) seconds,\s*([^\n]+)")
 _TAG = re.compile(r"<(?:Subject|Picture|Video)\s+\d+>", re.I)
 
@@ -41,10 +42,10 @@ def build_messages(beat, duration, characters, opening_state, environment, refer
 def parse_result(raw, duration, references, *, no_music=False):
     if isinstance(raw, str):
         raw = json.loads(raw, object_pairs_hook=_unique_object)
-    if not isinstance(raw, dict) or set(raw) != set(FIELDS):
-        raise ValueError(f"Expected exactly {', '.join(FIELDS)}")
+    if not isinstance(raw, dict) or set(raw) != set(MODEL_FIELDS):
+        raise ValueError(f"Expected exactly {', '.join(MODEL_FIELDS)}")
     result = {}
-    for field in FIELDS:
+    for field in MODEL_FIELDS:
         value = raw[field]
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{field} must be nonempty text")
@@ -76,6 +77,69 @@ def parse_result(raw, duration, references, *, no_music=False):
     return result
 
 
+def build_subject_definitions(characters, references, detailed_description):
+    """Reuse the old registry/visibility rules; never let D1 write bindings."""
+    from minimax import (
+        _h3_visual_identity_text, _h3_visual_subject_ids,
+        format_canonical_character_sentence, parse_subject_registry,
+    )
+
+    if not isinstance(references, str):
+        raise ValueError("Reference bindings must be supplied as H3 definition text")
+    registry = parse_subject_registry(references)
+    visible = _h3_visual_subject_ids(detailed_description, registry)
+    visual = _h3_visual_identity_text(detailed_description)
+    known_names = {row["name"].casefold() for row in registry.values()}
+    picture_owners = {}
+    for sid, row in registry.items():
+        for picture in row.get("picture_ids", []):
+            picture_owners.setdefault(picture, set()).add(sid)
+
+    lines = []
+    for line in references.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        subject = re.match(r"(?i)^<Subject\s+(\d+)>", line)
+        if subject:
+            sid = int(subject[1])
+            if sid not in registry:
+                raise ValueError(f"Unparseable Subject binding: {line}")
+            if sid in visible:
+                lines.append(line)
+            continue
+        # Non-character media bindings (environment, first/last frame, etc.)
+        # remain intact. Character image clauses follow their owning subject.
+        picture = re.match(r"(?i)^<Picture\s+(\d+)>", line)
+        owners = picture_owners.get(int(picture[1]), set()) if picture else set()
+        if not owners or owners & visible:
+            lines.append(line)
+
+    # Allocate text-only Subject IDs from the entire canon, not the current
+    # visible subset, so their numbers are stable across independent beats.
+    # Do not allocate a Picture or Video ID for a character without a binding.
+    next_id = max(registry, default=0) + 1
+    for record in characters:
+        name = str(record.get("name", "")).strip()
+        if not name or name.casefold() in known_names:
+            continue
+        sid = next_id
+        next_id += 1
+        if not re.search(rf"(?i)(?<!\w){re.escape(name)}(?!\w)", visual):
+            continue
+        sentence = format_canonical_character_sentence(record)
+        definition = f"<Subject {sid}> is {name}."
+        if sentence:
+            definition += " " + sentence
+        facts = [f"{key.replace('_', ' ')}: {value}" for key, value in record.items()
+                 if key not in {"name", "age", "gender", "clothing"}
+                 and isinstance(value, str) and value.strip()]
+        if facts:
+            definition += " " + "; ".join(facts).rstrip(".") + "."
+        lines.append(definition)
+    return "\n".join(lines) or "N/A"
+
+
 def format_h3(result):
     return "\n\n".join(f"{field}:\n{result[field]}" for field in FIELDS) + "\n"
 
@@ -90,7 +154,9 @@ def direct(beat, duration, characters, opening_state, environment, references,
         raw = llm_request(messages, response_format=None, parse_json_response=False,
                           single_content_attempt=True, max_retries=1, complete_prompt=True,
                           history_metadata={**(history_metadata or {}), "purpose": PURPOSE, "beat": beat_number})
-        return parse_result(raw, duration, references, no_music=no_music)
+        result = parse_result(raw, duration, references, no_music=no_music)
+        subject_text = build_subject_definitions(characters, references, result["detailed_description"])
+        return {"subject_definitions": subject_text, **result}
     except Exception as error:
         raise DirectorH3Error(f"D1 failed: {error}") from error
 
