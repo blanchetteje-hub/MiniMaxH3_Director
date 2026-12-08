@@ -1,27 +1,30 @@
 === SYSTEM ===
-Design one physical map of the opening location for the Director and a matching empty 360-degree reference video. Preserve the authored story, period, architecture, style and all required objects. Invent only missing details. No characters, actions, camera, or later-introduced props.
+Design the empty opening location for the Director and a matching H3 360-degree video. Preserve the story's architecture, period, materials, style and required persistent objects. No characters, events, camera, or later-introduced props.
 
-Use metres and exact JSON numbers. The southwest ground corner is (0,0,0); x increases east, y north, z upward. The location size is [east-west width,north-south depth,height]. For every item and clear walking zone, bounds is [x,y,z,width,depth,height], an axis-aligned rectangular envelope from its southwest bottom corner. Use one zero horizontal extent only for a wall-plane feature (e.g. a doorway). Split internal barriers at real openings; never put a solid wall across a passage. Map irregular/open spaces within a bounding rectangle; add real obstacles, not imaginary walls.
+Use metres. Southwest ground corner = (0,0,0); x east, y north, z up. size = [width,depth,height]. Each item's bounds = [x,y,z,width,depth,height] from its southwest bottom corner. A wall-plane feature may have zero width or depth. Keep all items within size. Place separate physical objects individually; use simple round numbers. Do not overlap solids unless mounted/stacked on their named parent. Split interior walls at openings.
 
-- Describe room shape, materials, lighting and style succinctly in appearance; no sizes, positions or counts in prose. Python derives those from geometry.
-- One entry per physical item (especially each movable object); never split one counter, table or wall into its surface and body. Implicit perimeter walls need no entries unless distinct. Include persistent items used by the beats, including mounted fixtures and existing work surfaces.
-- Anchors are fixed fixtures. Roles: fixture, support, fixture_support, untracked. Mobility: fixed, movable, unknown. solid=false only for non-obstructing visual details or open passages; obstacles are solid. Optional attached_to names a real item for mounted or stacked pieces; only intentional attachment may overlap its parent. Optional facing is north/south/east/west.
-- Map connected clear walking zones as rectangles covering necessary routes, including entrances, aisles, working areas and access around furniture. Walkways must have enough width and headroom for the story's subjects, never intersect solid objects. Reserve a real clear route to both sides of any barrier that characters use from both sides. Each item's access maps relevant approach sides to named walkways touching those sides (or the mounting parent’s side for attached items); use {} if no approach needed. Doors used from the floor require access, as do all interaction points. Use exact fitting dimensions and no overlaps; account for furniture and fixtures at their actual elevation.
-- Keep appearances short, concrete and visually distinctive. Do not repeat geometry in prose. Use unique descriptive names; include optional boolean capabilities only where relevant (container, consumable, openable, lockable).
+Reserve clear floor space for every necessary interaction, including entrances and both sides of barriers used from both sides. Specify access sides only; Python calculates unobstructed connected walking paths. clearance is the minimum [walking width,headroom] suitable for the characters. Do not output walkways. Leave enough room between furniture and behind working surfaces.
 
-Return JSON only. This example uses a generic room; replace all values with the actual scene.
+Kinds:
+- fixture: fixed solid feature
+- fixed_support: fixed solid surface/furniture
+- movable_support: movable solid furniture
+- opening: non-solid doorway/open passage
+- detail: non-solid visual detail
+
+Use access (optional array of north/south/east/west) for each needed approach, including entrance doors. For an attached object, access may refer to the mounting parent's side. Optional attached_to names its physical parent, facing gives its compass direction, capabilities contains relevant booleans (openable, lockable, container, consumable). Include only persistent items; descriptions should specify visual appearance, not coordinates or quantities.
+
+Return ONLY a valid JSON object with exactly the six top-level keys below. Use double quotes around every key and string, no trailing commas. Every item needs name, type, appearance, bounds, kind. Repeat the complete item structure for every physical item.
 {
   "overall_location": "broad setting",
-  "location_state": {
-    "location": {"name":"opening space","appearance":"stone room, oak floor, warm light","size":[8,6,3]},
-    "anchors": [
-      {"name":"entry door","type":"door","appearance":"oak with iron latch","bounds":[0,1,0,0,1.2,2.2],"solid":true,"world_state_role":"fixture","mobility":"fixed","access":{"east":"entry aisle"},"capabilities":{"openable":true}}
-    ],
-    "objects": [
-      {"name":"work table","type":"table","appearance":"worn oak","bounds":[2,3,0,2,0.8,0.9],"solid":true,"world_state_role":"support","mobility":"movable","access":{"south":"entry aisle"}}
-    ],
-    "walkways": [{"name":"entry aisle","bounds":[0,1,0,4,2,2.2]}]
-  }
+  "name": "opening space",
+  "appearance": "stone room, oak floor, warm light",
+  "size": [8,6,3],
+  "clearance": [1,2.2],
+  "items": [
+    {"name":"entry door","type":"door","appearance":"oak with iron latch","bounds":[0,1,0,0,1.2,2.2],"kind":"opening","access":["east"],"capabilities":{"openable":true}},
+    {"name":"work table","type":"table","appearance":"worn oak","bounds":[2,3,0,2,0.8,0.9],"kind":"movable_support","access":["south","north"]}
+  ]
 }
 === USER ===
 AUTHORED STORY

@@ -18,7 +18,7 @@ BEATS = ["Amy lines up mugs behind the bar.", "A faun enters; Amy pours a drink.
          "A troll pays; a unicorn nudges a stool.", "Amy calls last call.", "Amy closes the door."]
 
 
-def fixture():
+def canonical_fixture():
     def item(name, kind, bounds, appearance, role, mobility, access=None, **extra):
         return {"name": name, "type": kind, "bounds": bounds, "appearance": appearance,
                 "world_state_role": role, "mobility": mobility, "solid": True,
@@ -28,7 +28,7 @@ def fixture():
         "location_state": {
             "location": {"name": "Medieval fantasy tavern interior",
                          "appearance": "Timber-framed rectangular hall, sawdust floor, shuttered windows and candles",
-                         "size": [10, 7, 3]},
+                         "size": [10, 7, 3], "clearance": [1, 2.4]},
             "anchors": [
                 item("Oak entrance door", "door", [0, 1, 0, 0, 1.6, 2.4], "Heavy oak, iron latch and bolt",
                      "fixture", "fixed", {"east": "Public aisle"}, capabilities={"openable": True, "lockable": True}),
@@ -66,6 +66,22 @@ def fixture():
     }
 
 
+def fixture():
+    raw = canonical_fixture()
+    loc = raw["location_state"]["location"]
+    items = []
+    for item in raw["location_state"]["anchors"]+raw["location_state"]["objects"]:
+        kind = {"fixture":"fixture", "fixture_support":"fixed_support", "support":"movable_support"}[item["world_state_role"]]
+        if item["type"] == "door":
+            kind = "opening"
+        row = {key:item[key] for key in ("name","type","bounds","appearance")}
+        row.update(kind=kind, access=list(item["access"]))
+        row.update({key:item[key] for key in ("capabilities","attached_to","facing") if key in item})
+        items.append(row)
+    return {"overall_location":raw["overall_location"], **loc, "items":items}
+
+
+
 class EnvironmentInitializationTests(unittest.TestCase):
     def test_one_request_and_map_used_by_both_consumers(self):
         model = Mock(return_value=json.dumps(fixture()))
@@ -84,8 +100,8 @@ class EnvironmentInitializationTests(unittest.TestCase):
         reference = minimax.build_location_reference_h3_prompt(result["setting_description"])
         positions = minimax._director_static_position_map(result["location_state"])
         self.assertIn("360 orbital", reference)
-        self.assertIn("East end opening", reference)
-        self.assertIn("1.2 m east-west", reference)
+        self.assertIn("Clear floor zone", reference)
+        self.assertIn("1 m wide", reference)
         self.assertIn("north side of Bar", reference)
         self.assertIn("west boundary", reference)
         self.assertIn("north area", positions["bar"])
@@ -120,7 +136,7 @@ class EnvironmentInitializationTests(unittest.TestCase):
 
     def test_invalid_map_and_duplicate_keys_rejected(self):
         for change in ("duplicate", "missing_bounds", "movable_anchor", "unsupported_role", "bad_capability"):
-            value = fixture()
+            value = canonical_fixture()
             state = value["location_state"]
             if change == "duplicate":
                 state["objects"].append(copy.deepcopy(state["anchors"][0]))
@@ -133,7 +149,7 @@ class EnvironmentInitializationTests(unittest.TestCase):
             else:
                 state["anchors"][0]["capabilities"]["openable"] = "yes"
             with self.subTest(change=change), self.assertRaises(ValueError):
-                env.parse_result(value)
+                env._parse_canonical(value)
         with self.assertRaisesRegex(ValueError, "Duplicate JSON key"):
             env.parse_result('{"overall_location":"a","overall_location":"b","location_state":{}}')
 
@@ -145,7 +161,7 @@ class EnvironmentInitializationTests(unittest.TestCase):
             ("attachment", "does not touch its attachment"), ("duplicate_bounds", "Overlapping solid"),
             ("nan", "finite nonnegative"),
         ]:
-            value = fixture()
+            value = canonical_fixture()
             state = value["location_state"]
             if change == "outside":
                 state["objects"][0]["bounds"][0] = 11
@@ -158,7 +174,7 @@ class EnvironmentInitializationTests(unittest.TestCase):
             elif change == "no_door_access":
                 state["anchors"][0]["access"] = {}
             elif change == "disconnected":
-                state["walkways"].append({"name": "Remote pocket", "bounds": [9, 6, 0, 1, 1, 2]})
+                state["walkways"].append({"name": "Remote pocket", "bounds": [9, 6, 0, 1, 1, 2.4]})
             elif change == "attachment":
                 state["anchors"][2]["bounds"][0] = 8
             elif change == "duplicate_bounds":
@@ -166,7 +182,7 @@ class EnvironmentInitializationTests(unittest.TestCase):
             else:
                 state["location"]["size"][0] = float("nan")
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, error):
-                env.parse_result(value)
+                env._parse_canonical(value)
 
     def test_h3_and_director_get_same_quantitative_layout(self):
         result = env.parse_result(fixture())
@@ -177,16 +193,35 @@ class EnvironmentInitializationTests(unittest.TestCase):
         self.assertIn("south side of Bar", ref)
         self.assertIn("north side of Bar", ref)
         self.assertIn("north side of Copper taps", ref)
-        self.assertIn("connects to Public aisle and Service aisle", ref)
+        self.assertIn("connects to Clear floor zone", ref)
         self.assertNotIn("e-16", ref)
         self.assertEqual(state["location"]["size"], [10, 7, 3])
         self.assertEqual(state["anchors"][1]["bounds"], [2, 4.8, 0, 4, 0.8, 1.05])
 
+    def test_generated_routes_reject_blocked_or_disconnected_access(self):
+        raw = fixture()
+        bar = raw["items"][1]
+        bar["bounds"][1] = 6.2
+        # Move attached items with their parent so the north side is now blocked by the room edge.
+        for item in raw["items"]:
+            if item.get("attached_to") == "Bar":
+                item["bounds"][1] += 1.4
+        # Remove the sconce to avoid another collision masking the missing service aisle.
+        raw["items"] = [x for x in raw["items"] if x["name"] != "North candle sconce"]
+        with self.assertRaisesRegex(ValueError, "no clear north approach"):
+            env.parse_result(raw)
+
+        raw = {"overall_location":"room","name":"Room","appearance":"Stone", "size":[8,6,3],
+               "clearance":[1,2], "items":[
+                   {"name":"wall","type":"wall","appearance":"Stone","kind":"fixture","bounds":[4,0,0,0,6,3]},
+                   {"name":"west door","type":"door","appearance":"Oak","kind":"opening","bounds":[0,2,0,0,1.5,2.2],"access":["east"]},
+                   {"name":"east door","type":"door","appearance":"Oak","kind":"opening","bounds":[8,2,0,0,1.5,2.2],"access":["west"]}]}
+        with self.assertRaisesRegex(ValueError, "not connected"):
+            env.parse_result(raw)
+
     def test_open_space_without_furniture_is_valid(self):
-        raw = {"overall_location": "desert", "location_state": {
-            "location": {"name": "desert plain", "appearance": "Flat sand beneath sunlight",
-                         "size": [100, 100, 10]},
-            "anchors": [], "objects": [], "walkways": []}}
+        raw = {"overall_location": "desert", "name": "desert plain", "appearance": "Flat sand beneath sunlight",
+               "size": [100, 100, 10], "clearance": [1, 2], "items": []}
         self.assertEqual(env.parse_result(raw)["starting_location"], "desert plain")
 
     def test_p5_failure_does_not_restart_pipeline(self):
