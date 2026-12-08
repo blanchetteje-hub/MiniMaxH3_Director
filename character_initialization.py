@@ -11,7 +11,7 @@ from prompt_loader import render_prompt
 
 
 PURPOSE = "character_initialization"
-VERSION = 5
+VERSION = 6
 _CORE = ("name", "age", "gender", "clothing")
 _PRESENCE = ("status", "initial_state", "reason")
 _KEYS = set(_CORE + _PRESENCE + ("other_facts",))
@@ -96,15 +96,13 @@ def parse_result(raw, authored_names=()):
             raise ValueError(f"Unusable clothing for {name}")
         record["clothing"] = "N/A" if clothing.casefold() == "n/a" else clothing
         facts = row["other_facts"]
-        if not isinstance(facts, list) or not facts:
-            raise ValueError(f"other_facts must contain concrete visual identity attributes for {name}")
-        for fact in facts:
-            if not isinstance(fact, dict) or set(fact) != {"field", "value"}:
-                raise ValueError(f"Each additional fact for {name} needs field and value")
-            field = re.sub(r"[^a-z0-9]+", "_", _text(fact["field"], "field").casefold()).strip("_")
+        if not isinstance(facts, dict) or not facts:
+            raise ValueError(f"other_facts must be a nonempty object of concrete visual identity attributes for {name}")
+        for raw_field, value in facts.items():
+            field = re.sub(r"[^a-z0-9]+", "_", _text(raw_field, "field").casefold()).strip("_")
             if not field or not field[0].isalpha() or field in _KEYS or field in record:
                 raise ValueError(f"Invalid or duplicate additional fact for {name}: {field!r}")
-            record[field] = _specific_text(fact["value"], "value", allow_none=True)
+            record[field] = _specific_text(value, "value", allow_none=True)
             if field not in fields:
                 fields.append(field)
         status = row["status"]
@@ -138,7 +136,7 @@ def _from_checkpoint(saved, authored_names):
         rows.append({
             **{key: record[key] for key in _CORE},
             **{key: opening[key] for key in _PRESENCE},
-            "other_facts": [{"field": key, "value": val} for key, val in record.items() if key not in _CORE],
+            "other_facts": {key: val for key, val in record.items() if key not in _CORE},
         })
     parsed = parse_result({"characters": rows}, authored_names)
     if any(parsed[key] != saved[key] for key in parsed):

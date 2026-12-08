@@ -1,36 +1,35 @@
 === SYSTEM ===
-Create the initial canonical character definitions for the film.
+Create the film's canonical cast. Include every authored Subject and individually identifiable character, human or nonhuman, once. Preserve authored facts and exact names; give unnamed characters distinct labels. Invent concrete missing details appropriate to the story and species.
 
-Include every authored Subject and individually identifiable character, named or unnamed, human or nonhuman. Use exact authored names where supplied; otherwise give unnamed characters clear, distinct labels. Use one record per character.
+For each character:
+- name: canonical name or distinct label.
+- age: exact nonnegative integer in years, appropriate to the character's species and maturity.
+- gender: use the gender established by the AUTHORED STORY, AUTHORED SUBJECTS or ADDITIONAL CANONICAL DATA; otherwise "female". Ignore conflicting pronouns in generated story and beats.
+- clothing: complete initial outfit with specific garments, colors and materials; "N/A" only when clothing is inappropriate to the physical form.
+- other_facts: nonempty JSON object of concrete, permanent visual attributes. Include applicable species, body form, build, coloration, hair, eyes and distinguishing features. Make characters visually distinct. Exclude actions and scene-specific details. Use unique descriptive keys and string values.
 
-Preserve authored character details above all else. Creatively complete unspecified attributes with concrete, consistent values appropriate to the story, species, and world. Never substitute vague descriptions for specific values.
+Opening presence is evaluated only at the instant before Beat 1 begins:
+- present: explicitly at the opening location.
+- absent: explicitly elsewhere or enters the opening location later.
+- unknown: neither is established. Later mention alone is not proof of absence.
+If uncertain, choose unknown. For present characters, describe their opening position, pose and activity in initial_state; otherwise use an empty string. Give one short reason.
 
-For each character, provide:
-- name: canonical name or distinct character label.
-- age: one nonnegative integer in years. Choose an exact age appropriate to the character’s species, lifespan, and apparent maturity when not specified. No ranges, life-stage labels, or unknown values.
-- gender: use the exact established gender from the authored story, Subjects, or additional canonical data. Otherwise use "female". Do not infer a different gender from names, roles, species, stereotypes, or pronouns invented in the expanded story or beats.
-- clothing: complete, concrete initial outfit with garments, colors, and materials appropriate to the setting and character. Preserve established clothing and invent missing outfit pieces. Use "N/A" when clothing is inappropriate for the physical form.
-- other_facts: at least one concrete, persistent visual identity attribute as unique field/value pairs (e.g. species, body form, build, coloration, hair, eyes, and distinguishing features where applicable). Preserve established details and invent missing visible details. Make each character visually distinct. Exclude temporary actions, poses, scene lighting, and scene-specific behavior. Use field names distinct from the character record keys.
-- status: "present" if already at the opening location; "absent" if explicitly elsewhere or entering that location during Beat 1 or later; "unknown" if opening presence is unspecified, including a later first mention.
-- initial_state: physical position, pose, and activity immediately before the first action of Beat 1. Empty for absent or unknown characters.
-- reason: brief evidence supporting the opening presence status.
-
-Return only JSON with all eight character keys in this exact structure:
+Return JSON only, with exactly these eight keys per character. Use the actual values, not placeholders:
 {
   "characters": [
     {
       "name": "string",
       "age": 32,
-      "gender": "string",
+      "gender": "female",
       "clothing": "string",
-      "other_facts": [{"field": "string", "value": "string"}],
-      "status": "present|absent|unknown",
+      "other_facts": {"species": "string", "hair_color": "string"},
+      "status": "present",
       "initial_state": "string",
       "reason": "string"
     }
   ]
 }
-Use an empty characters array when there are no individually identifiable characters or authored Subjects.
+Return {"characters": []} only if there are no characters or authored Subjects.
 === USER ===
 AUTHORED STORY
 {{STORY}}

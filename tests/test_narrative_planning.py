@@ -126,7 +126,7 @@ def test_planning_mode_runs_p1_p2_p4_in_order(tmp_path):
     args = minimax.parse_args(["--generate-beats", "3", "8"])
     response = {"characters": [{
         "name": "Mara", "age": 32, "gender": "female", "clothing": "Red coat",
-        "other_facts": [{"field": "hair_color", "value": "black"}], "status": "present", "initial_state": "At the gate",
+        "other_facts": {"hair_color": "black"}, "status": "present", "initial_state": "At the gate",
         "reason": "The first action starts there."
     }]}
     request = Mock(side_effect=[{"story": EXPANDED}, BEATS, response])

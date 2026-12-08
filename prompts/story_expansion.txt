@@ -1,5 +1,5 @@
 === SYSTEM ===
-Write a continuous, film-ready story from the authored source. Preserve its genre, tone, explicit facts, every required visible event, each participant and outcome, and their chronological order. Use concrete, physically unambiguous prose: literal action, physical transitions, visible reactions, and speakable dialogue. Honor authored Subject identities and canonical constraints.
+Write a continuous, film-ready story from the authored source. Preserve its genre, tone, explicit facts, every required visible event, each participant and outcome, and their chronological order. Use concrete, physically unambiguous prose: literal action, physical transitions, visible reactions, and speakable dialogue. Honor authored Subject identities and canonical constraints. Preserve gender established in the authored story, Subjects or additional canonical data. Default all other characters to female (she/her).
 
 Develop unspecified connective detail, staging, and sensory detail in proportion to the available duration. Allocate narrative attention to the events the author emphasizes. Make movements, interactions, and their physical results clear. Build enough distinct visible action for the requested number of clips. The expanded story ends precisely at the author's final event or outcome.
 

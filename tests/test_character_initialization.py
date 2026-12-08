@@ -14,7 +14,7 @@ from character_initialization import (
 def character(name="Mara", status="present", initial_state="At the counter"):
     return {
         "name": name, "age": 32, "gender": "female", "clothing": "Blue coat.",
-        "other_facts": [{"field": "hair color", "value": "black"}],
+        "other_facts": {"hair color": "black"},
         "status": status, "initial_state": initial_state, "reason": "Opening scene evidence.",
     }
 
@@ -95,11 +95,15 @@ class CharacterInitializationTests(unittest.TestCase):
             {**base, "gender": "unknown"},
             {**base, "clothing": "unspecified"},
             {**base, "other_facts": []},
-            {**base, "other_facts": [{"field": "skin", "value": "unknown"}]},
+            {**base, "other_facts": {}},
+            {**base, "other_facts": [{"field": "hair color", "value": "black"}]},
+            {**base, "other_facts": {"skin": "unknown"}},
+            {**base, "other_facts": {"hair": {"color": "black"}}},
+            {**base, "other_facts": {"hair color": "black", "hair_color": "brown"}},
             {**base, "initial_state": ""},
             {**base, "status": "absent"},
             {**base, "status": "maybe"},
-            {**base, "other_facts": [{"field": "age", "value": "30"}]},
+            {**base, "other_facts": {"age": "30"}},
             {**base, "reason": ""},
         ):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
@@ -113,6 +117,16 @@ class CharacterInitializationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_result("Here is the JSON: {\"characters\": []}")
 
+    def test_dictionary_preserves_fields_and_rejects_duplicate_keys(self):
+        base = {**character(), "other_facts": {"hair color": "black", "species": "human"}}
+        parsed = parse_result({"characters": [base]})
+        self.assertEqual(parsed["characters"][0]["species"], "human")
+        self.assertEqual(parsed["characters"][0]["hair_color"], "black")
+        self.assertEqual(parsed["fields"], ["age", "clothing", "gender", "hair_color", "species"])
+        raw = json.dumps({"characters": [base]}).replace('"species": "human"', '"species": "human", "species": "elf"')
+        with self.assertRaisesRegex(ValueError, "Duplicate JSON key"):
+            parse_result(raw)
+
     def test_exact_ages_allow_long_lived_and_newborn_characters(self):
         for age in (0, 350, 12000):
             base = {**character(), "age": age}
@@ -124,6 +138,9 @@ class CharacterInitializationTests(unittest.TestCase):
         self.assertIn("Literal {{SUBJECTS}}", messages[1]["content"])
         self.assertIn('"characters"', messages[0]["content"])
         self.assertIn('"initial_state"', messages[0]["content"])
+        self.assertIn('"other_facts": {', messages[0]["content"])
+        self.assertIn("Later mention alone is not proof of absence", messages[0]["content"])
+        self.assertIn('otherwise "female"', messages[0]["content"])
 
     def test_matching_corrupt_cache_fails_without_inference(self):
         valid = {"characters": [character("Lee", "unknown", "")]}
