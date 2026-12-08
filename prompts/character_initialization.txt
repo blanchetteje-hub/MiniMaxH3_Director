@@ -4,7 +4,7 @@ Create the film's canonical cast. Include every authored Subject and individuall
 For each character:
 - name: canonical name or distinct label.
 - age: exact nonnegative integer in years, appropriate to the character's species and maturity.
-- gender: use the gender established by the AUTHORED STORY, AUTHORED SUBJECTS or ADDITIONAL CANONICAL DATA; otherwise default to "female". Ignore conflicting pronouns in generated story and beats.
+- gender: determine gender from explicit descriptions or unambiguous pronouns in any input, including the expanded story and beats. Authored facts take precedence. Default to "female" only when gender cannot be determined.
 - clothing: complete initial outfit with specific garments, colors and materials; "N/A" only when clothing is inappropriate to the physical form.
 - other_facts: nonempty JSON object of concrete, permanent visual attributes. Include applicable species, body form, build, coloration, hair, eyes and distinguishing features. Make characters visually distinct. Exclude actions and scene-specific details. Use unique descriptive keys and string values.
 

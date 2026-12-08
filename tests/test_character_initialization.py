@@ -140,7 +140,8 @@ class CharacterInitializationTests(unittest.TestCase):
         self.assertIn('"initial_state"', messages[0]["content"])
         self.assertIn('"other_facts": {', messages[0]["content"])
         self.assertIn("Later mention alone is not proof of absence", messages[0]["content"])
-        self.assertIn('otherwise "female"', messages[0]["content"])
+        self.assertIn('Default to "female" only when gender cannot be determined', messages[0]["content"])
+        self.assertIn("including the expanded story and beats", messages[0]["content"])
 
     def test_matching_corrupt_cache_fails_without_inference(self):
         valid = {"characters": [character("Lee", "unknown", "")]}
