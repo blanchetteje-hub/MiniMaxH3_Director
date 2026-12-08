@@ -17,9 +17,12 @@ fix.py
 canonical_data.txt
 canonical_state.txt
 amy.jpg
+amy.webp
 gui_settings.json
 console_logs.txt
 subjects.txt
+expanded_story.txt
+generation_state.json
 
 # Runtime state / LLM traces
 generation_state.json
