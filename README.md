@@ -1220,6 +1220,16 @@ On Linux:
 MINIMAX_DEBUG=1 python minimax.py 5 2 0.2
 ```
 
+## LLM settings
+
+In `settings.json`, each LLM purpose selects a sampling profile.
+The purpose may override `thinking_budget_tokens`, `max_tokens` and
+`context_token_budget`; omitted values inherit the selected profile or
+global completion/context defaults. The shared reasoning message, default
+seed and thinking toggle live in `llm.defaults`, with optional overrides
+in an individual profile (or vision configuration). The current consolidated
+pipeline operations are listed first, followed by retained legacy helpers.
+
 ## Repository files
 
 Authored project inputs and persistent planning/render checkpoints live in `data/`.

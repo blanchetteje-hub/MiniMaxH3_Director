@@ -397,9 +397,8 @@ SUBJECT_LIST_FIELDS = (
 # GPT-20B local runtime is configured with an 8192-token context window.
 # Keep input below this so there is real room for the model's completion.
 LLM_CONTEXT_TOKEN_BUDGET = SETTINGS["llm"]["defaults"]["LLM_CONTEXT_TOKEN_BUDGET"]
-# The experimental summary -> story -> beats path is intended for models with
-# long context. Other production calls retain the proven 8192-token budget.
-STORY_PIPELINE_CONTEXT_TOKEN_BUDGET = SETTINGS["llm"]["defaults"]["STORY_PIPELINE_CONTEXT_TOKEN_BUDGET"]
+# Historical diagnostic/test constant; dispatch uses the per-purpose context.
+STORY_PIPELINE_CONTEXT_TOKEN_BUDGET = 16384
 LLM_CONTEXT_SAFETY_TOKENS = SETTINGS["llm"]["defaults"]["LLM_CONTEXT_SAFETY_TOKENS"]
 LLM_MIN_COMPLETION_TOKENS = SETTINGS["llm"]["defaults"]["LLM_MIN_COMPLETION_TOKENS"]
 LLM_INPUT_TOKEN_BUDGET = SETTINGS["llm"]["defaults"]["LLM_INPUT_TOKEN_BUDGET"]
@@ -424,9 +423,10 @@ BEAT_PHASE_GENERATION_ATTEMPTS = BEAT_RETRY_ATTEMPTS
 
 BEAT_PROCESS_ATTEMPTS = BEAT_RETRY_ATTEMPTS
 
-DIRECTOR_RAW_SCENE_ATTEMPTS = SETTINGS["llm"]["defaults"]["DIRECTOR_RAW_SCENE_ATTEMPTS"]
-DIRECTOR_RAW_SCENE_REPAIR_ATTEMPTS = SETTINGS["llm"]["defaults"]["DIRECTOR_RAW_SCENE_REPAIR_ATTEMPTS"]
-DIRECTOR_RAW_REFINER_ATTEMPTS = SETTINGS["llm"]["defaults"]["DIRECTOR_RAW_REFINER_ATTEMPTS"]
+# Legacy diagnostic/test constants; the consolidated Director does not consult them.
+DIRECTOR_RAW_SCENE_ATTEMPTS = 5
+DIRECTOR_RAW_SCENE_REPAIR_ATTEMPTS = 5
+DIRECTOR_RAW_REFINER_ATTEMPTS = 3
 
 BEAT_VALIDATION_STATE_VERSION = 3
 
@@ -434,42 +434,56 @@ BEAT_VALIDATION_STATE_VERSION = 3
 # Model/formatter choice must never change sampling, reasoning, prompt transport,
 # or validator behavior.
 BENCHMARK_SEED = SETTINGS["llm"]["defaults"]["BENCHMARK_SEED"]
-VISION_LLM_SETTINGS = MappingProxyType({**SETTINGS["llm"]["vision"], "max_output_tokens": VISION_REQUEST_MAX_TOKENS})
 DEFAULT_VISUAL_STYLE = SETTINGS["llm"]["defaults"]["DEFAULT_VISUAL_STYLE"]
 DEFAULT_REFRESH_INTERVAL = SETTINGS["llm"]["defaults"]["DEFAULT_REFRESH_INTERVAL"]
 REASONING_BUDGET_MESSAGE = SETTINGS["llm"]["defaults"]["REASONING_BUDGET_MESSAGE"]
 
-CREATIVE_LLM_SETTINGS = MappingProxyType(SETTINGS["llm"]["profiles"]["CREATIVE_LLM_SETTINGS"])
+# Shared sampling defaults, overridden by any explicitly configured profile.
+_SHARED_LLM_SETTINGS = {
+    "seed": BENCHMARK_SEED,
+    "reasoning_budget_message": REASONING_BUDGET_MESSAGE,
+    "enable_thinking": SETTINGS["llm"]["defaults"]["ENABLE_THINKING"],
+}
+_LLM_PROFILES = {
+    name: MappingProxyType({**_SHARED_LLM_SETTINGS, **profile})
+    for name, profile in SETTINGS["llm"]["profiles"].items()
+}
+VISION_LLM_SETTINGS = MappingProxyType({
+    **_SHARED_LLM_SETTINGS, **SETTINGS["llm"]["vision"],
+    "max_output_tokens": VISION_REQUEST_MAX_TOKENS,
+})
 
-SMART_CREATIVE_LLM_SETTINGS = MappingProxyType(SETTINGS["llm"]["profiles"]["SMART_CREATIVE_LLM_SETTINGS"])
-
-EXTRACTOR_LLM_SETTINGS = MappingProxyType(SETTINGS["llm"]["profiles"]["EXTRACTOR_LLM_SETTINGS"])
-
-SMART_EXTRACTOR_LLM_SETTINGS = MappingProxyType(SETTINGS["llm"]["profiles"]["SMART_EXTRACTOR_LLM_SETTINGS"])
+CREATIVE_LLM_SETTINGS = _LLM_PROFILES["CREATIVE_LLM_SETTINGS"]
+SMART_CREATIVE_LLM_SETTINGS = _LLM_PROFILES["SMART_CREATIVE_LLM_SETTINGS"]
+EXTRACTOR_LLM_SETTINGS = _LLM_PROFILES["EXTRACTOR_LLM_SETTINGS"]
+SMART_EXTRACTOR_LLM_SETTINGS = _LLM_PROFILES["SMART_EXTRACTOR_LLM_SETTINGS"]
 
 LLM_DEFAULT_MAX_OUTPUT_TOKENS = SETTINGS["llm"]["defaults"]["LLM_DEFAULT_MAX_OUTPUT_TOKENS"]
 LLM_DEFAULT_CONTEXT_TOKEN_BUDGET = LLM_CONTEXT_TOKEN_BUDGET
 
-# Purpose selects only one of the four sampling/reasoning profiles. Context and
-# output limits are independent request requirements below.
+
+def _resolve_purpose_profile(entry):
+    profile = _LLM_PROFILES[entry["profile"]]
+    thinking = entry.get("thinking_budget_tokens", profile["thinking_budget_tokens"])
+    if thinking == profile["thinking_budget_tokens"]:
+        return profile
+    return MappingProxyType({**profile, "thinking_budget_tokens": thinking})
+
+
+# Each purpose inherits the selected profile and token limits unless overridden.
 LLM_PURPOSE_PROFILES = MappingProxyType({
-    purpose: MappingProxyType({
-        **SETTINGS["llm"]["profiles"][entry["profile"]],
-        "thinking_budget_tokens": entry["thinking_budget_tokens"],
-    })
+    purpose: _resolve_purpose_profile(entry)
     for purpose, entry in SETTINGS["llm"]["purposes"].items()
 })
 
-# Long story-pipeline inputs use larger contexts without creating more profiles.
 LLM_PURPOSE_CONTEXT_TOKEN_BUDGETS = MappingProxyType({
     purpose: entry["context_token_budget"]
     for purpose, entry in SETTINGS["llm"]["purposes"].items()
-    if entry["context_token_budget"] != LLM_DEFAULT_CONTEXT_TOKEN_BUDGET
+    if entry.get("context_token_budget", LLM_DEFAULT_CONTEXT_TOKEN_BUDGET) != LLM_DEFAULT_CONTEXT_TOKEN_BUDGET
 })
 
-# Preserve task-specific response capacity independently from profile choice.
 LLM_PURPOSE_MAX_OUTPUT_TOKENS = MappingProxyType({
-    purpose: entry["max_tokens"]
+    purpose: entry.get("max_tokens", LLM_DEFAULT_MAX_OUTPUT_TOKENS)
     for purpose, entry in SETTINGS["llm"]["purposes"].items()
 })
 
