@@ -54,6 +54,7 @@ from mistral_formatter import MistralFormatter
 from qwen_formatter import QwenFormatter
 from prompt_loader import render_prompt
 from character_initialization import CharacterInitializationError, initialize as initialize_characters
+from environment_initialization import initialize as initialize_environment
 import narrative_planning as planning
 from narrative_planning import PlanningError
 from pipeline_recovery import PipelineStageRetryError, run_pipeline_stage_with_backstep
@@ -234,6 +235,7 @@ SUBJECT_DEFINITIONS_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["SUBJECT_D
 CANONICAL_DATA_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["CANONICAL_DATA_FILE"])
 
 CHARACTER_CANON_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["CHARACTER_CANON_FILE"])
+ENVIRONMENT_CANON_FILE = os.path.join(os.path.dirname(CHARACTER_CANON_FILE), "environment_canon.json")
 
 GENERATION_STATE_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["GENERATION_STATE_FILE"])
 
@@ -37153,43 +37155,19 @@ def extract_consolidated_character_details(
     return _combined_with_one_retry("character_details", parse)
 
 
-def extract_consolidated_environment(expanded_story, *, visual_style=DEFAULT_VISUAL_STYLE,
-                                     llm_request=None, history_metadata=None):
-    """Build location, static seed, spatial refinement and structured setting together."""
-    tasks = {
-        "locations": (build_story_location_messages(expanded_story),
-            _task_schema(build_story_location_response_format())),
-        "static_setting": (build_static_setting_extraction_messages(
-            expanded_story, "[use locations.overall_location]", visual_style=visual_style),
-            _task_schema(build_static_setting_extraction_response_format())),
-        "spatial_refinement": (build_story_setting_spatial_refinement_messages(
-            "[use static_setting.setting_description]"), {"type": "string"}),
-        "structured_setting": (build_story_setting_description_messages(
-            "[use spatial_refinement]", "[use static_setting.setting_description]"),
-            {"type": "object", "properties": {
-                "location_state": {"type": "object", "properties": {
-                    "location": {"type": "object", "additionalProperties": True},
-                    "anchors": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
-                    "objects": {"type": "array", "items": {"type": "object", "additionalProperties": True}}},
-                    "required": ["location", "anchors", "objects"], "additionalProperties": False},
-                "text_description": {"type": "string"}},
-                "required": ["location_state", "text_description"], "additionalProperties": False}),
-    }
-    def parse(feedback):
-        result = _combined_request("environment_architect", tasks, llm_request=llm_request,
-            history_metadata=history_metadata, feedback=feedback,
-            instructions=render_prompt('parse_instructions_39292', 'system'))
-        locations = parse_story_location_result(result["locations"])
-        parse_static_setting_extraction(result["static_setting"], fallback=locations["overall_location"])
-        spatial = _parse_plain_extractor_text(result["spatial_refinement"], "Spatial setting refinement")
-        structured = result["structured_setting"]
-        state = structured["location_state"]
-        parsed = parse_story_setting_description(
-            "Location: " + str(state["location"]["name"]) + "\n"
-            + json.dumps(state, ensure_ascii=False) + "\n" + structured["text_description"])
-        return {**locations, "setting_description": parsed["text_description"],
-                "location_state": parsed["location_state"], "spatial_location_description": spatial}
-    return _combined_with_one_retry("environment_architect", parse)
+def extract_consolidated_environment(expanded_story, *, story=None, beats=(),
+                                     subject_definitions="", canonical_data="",
+                                     visual_style=DEFAULT_VISUAL_STYLE,
+                                     llm_request=None, history_metadata=None,
+                                     path=None, reuse_saved=True):
+    """P5: one canonical environment map, also used to describe its 360 reference."""
+    return initialize_environment(
+        story if story is not None else expanded_story, expanded_story, beats,
+        subject_definitions, canonical_data,
+        visual_style=normalize_visual_style(visual_style),
+        llm_request=llm_request or ask_llm, path=path, reuse_saved=reuse_saved,
+        history_metadata=history_metadata,
+    )
 
 
 class ConsolidatedSceneRejected(RuntimeError):
@@ -38432,13 +38410,12 @@ def _run_main(
                 prior.get("location_state", {})
             )
         else:
-            story_location_metadata = run_pipeline_stage_with_backstep(
-                "environment_architect",
-                lambda: extract_consolidated_environment(
-                    expanded_story_context or story, visual_style=visual_style,
-                    history_metadata={"run_id": run_id},
-                ),
-                log=console_log,
+            story_location_metadata = extract_consolidated_environment(
+                expanded_story_context or story, story=story, beats=beats,
+                subject_definitions=base_subject_definitions, canonical_data=canonical_data,
+                visual_style=visual_style, path=ENVIRONMENT_CANON_FILE,
+                reuse_saved=not getattr(args, "new_run", False) or recovery_resume_segment is not None,
+                history_metadata={"run_id": run_id},
             )
             console_log(
                 "Story location metadata: "
@@ -40579,7 +40556,7 @@ def main():
                             recovery_resume_segment=recovery_resume_segment,
                         )
         except (LLMConnectionError, ComfyUIConnectionError, CharacterInitializationError, PlanningError):
-            # P1/P2/P4 failures stop for explicit diagnosis rather than restarting.
+            # P1/P2/P4/P5 failures stop for explicit diagnosis rather than restarting.
             # The legacy automatic fatal conditions: required external runtime is
             # unreachable. Prompt-only mode never enters the ComfyUI path.
             raise

@@ -1,0 +1,48 @@
+=== SYSTEM ===
+Initialize the film's physical environment. Produce one stable spatial map of the opening location for the Director and an empty 360-degree reference video.
+
+Preserve authored setting, period, culture, genre and all established architecture. Respect visual style without altering spatial facts. Choose plausible missing layout details only as needed for a coherent, navigable space. Map the opening location, not unrelated later locations.
+
+- Define the space's approximate dimensions, appearance, and compass orientation.
+- Place fixed landmarks and entrances first (anchors), then furniture, fixtures and other persistent objects (objects). Include obstacles/supports important to the planned actions, even if first used later. Do not include characters, held items, plot actions, or props introduced later.
+- Give every mapped item a unique name, type, concrete size, appearance and position relative to compass directions and named landmarks. Avoid coordinates or invented IDs.
+- Specify clear walking routes, aisle widths, access to both sides of barriers where appropriate, and unobstructed entrances. Solid furniture cannot overlap or be walked through. Preserve intentional stacked or attached objects.
+- Roles: fixture (fixed environmental feature), support (surface that can support objects), fixture_support (both), untracked (visual detail only). Mobility: fixed, movable, unknown. Anchors must be fixed fixtures or fixture_supports. Include capabilities only when relevant, using boolean values for container, consumable, openable or lockable.
+- Describe the empty location only. No camera, dialogue, staging or temporary character state.
+
+Return JSON only in this structure; add as many anchors and objects as needed, or use empty arrays if none apply. Use real values, not placeholders.
+{
+  "overall_location": "broad story setting",
+  "location_state": {
+    "location": {
+      "name": "specific opening location",
+      "appearance": "architecture, materials, period, lighting and terrain",
+      "dimensions": "approximate dimensions with units",
+      "circulation": "clear routes, widths and accessible openings"
+    },
+    "anchors": [
+      {"name": "entrance", "type": "door", "position": "west wall", "dimensions": "1 m wide, 2 m high", "appearance": "heavy oak", "world_state_role": "fixture", "mobility": "fixed", "capabilities": {"openable": true}}
+    ],
+    "objects": [
+      {"name": "work table", "type": "table", "position": "north side, clear of entrance", "dimensions": "1.5 m long, 0.8 m wide, 0.8 m high", "appearance": "wood", "world_state_role": "support", "mobility": "movable"}
+    ]
+  }
+}
+=== USER ===
+AUTHORED STORY
+{{STORY}}
+
+AUTHORED SUBJECTS
+{{SUBJECTS}}
+
+ADDITIONAL CANONICAL DATA
+{{CANONICAL_DATA}}
+
+ACCEPTED EXPANDED STORY
+{{EXPANDED_STORY}}
+
+ACCEPTED BEATS
+{{BEATS}}
+
+VISUAL STYLE
+{{VISUAL_STYLE}}

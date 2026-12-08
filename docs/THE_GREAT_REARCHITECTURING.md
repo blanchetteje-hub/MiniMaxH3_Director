@@ -189,7 +189,9 @@ Checklist:
 
 #### P5 — Environment initialization (keep concept; replace internals)
 
-Today, one consolidated request wraps four historical tasks: locations, static setting, spatial refinement, structured setting. Proposed: a single environment contract describing only the stable facts the Director and H3 actually require.
+**Implemented first-pass replacement (2026-12-08):** one `environment_architect` call using the authored story, Subjects, additional canonical data, accepted expanded story, beats and visual style. The wire contract in `prompts/environment_architect.txt` returns a broad setting and opening-location map with dimensions, fixed anchors, persistent objects, positions, sizes, mobility, roles and clear circulation routes. Python validates the map against the WorldState registration interface and derives the character-free 360-degree reference description from that same map. No intermediate location prose, additional LLM repair call or backstep is required.
+
+The accepted map is saved as `data/environment_canon.json` and reused for exact input/prompt matches. Preview P5 alone with `python environment_initialization.py`; execute once with `python environment_initialization.py --output data/environment_canon.json`. This does not run P1–P4 or ComfyUI. Multi-location maps and live spatial/visual acceptance remain future work.
 
 Checklist:
 - [ ] Identify the exact fields needed by initial WorldState, the Director and location-reference generation.

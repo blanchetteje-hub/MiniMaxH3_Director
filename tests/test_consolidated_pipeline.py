@@ -159,17 +159,12 @@ def test_character_batch_distinguishes_entering_during_first_beat(tmp_path):
 
 
 def test_environment_architect_returns_existing_location_contract():
-    model, calls = fake_model([("environment_architect", {
-        "locations": {"overall_location": "Tavern", "starting_location": "Tavern"},
-        "static_setting": {"setting_description": "Medieval tavern"},
-        "spatial_refinement": "A medieval tavern with entrance to the east.",
-        "structured_setting": {"location_state": {"location": {"name": "Tavern"},
-            "anchors": [], "objects": []}, "text_description": "A medieval tavern."},
-    })])
+    from tests.test_environment_initialization import fixture
+    model, calls = fake_model([("environment_architect", fixture())])
     result = minimax.extract_consolidated_environment("Amy lives in a medieval tavern.",
         llm_request=model)
-    assert result["setting_description"] == "A medieval tavern."
-    assert result["location_state"]["location"]["name"] == "Tavern"
+    assert "Medieval fantasy tavern interior" in result["setting_description"]
+    assert result["location_state"]["location"]["name"] == "Medieval fantasy tavern interior"
     assert len(calls) == 1
 
 
