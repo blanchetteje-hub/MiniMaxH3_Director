@@ -13,7 +13,7 @@ from character_initialization import (
 
 def character(name="Mara", status="present", initial_state="At the counter"):
     return {
-        "name": name, "age": "32", "gender": "female", "clothing": "Blue coat.",
+        "name": name, "age": 32, "gender": "female", "clothing": "Blue coat.",
         "other_facts": [{"field": "hair color", "value": "black"}],
         "status": status, "initial_state": initial_state, "reason": "Opening scene evidence.",
     }
@@ -50,6 +50,7 @@ class CharacterInitializationTests(unittest.TestCase):
             key: value for key, value in self.context.items() if key != "authored_names"
         }))
         self.assertEqual(canon["characters"][0]["clothing"], "Blue coat")
+        self.assertEqual(canon["characters"][0]["age"], 32)
         self.assertEqual(canon["characters"][0]["hair_color"], "black")
         self.assertEqual(present[0]["name"], "Mara")
         self.assertEqual(registered, [{"name": "Lee", "status": "absent", "initial_state": ""}])
@@ -85,7 +86,16 @@ class CharacterInitializationTests(unittest.TestCase):
         base = character()
         for invalid in (
             {**base, "unexpected": True},
-            {**base, "age": 32},
+            {**base, "age": "32"},
+            {**base, "age": "adult by species standards"},
+            {**base, "age": "unknown"},
+            {**base, "age": -1},
+            {**base, "age": True},
+            {**base, "age": 32.5},
+            {**base, "gender": "unknown"},
+            {**base, "clothing": "unspecified"},
+            {**base, "other_facts": []},
+            {**base, "other_facts": [{"field": "skin", "value": "unknown"}]},
             {**base, "initial_state": ""},
             {**base, "status": "absent"},
             {**base, "status": "maybe"},
@@ -102,6 +112,11 @@ class CharacterInitializationTests(unittest.TestCase):
             parse_result('{"characters": [], "characters": []}')
         with self.assertRaises(ValueError):
             parse_result("Here is the JSON: {\"characters\": []}")
+
+    def test_exact_ages_allow_long_lived_and_newborn_characters(self):
+        for age in (0, 350, 12000):
+            base = {**character(), "age": age}
+            self.assertEqual(parse_result({"characters": [base]})["characters"][0]["age"], age)
 
     def test_template_uses_runtime_data_without_recursive_interpretation(self):
         messages = build_messages("Literal {{SUBJECTS}}", "expanded", ["first"], "subject", "canon")

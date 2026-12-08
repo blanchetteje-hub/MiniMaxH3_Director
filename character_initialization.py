@@ -11,10 +11,11 @@ from prompt_loader import render_prompt
 
 
 PURPOSE = "character_initialization"
-VERSION = 4
+VERSION = 5
 _CORE = ("name", "age", "gender", "clothing")
 _PRESENCE = ("status", "initial_state", "reason")
 _KEYS = set(_CORE + _PRESENCE + ("other_facts",))
+_PLACEHOLDERS = {"unknown", "unspecified", "undetermined", "not specified", "not applicable", "n/a", "none", "tbd", "?", "unclear"}
 
 
 class CharacterInitializationError(RuntimeError):
@@ -52,6 +53,16 @@ def _text(value, label, *, empty=False):
     return value
 
 
+def _specific_text(value, label, *, allow_na=False, allow_none=False):
+    value = _text(value, label)
+    normalized = value.casefold().strip(" .,;")
+    if normalized in _PLACEHOLDERS and not (
+        (allow_na and normalized == "n/a") or (allow_none and normalized == "none")
+    ):
+        raise ValueError(f"{label} must be a concrete value")
+    return value
+
+
 def parse_result(raw, authored_names=()):
     """Validate exact wire shape; return canon and opening-presence projections."""
     if isinstance(raw, str):
@@ -64,7 +75,15 @@ def parse_result(raw, authored_names=()):
     for row in raw["characters"]:
         if not isinstance(row, dict) or set(row) != _KEYS:
             raise ValueError(f"Character record must have exactly {sorted(_KEYS)}")
-        record = {key: _text(row[key], key) for key in _CORE}
+        age = row["age"]
+        if type(age) is not int or age < 0:
+            raise ValueError("age must be a nonnegative integer in years")
+        record = {
+            "name": _specific_text(row["name"], "name"),
+            "age": age,
+            "gender": _specific_text(row["gender"], "gender"),
+            "clothing": _specific_text(row["clothing"], "clothing", allow_na=True),
+        }
         name = record["name"]
         key = name.casefold()
         if key in seen:
@@ -77,15 +96,15 @@ def parse_result(raw, authored_names=()):
             raise ValueError(f"Unusable clothing for {name}")
         record["clothing"] = "N/A" if clothing.casefold() == "n/a" else clothing
         facts = row["other_facts"]
-        if not isinstance(facts, list):
-            raise ValueError(f"other_facts must be an array for {name}")
+        if not isinstance(facts, list) or not facts:
+            raise ValueError(f"other_facts must contain concrete visual identity attributes for {name}")
         for fact in facts:
             if not isinstance(fact, dict) or set(fact) != {"field", "value"}:
                 raise ValueError(f"Each additional fact for {name} needs field and value")
             field = re.sub(r"[^a-z0-9]+", "_", _text(fact["field"], "field").casefold()).strip("_")
             if not field or not field[0].isalpha() or field in _KEYS or field in record:
                 raise ValueError(f"Invalid or duplicate additional fact for {name}: {field!r}")
-            record[field] = _text(fact["value"], "value")
+            record[field] = _specific_text(fact["value"], "value", allow_none=True)
             if field not in fields:
                 fields.append(field)
         status = row["status"]

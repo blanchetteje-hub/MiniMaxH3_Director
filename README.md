@@ -1230,6 +1230,16 @@ seed and thinking toggle live in `llm.defaults`, with optional overrides
 in an individual profile (or vision configuration). The current consolidated
 pipeline operations are listed first, followed by retained legacy helpers.
 
+Each chat or vision response is logged before output validation, including
+any reasoning fields returned by the model host, in both
+`logs/prompt_history.txt` (raw readable blocks) and `logs/prompt_history.jsonl`.
+Response metadata indicates whether the host returned a separate reasoning
+field; the Director does not invent reasoning that the host omits.
+
+P4 stores age as a nonnegative integer (years), defaults unspecified gender
+to female, and requires concrete persistent visual attributes. Authored
+gender takes precedence over pronouns introduced by generated planning text.
+
 ## Repository files
 
 Authored project inputs and persistent planning/render checkpoints live in `data/`.

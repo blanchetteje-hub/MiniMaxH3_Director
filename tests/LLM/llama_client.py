@@ -219,14 +219,15 @@ def _write_prompt_history_record(history_file, messages, metadata):
             record_messages.append(message)
             continue
         record_message = dict(message)
-        content = record_message.get("content")
-        if isinstance(content, str):
-            content_index = len(content_blocks)
-            content_blocks.append(content)
-            record_message["content"] = {
-                "__prompt_history_content__": content_index,
-                "length": len(content),
-            }
+        for field in ("content", "reasoning_content", "reasoning", "reasoning_text", "thinking"):
+            content = record_message.get(field)
+            if isinstance(content, str):
+                content_index = len(content_blocks)
+                content_blocks.append(content)
+                record_message[field] = {
+                    "__prompt_history_content__": content_index,
+                    "length": len(content),
+                }
         record_messages.append(record_message)
 
     history_file.write(separator + "\n")
@@ -276,9 +277,9 @@ def _append_prompt_history(messages, path=PROMPT_HISTORY_FILE, metadata=None):
             text=True,
         )
         try:
-            with os.fdopen(descriptor, "w", encoding="utf-8") as history_file:
+            with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as history_file:
                 if os.path.exists(path) and os.path.getsize(path):
-                    with open(path, "r", encoding="utf-8") as existing_history:
+                    with open(path, "r", encoding="utf-8", newline="") as existing_history:
                         existing_content = existing_history.read()
                     if existing_content.strip() != "[]":
                         history_file.write(existing_content)
@@ -352,7 +353,21 @@ def call_llama(messages: list[dict[str, str]], url: str | None = None) -> dict:
         raise LLMError(f"llama.cpp request failed: {exc}") from exc
 
     try:
-        text = body["choices"][0]["message"]["content"]
+        choice = body["choices"][0]
+        message = choice["message"]
+        _append_prompt_history(
+            [{"role": "assistant", **message}],
+            path=PROMPT_HISTORY_FILE,
+            metadata={
+                "model": str(settings["model"]), "url": url,
+                "entry_type": "response", "finish_reason": choice.get("finish_reason"),
+                "reasoning_returned": any(bool(message.get(field)) for field in (
+                    "reasoning_content", "reasoning", "reasoning_text", "thinking"
+                )),
+                **{key: body[key] for key in ("id", "usage", "timings") if key in body},
+            },
+        )
+        text = message["content"]
     except (KeyError, IndexError, TypeError) as exc:
         raise LLMError(f"Unexpected endpoint response: {body!r}") from exc
 

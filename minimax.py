@@ -7728,7 +7728,8 @@ def format_character_canon_for_beats(canon):
         name = " ".join(str(record.get("name") or "").split()).strip()
         facts = []
         for field in fields:
-            value = " ".join(str(record.get(field) or "").split()).strip()
+            raw_value = record.get(field)
+            value = " ".join(str(raw_value if raw_value is not None else "").split()).strip()
             if value:
                 facts.append(
                     f"canonical {field.replace('_', ' ')}: {value}"
@@ -10382,6 +10383,9 @@ _PROMPT_HISTORY_CONTENT_HEADER = re.compile(
 )
 
 
+_PROMPT_HISTORY_TEXT_FIELDS = ("content", "reasoning_content", "reasoning", "reasoning_text", "thinking")
+
+
 def _prompt_history_record_with_raw_content(record, content_blocks):
     """Replace string content with references and return its raw content."""
     record = dict(record)
@@ -10391,14 +10395,15 @@ def _prompt_history_record_with_raw_content(record, content_blocks):
             messages.append(message)
             continue
         message = dict(message)
-        content = message.get("content")
-        if isinstance(content, str):
-            content_index = len(content_blocks)
-            content_blocks.append(content)
-            message["content"] = {
-                "__prompt_history_content__": content_index,
-                "length": len(content),
-            }
+        for field in _PROMPT_HISTORY_TEXT_FIELDS:
+            content = message.get(field)
+            if isinstance(content, str):
+                content_index = len(content_blocks)
+                content_blocks.append(content)
+                message[field] = {
+                    "__prompt_history_content__": content_index,
+                    "length": len(content),
+                }
         messages.append(message)
     record["messages"] = messages
     return record
@@ -10415,14 +10420,11 @@ def _write_prompt_history_records(history_file, records):
             record, content_blocks
         )
         for message in rendered_record.get("messages", []):
-            content = message.get("content") if isinstance(message, dict) else None
-            if (
-                isinstance(content, dict)
-                and "__prompt_history_content__" in content
-            ):
-                record_content_blocks.append(
-                    content["__prompt_history_content__"]
-                )
+            if isinstance(message, dict):
+                for field in _PROMPT_HISTORY_TEXT_FIELDS:
+                    content = message.get(field)
+                    if isinstance(content, dict) and "__prompt_history_content__" in content:
+                        record_content_blocks.append(content["__prompt_history_content__"])
         rendered_records.append((rendered_record, record_content_blocks))
 
     for record, record_content_blocks in rendered_records:
@@ -10486,13 +10488,14 @@ def _load_prompt_history_record(chunk):
     for message in record.get("messages", []):
         if not isinstance(message, dict):
             continue
-        content = message.get("content")
-        if not isinstance(content, dict) or "__prompt_history_content__" not in content:
-            continue
-        content_index = int(content["__prompt_history_content__"])
-        if content_index not in content_blocks:
-            raise ValueError("Prompt history references a missing content block.")
-        message["content"] = content_blocks[content_index]
+        for field in _PROMPT_HISTORY_TEXT_FIELDS:
+            content = message.get(field)
+            if not isinstance(content, dict) or "__prompt_history_content__" not in content:
+                continue
+            content_index = int(content["__prompt_history_content__"])
+            if content_index not in content_blocks:
+                raise ValueError("Prompt history references a missing content block.")
+            message[field] = content_blocks[content_index]
     return record
 
 
@@ -10501,8 +10504,10 @@ def _load_prompt_history(path):
     if not os.path.exists(path) or os.path.getsize(path) == 0:
         return []
 
-    with open(path, "r", encoding="utf-8") as history_file:
+    with open(path, "r", encoding="utf-8", newline="") as history_file:
         history_text = history_file.read()
+    if history_text.startswith("=" * 72 + "\r\n"):
+        history_text = history_text.replace("\r\n", "\n")
 
     try:
         records = json.loads(history_text)
@@ -10511,10 +10516,21 @@ def _load_prompt_history(path):
         # format and the original JSON-object format.
         records = []
         separator = "=" * 72 + "\n"
-        for chunk in history_text.split(separator):
-            record = _load_prompt_history_record(chunk)
+        start = cursor = 0
+        boundaries = re.compile(
+            re.escape(separator) + "|" + _PROMPT_HISTORY_CONTENT_HEADER.pattern
+        )
+        while match := boundaries.search(history_text, cursor):
+            if match.group("length") is not None:
+                cursor = match.end() + int(match.group("length"))
+                continue
+            record = _load_prompt_history_record(history_text[start:match.start()])
             if record is not None:
                 records.append(record)
+            start = cursor = match.end()
+        record = _load_prompt_history_record(history_text[start:])
+        if record is not None:
+            records.append(record)
 
     if isinstance(records, dict):
         records = [records]
@@ -10530,8 +10546,22 @@ def _load_prompt_history(path):
     return migrated_records
 
 
+def _llm_response_history_metadata(data):
+    """Preserve host-supplied response metadata without synthesizing reasoning."""
+    metadata = {
+        key: data[key]
+        for key in ("id", "model", "usage", "timings")
+        if key in data
+    }
+    message = data["choices"][0]["message"]
+    metadata["reasoning_returned"] = any(
+        bool(message.get(field)) for field in _PROMPT_HISTORY_TEXT_FIELDS if field != "content"
+    )
+    return metadata
+
+
 def append_prompt_history(messages, path=PROMPT_HISTORY_FILE, metadata=None):
-    """Append one outgoing LLM host prompt with raw readable content."""
+    """Append a request or response with raw readable content and reasoning."""
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)
     with PROMPT_HISTORY_LOCK:
@@ -10553,7 +10583,7 @@ def append_prompt_history(messages, path=PROMPT_HISTORY_FILE, metadata=None):
             text=True,
         )
         try:
-            with os.fdopen(descriptor, "w", encoding="utf-8") as history_file:
+            with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as history_file:
                 _write_prompt_history_records(history_file, records)
                 history_file.flush()
                 os.fsync(history_file.fileno())
@@ -10688,37 +10718,6 @@ def ask_llm(
     thinking_budget_tokens = llm_settings["thinking_budget_tokens"]
     reasoning_budget_message = llm_settings["reasoning_budget_message"]
     enable_thinking = llm_settings["enable_thinking"]
-    beat_history_purposes = {
-        "macro_arc_create",
-        "macro_arc_validate",
-        "macro_arc_repair",
-        "macro_arc_majority_tail_repair",
-        "beat_generation",
-        "beat_repair",
-        "beat_instruction_review",
-        "beat_story_validation",
-        "beat_state_validation",
-    }
-    response_history_purposes = beat_history_purposes | {
-        "director_raw_scene_creative",
-        "add_scene_timing_refiner",
-        "add_camera_refiner",
-        "director_raw_scene_repair",
-        "director_raw_scene_physical",
-        "director_raw_scene_prop_state",
-        "validate_timing_valid",
-        "director_h3_formatter",
-        "director_raw_scene_subject_resolution",
-        "director_world_state_events",
-        "director_world_state_events_repair",
-        "continuity_combined_reduced_state",
-        "continuity_phase_2_h3_opening",
-        "character_canon", "beat_audit", "character_details", "character_initialization", "environment_architect",
-        "story_expansion", "story_to_beats",
-        "segment_preparation", "director_technical_refinement",
-        "director_scene_audit", "director_audio",
-    }
-    log_beat_response = history_purpose in response_history_purposes
     attempt = 0
     max_attempts = max(1, int(max_retries))
     while attempt < max_attempts:
@@ -10785,7 +10784,8 @@ def ask_llm(
                     **(history_metadata or {}),
                     "seed": llm_seed,
                     "sampling_parameters": sampling_metadata,
-                    **({"entry_type": "request"} if log_beat_response else {}),
+                    "entry_type": "request",
+                    "transport_attempt": attempt,
                 },
             )
             request_label = history_purpose or "unclassified"
@@ -10806,8 +10806,6 @@ def ask_llm(
             data = response.json()
             received_response = True
             choice = data["choices"][0]
-            content = choice["message"]["content"]
-            last_content = content
             finish_reason = str(choice.get("finish_reason") or "").strip().lower()
             console_log(
                 f"LLM request finished: {request_label} "
@@ -10816,19 +10814,22 @@ def ask_llm(
                 + ").",
                 flush=True,
             )
-            if log_beat_response:
-                response_metadata = {
-                    "response_format": False,
-                    **(history_metadata or {}),
-                    "seed": llm_seed,
-                    "sampling_parameters": sampling_metadata,
-                    "finish_reason": finish_reason or None,
-                    "entry_type": "response",
-                }
-                append_prompt_history(
-                    [{"role": "assistant", "content": content}],
-                    metadata=response_metadata,
-                )
+            response_metadata = {
+                "response_format": False,
+                **(history_metadata or {}),
+                "seed": llm_seed,
+                "sampling_parameters": sampling_metadata,
+                "finish_reason": finish_reason or None,
+                "entry_type": "response",
+                "transport_attempt": attempt,
+                **_llm_response_history_metadata(data),
+            }
+            append_prompt_history(
+                [{"role": "assistant", **choice["message"]}],
+                metadata=response_metadata,
+            )
+            content = choice["message"]["content"]
+            last_content = content
             if finish_reason in {"length", "max_tokens"}:
                 raise ValueError(
                     "LLM host truncated the response at the configured "
@@ -23763,7 +23764,8 @@ def format_canonical_character_sentence(record):
     if not name:
         return ""
 
-    age = " ".join(str(record.get("age") or "").split()).strip()
+    raw_age = record.get("age")
+    age = " ".join(str(raw_age if raw_age is not None else "").split()).strip()
     age_match = re.fullmatch(
         r"(?i)(\d+)\s*(?:-?\s*years?\s*-?\s*old)?",
         age,
@@ -30372,10 +30374,9 @@ def ask_vision_model(
             raise_for_llm_host_status(response)
             data = response.json()
             choice = data["choices"][0]
-            text = _vision_message_text(choice["message"]["content"])
             finish_reason = str(choice.get("finish_reason") or "").strip().lower()
             append_prompt_history(
-                [{"role": "assistant", "content": text}],
+                [{"role": "assistant", **choice["message"]}],
                 metadata={
                     "purpose": "visual_end_state",
                     "segment": int(segment_number),
@@ -30383,8 +30384,10 @@ def ask_vision_model(
                     "vision_model": VISION_MODEL or "LLM host active model",
                     "finish_reason": finish_reason or None,
                     "entry_type": "response",
+                    **_llm_response_history_metadata(data),
                 },
             )
+            text = _vision_message_text(choice["message"]["content"])
             if finish_reason in {"length", "max_tokens"}:
                 raise ValueError(
                     "Vision response was truncated at "
