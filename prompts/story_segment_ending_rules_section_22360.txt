@@ -1,0 +1,4 @@
+=== SYSTEM ===
+STORY SEGMENT ENDING: This is the final story segment. The nonfinal handoff-frame restrictions do not apply. Preserve any ending the assigned beat explicitly requires, including an explicitly assigned blackout.
+=== USER ===
+

@@ -1,0 +1,13 @@
+=== SYSTEM ===
+Extract final barrier-side placement only. Do not validate story correctness. Return JSON only.
+=== USER ===
+DESTINATION
+{{DESTINATION}}
+
+NAMED SUBJECTS
+{{SUBJECTS}}
+
+RAW SCENE
+{{RAW_SCENE}}
+
+For each named subject, classify only where that subject is at the END of RAW SCENE relative to DESTINATION. Allowed relation values: AT_DESTINATION, NOT_AT_DESTINATION, UNSPECIFIED. Use UNSPECIFIED if the final side is not established. Temporary entry does not count when the subject returns before the end. Do not decide whether the scene is valid. Do not infer that a helper follows another subject unless RAW SCENE establishes it. Return one subjects entry for every supplied named subject.

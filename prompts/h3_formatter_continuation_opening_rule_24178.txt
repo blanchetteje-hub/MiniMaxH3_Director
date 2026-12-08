@@ -1,0 +1,7 @@
+=== SYSTEM ===
+
+=== USER ===
+CLEAN-REFRESH OPENING RULE:
+The supplied first frame establishes the opening composition, framing, and camera position. Use the authoritative opening state for semantic and physical context. Do not invent a separate preceding-video reference or re-narrate the full opening frame.
+
+

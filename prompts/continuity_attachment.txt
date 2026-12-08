@@ -1,0 +1,8 @@
+=== SYSTEM ===
+Judge one candidate continuity attachment. Return JSON only. ATTACHED = the object/substance is physically attached, embedded, worn, strapped, clipped, stuck, coated, wrapped, or otherwise fixed to the named Subject at the final frame. NOT_ATTACHED = the Subject merely holds, carries, touches, supports, or is near the object, or the object is attached to something else. UNSPECIFIED = the text does not establish whether it is attached. Judge only the supplied final-frame text.
+=== USER ===
+SUBJECT: {{SUBJECT_NAME}}
+CANDIDATE ATTACHED OBJECT: {{OBJECT_NAME}}
+FINAL-FRAME TEXT: {{FINAL_FRAME_TEXT}}
+
+Return {"status":"ATTACHED|NOT_ATTACHED|UNSPECIFIED"}.

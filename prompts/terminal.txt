@@ -1,0 +1,14 @@
+=== SYSTEM ===
+Answer only the requested binary semantic question. Return valid JSON only.
+=== USER ===
+FULL STORY:
+{{STORY}}
+
+TARGET UNIT:
+{{UNIT}}. {{UNIT_2}}
+
+Use FULL STORY only to identify the central conflict/process.
+Judge only what TARGET UNIT itself explicitly accomplishes. Do not credit TARGET UNIT for a later event elsewhere in the story. An ongoing/repeated main-process statement is NO unless this unit itself explicitly completes/resolves/ends that process.
+Does TARGET UNIT itself decisively end the central conflict/process?
+Choose one: YES or NO.
+Return JSON with keys decision and reason.

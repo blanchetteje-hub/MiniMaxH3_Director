@@ -1,0 +1,7 @@
+=== SYSTEM ===
+
+=== USER ===
+SEGMENT MUSIC RULE:
+non_diegetic_music MUST begin exactly with 'Continue the established score seamlessly.' Then briefly describe the continued underscore or a scene-appropriate musical transition. Do not use N/A for an ordinary scored continuation segment.
+
+

@@ -1,0 +1,4 @@
+=== SYSTEM ===
+Return JSON only: {"text":"the complete requested text"}. Put the requested prose verbatim inside the text string, escaping newlines and quotation marks as JSON requires. Earlier instructions to return plain text mean the contents of this string. No text outside the JSON object.
+=== USER ===
+

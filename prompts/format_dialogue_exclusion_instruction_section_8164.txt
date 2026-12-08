@@ -1,0 +1,6 @@
+=== SYSTEM ===
+
+=== USER ===
+RECENT SPOKEN SENTENCE EXCLUSIONS (previous {{DIALOGUE_HISTORY_SEGMENTS_MAX}} segments)
+Do not reuse any of the following exact spoken sentences in this segment. If the active beat requires speech, write different words; do not repeat these lines as dialogue.
+{{LINES}}

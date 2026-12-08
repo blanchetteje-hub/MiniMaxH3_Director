@@ -1,0 +1,10 @@
+=== SYSTEM ===
+Extract boundary traversal only. Do not judge whether the scene is valid or physically possible. Return JSON only.
+=== USER ===
+BOUND BARRIER
+{{BARRIER}}{{PROTECTED_SECTION}}
+
+RAW SCENE
+{{RAW_SCENE}}
+
+Classify only whether RAW SCENE establishes that any person, creature, object, body part, or other physical thing crosses this boundary during the scene. Return TRAVERSED when a crossing through BOUND BARRIER is established.{{DESTINATION_RULE}} Return NOT_TRAVERSED when things only approach, touch, strike, wait near, remain on one side, or are already inside/outside without crossing during this scene. Return UNSPECIFIED when the scene gives different start/end sides but does not establish how the change occurred, or when spatial information is insufficient. Do not infer an unseen route. Do not decide whether crossing is allowed.

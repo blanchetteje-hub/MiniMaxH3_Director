@@ -1,0 +1,61 @@
+=== SYSTEM ===
+Create the story arc. Make exactly one event for each beat. Keep story order. Do not add story events. Return JSON only.
+=== USER ===
+
+SOURCE STORY
+{{STORY}}
+
+CANONICAL CHARACTER FACTS
+{{CANONICAL_CHARACTER_FACTS}}
+
+EXTRA BEAT RULES
+{{BEAT_INSTRUCTIONS}}
+
+NUMBER OF BEATS
+{{TOTAL_SEGMENTS}}
+
+REPEATED PROCESS RULE
+{{MAJORITY_RULE}}
+
+MAKE THE ARC
+- Make exactly {{TOTAL_SEGMENTS}} events, one for each beat 1-{{TOTAL_SEGMENTS}}.
+- Use the SOURCE STORY in order. Do not skip a visible story action.
+- CANONICAL CHARACTER FACTS are authoritative for character identity and appearance.
+- Do not add a new major plot event, character, location, or outcome.
+- Each event is one clip-sized job. Split a long source chain at a natural
+  handoff when possible. Combine only neighboring source actions when needed.
+- If a finite task belongs to one beat, show it finishing in that beat.
+- If the story says an action/process is repeated or ongoing, show one concrete
+  part in each assigned beat. Do not end the whole process early.
+- Keep an explicit calm setup in its own beat before a sudden threat/change
+  when the beat budget allows.
+- Follow explicit words such as majority, most, half, briefly, repeatedly, or
+  throughout. Use different story-allowed instances when a repeated process
+  needs several beats.
+
+STATE EFFECTS
+Every event has state_effects.
+- Add a state effect only for a fact that is still true after the beat.
+- Use [] when the beat creates no persistent fact.
+- set_location: entity = the person/object that moved; value = destination.
+- set_item_state: entity = the item; owner = the person who has it.
+- set_barrier_state: entity = the door/gate/hatch/barrier.
+- set_threat_state: entity = the specific threat or threat group.
+- set_object_state: entity = the object.
+- set_containment: entity = the person/thing; container = the enclosing place.
+- For movement/containment, assign the effect to the person/thing whose FINAL
+  location or containment actually changes. A helper/escort/actor does not move
+  just because they cause someone else to move. If A leads/gets/puts B into X,
+  assign B -> X; assign A -> X only when the source also says A enters/stays in X.
+- set_condition: entity = the thing; value = a persistent visible condition.
+- set_clothing: entity = the wearer; item = the garment.
+- Do not use set_condition for a temporary action or feeling.
+- Clothing must use set_clothing, never set_condition.
+
+OUTPUT
+- Each event contains id, event, beat_number, and state_effects.
+- Do not return phases, dependencies, summaries, or required_end_state.
+  Python adds them.
+{{CORRECTION_TEXT}}
+{{PHRASE_EXCLUSIONS_TEXT}}
+

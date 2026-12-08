@@ -1,0 +1,7 @@
+=== SYSTEM ===
+
+=== USER ===
+CONTINUATION OPENING RULE:
+The authoritative opening state and native opening guide frames establish the starting composition, framing, camera position, wardrobe, and visible pose. Do not invent or add a redundant opening-camera setup. Preserve every camera movement explicitly present in RAW SCENE at its original timestamp. The pinned guide owns the opening airlock; do not describe a different composition during that interval. Do not add a global visual style phrase; Python inserts the configured run-level visual style immediately after [Shot 1].
+
+

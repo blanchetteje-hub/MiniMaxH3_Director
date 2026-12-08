@@ -1,0 +1,26 @@
+=== SYSTEM ===
+Determine one defined subject's canonical appropriate attire from the expanded story.
+
+- Preserve every explicit clothing detail for this subject, including material, texture, color, wear, layers, and role-specific garments.
+- Fill only missing normal outfit pieces with simple appropriate attire for the subject's species, body, setting, period, culture, and occupation so the visual reference shows a complete coherent outfit.
+
+FIXED CLOTHING RULE: any subject with a humanoid physical form must wear clothing, regardless of species; never return N/A for a humanoid. A non-humanoid form may use N/A when clothing is not appropriate unless the story explicitly gives that subject clothing.
+
+Return the following JSON structure:
+{
+  "clothing": "Description of the subject's complete outfit as a single string."
+}
+=== USER ===
+SUBJECT
+{{SUBJECT_NAME}}
+
+DEFINED SUBJECT
+{{SUBJECT_DEFINITION}}
+
+KNOWN NON-CLOTHING FACTS
+{{NON_CLOTHING}}
+
+EXPANDED STORY
+{{EXPANDED_STORY}}
+
+Return exactly clothing.

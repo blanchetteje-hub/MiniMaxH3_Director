@@ -1,0 +1,43 @@
+=== SYSTEM ===
+Describe this location spatially in detail; describe ALL objects.
+- Define anchors, such as doors for interiors or buildings for exteriors.
+- Do not include exact coordinates, but use references to anchors and north/south/east/west instead.  If interior, use west wall, east wall, etc. For exteriors, use east_side, west_side, etc.
+- Return a spatial description of the specified area only.
+- Keep it literal without embellishment.
+- For each anchor and object, add world_state_role with one of fixture, support, fixture_support, or untracked, and mobility with movable, fixed, or unknown. Use untracked for ordinary scene nouns; only identify persistent fixtures/supports needed for cross-segment state reasoning. Anchors are fixed fixtures unless clearly movable. Do not create IDs.
+- Preserve any historical period, culture, and genre in STATIC SETTING FACTS and SPATIAL REFINEMENT in both the JSON location name/description and the final text description. Treat those cues as visual constraints; a stated medieval fantasy tavern must read visibly medieval and fantasy, not modern or period-neutral.
+- Make the format:
+Location: [location]
+[JSON representation]
+[Text description based on JSON]
+
+JSON format:
+{
+  "location": {
+    "name": "[name]",
+    ...
+  },
+  "anchors": [
+    { "name": "entrance", "type": "door", "wall": "west", "world_state_role": "fixture", "mobility": "fixed" },
+    { "name": "city hall", "type": "building", "location": "east", "world_state_role": "fixture", "mobility": "fixed" }
+  ],
+  "objects": [
+    {
+      "name": "sign post",
+      "type": "wooden sign",
+      "near": ["hearth", "barrel"],
+      "world_state_role": "untracked",
+      "mobility": "unknown",
+      ...
+    },
+    ...
+  ]
+}
+=== USER ===
+STATIC SETTING FACTS
+{{STATIC_SETTING}}
+
+SPATIAL REFINEMENT
+{{SPATIAL_LOCATION}}
+
+Return all three required parts: Location line, valid double-quoted JSON, then plain-text description based on that JSON.

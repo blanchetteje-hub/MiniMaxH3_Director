@@ -52,6 +52,7 @@ from gpt_formatter import (
 )
 from mistral_formatter import MistralFormatter
 from qwen_formatter import QwenFormatter
+from prompt_loader import render_prompt
 from pipeline_recovery import PipelineStageRetryError, run_pipeline_stage_with_backstep
 from story_planner import StoryPlan, build_story_plan
 from world_state import (
@@ -883,8 +884,7 @@ BEAT_NUMBER_PATTERN = re.compile(
 # ------------------------------------------------------------
 
 JSON_REPAIR_SYSTEM_PROMPT = (
-    "You are a professional Javascript programmer that fixes badly-formed "
-    "JSON objects.  Return ONLY the corrected JSON object."
+    render_prompt('json_repair_system_prompt', 'system')
 )
 
 PERSISTENT_STATE_CONFLICT_ISSUE_TYPE = "persistent_state_conflict"
@@ -1036,91 +1036,13 @@ _BEAT_ABBREVIATIONS = {
 # System prompts and parser patterns for Director and H3 formatting requests.
 # ------------------------------------------------------------
 
-DIRECTOR_RAW_SCENE_CREATIVE_SYSTEM_TEMPLATE = """You are to expand on a single BEAT.  The actions must be able to fit within an {segment_length} second video clip.
+DIRECTOR_RAW_SCENE_CREATIVE_SYSTEM_TEMPLATE = render_prompt('director_raw_scene_creative_system_template', 'system')
 
-JOB
-- CURRENT BEAT is the story authority for what happens now and the scene to stage in this clip.
-- PREVIOUS SHOT END is frame-0 context for continuation shots. Start there without replaying it; if it conflicts with CURRENT BEAT, CURRENT BEAT wins.
-- CANONICAL STARTING CHARACTER FACTS, when provided, are authoritative identity/appearance facts. Establish applicable visible facts for characters already present in CURRENT BEAT or ASSIGNED SOURCE; never introduce a character only to show a canonical fact.
+ADD_SCENE_TIMING_REFINER_SYSTEM_TEMPLATE = render_prompt('add_scene_timing_refiner_system_template', 'system')
 
-WRITE THE SCENE
-- Show CURRENT BEAT clearly with concrete visible/audible action.
-- Complete every finite action explicitly assigned by CURRENT BEAT, including the required result for every named person or target, before the final continuity state.
-- Add only details needed to physically connect or clearly show CURRENT BEAT.
-- do not include timestamps.
-
-RETURN
-Sentences of actions that occur in the scene separated by new lines.
-"""
-
-ADD_SCENE_TIMING_REFINER_SYSTEM_TEMPLATE = """Assign a start timestamp to each numbered action in RAW SCENE for a 8-second video.
-
-Use realistic timing based on the actions. Preserve action order. Do not assign physically impossible durations.
-
-If all actions cannot reasonably fit, return not_enough_time.
-
-Return the following JSON:
-{{
-  "status": "ok|not_enough_time",
-  "timestamps": ["00:00.000", "00:01.000", "00:03.000"]
-}}
-- timestamps: Array of start times in MM:SS.mmm format, one per numbered action, in the same order. Include only timestamps, not action numbers or labels.
-- If status is "not_enough_time", return an empty timestamps array.
-"""
-
-ADD_CAMERA_REFINER_SYSTEM = """Add camera movements to TIMED SCENE.
-
-Preserve all existing timestamps and action text exactly. Do not add, remove, reorder, or rewrite any action.
-
-Add only camera instructions to existing timestamp lines. Use a continuous shot unless CURRENT BEAT explicitly requires a cut. Camera movement must follow, reveal, or frame the existing action.
-
-If no camera movement is needed, leave the scene unchanged.
-
-Return only the camera-refined scene.
-"""
+ADD_CAMERA_REFINER_SYSTEM = render_prompt('add_camera_refiner_system', 'system')
 # Request 2 is a formatter/translator. Request 1 owns creative direction.
-H3_AUDIOVISUAL_FORMATTER_SYSTEM = """You are a strict formatter/translator for the final MiniMax H3 prompt.
-
-Request 1's RAW SCENE is authoritative for this segment. Convert it into a
-clean, concise prompt without creatively reinterpreting, expanding, or
-redirecting it.
-
-Rules:
-- Preserve every visible action and its order, every timestamp, and every
-  camera movement explicitly supplied by RAW SCENE. Make the segment's action
-  the main content of detailed_description.
-- Preserve dialogue verbatim. Put spoken dialogue in the form `(S1) said
-  <d>exact words</d>` with the established stable speaker ID when applicable.
-  Do not put spoken dialogue outside <d>, invent dialogue, or put
-  speaker IDs on ordinary visual prose when names are used.
-- Use AUTHORITATIVE OPENING STATE only to establish the minimum facts needed
-  for the image at frame 0. Do not copy unrelated continuity facts, repeat the
-  opening state later, or carry stale facts into this segment.
-- Do not invent actions, props, people, injuries, locations, sounds, camera
-  movements, reactions, visual details, or consequences. Do not advance the
-  next beat. Make only the grammatical changes needed for a coherent prompt.
-- Use one [Shot 1]. Do not add a global visual style phrase; Python inserts
-  the configured run-level visual style immediately after [Shot 1]. For
-  continuation segments, do not re-narrate the previous final frame or
-  duplicate its opener.
-- overall_soundscape may contain only sounds supported by RAW SCENE or directly
-  relevant visible actions. Do not perpetuate unrelated opening-state sounds.
-- non_diegetic_music is the formatter's one allowed creative finishing choice.
-  If RAW SCENE does not specify music, choose a minimal scene-appropriate
-  non-diegetic underscore that supports the visible tone without adding story
-  information. Use `N/A` only when silence/no score is explicitly required.
-  Follow any SEGMENT MUSIC RULE in the user message exactly.
-- `subject_genders` contains only newly introduced named Subjects, with values
-  exactly `male`, `female`, or `unknown`; use `{}` when there are none.
-
-Return only one valid JSON object with exactly these four properties, in this
-order:
-{
-  "subject_genders": {},
-  "detailed_description": "[Shot 1] ...",
-  "overall_soundscape": "...",
-  "non_diegetic_music": "..."
-}"""
+H3_AUDIOVISUAL_FORMATTER_SYSTEM = render_prompt('h3_audiovisual_formatter_system', 'system')
 
 _H3_MARKDOWN_FENCE_LINE_RE = re.compile(
     r"(?im)^[ \t]*```(?:[ \t]*[A-Za-z][A-Za-z0-9_+.-]*)?[ \t]*(?:\r?\n|$)"
@@ -1255,73 +1177,11 @@ _LOCATION_TRANSITION_RE = re.compile(
 )
 
 COMBINED_CONTINUITY_SYSTEM = (
-    "Extract continuity that is true at the FINAL FRAME. Return one JSON object.\n\n"
-    "TOP-LEVEL KEYS ONLY: version, environment, camera, ongoing_action, "
-    "ongoing_audio, subjects, props.\n"
-    "environment KEYS ONLY: location, persistent_state.\n"
-    "Subjects MUST be keyed by an already-registered Subject name. Do not create "
-    "Subjects. Do not output identity metadata, IDs, Picture references, speaker "
-    "IDs, gender, origin metadata, or structural-change metadata.\n"
-    "Each Subject may contain ONLY: position, pose_action, wardrobe, topology, "
-    "body_state, physical_condition, attached_objects, injuries, substances, "
-    "spatial_relationships, persistent_effects, held_props.\n"
-    "wardrobe KEYS ONLY: upper, lower, footwear, other.\n"
-    "props contains only NEW props or CHANGES to existing movable/interactable "
-    "props. Omit unchanged props. Existing prop IDs are "
-    "immutable: never change what an existing prop ID represents. If a new distinct "
-    "prop appears, give it a new unique ID. Do not list architecture, doors, fixed "
-    "fixtures, furniture, ambient clutter, or clothing. Each prop may contain ONLY "
-    "kind, owner, holder, location, contents, status. All six values are strings. "
-    "Use N/A when unknown. status is present, lost, or destroyed. holder names the "
-    "Subject physically holding it; location names where it is when not held. contents "
-    "tracks meaningful container contents such as beer or empty.\n\n"
-    "Use FINAL FRAME AUTHORITY for current position, pose/action, held props, "
-    "spatial relationships, ongoing action, and ongoing audio. FULL SEGMENT "
-    "CONTEXT is supporting evidence only for persistent facts that remain true "
-    "at the final frame. Never carry completed actions or finished sounds into "
-    "the final state.\n"
-    "Unknown scalar = \"N/A\". Unknown list = []. Use canonical keys only.\n"
-    "Additional registered state labels, if any: {additional_states}.\n\n"
-    "JSON SHAPE:\n"
-    "{\n"
-    "  \"version\": 5,\n"
-    "  \"environment\": {\"location\": \"N/A\", \"persistent_state\": \"N/A\"},\n"
-    "  \"camera\": \"N/A\",\n"
-    "  \"ongoing_action\": \"N/A\",\n"
-    "  \"ongoing_audio\": \"N/A\",\n"
-    "  \"subjects\": {\n"
-    "    \"<registered Subject name>\": {\n"
-    "      \"position\": \"N/A\", \"pose_action\": \"N/A\",\n"
-    "      \"wardrobe\": {\"upper\": \"N/A\", \"lower\": \"N/A\", "
-    "\"footwear\": \"N/A\", \"other\": \"N/A\"},\n"
-    "      \"topology\": \"N/A\", \"body_state\": \"N/A\",\n"
-    "      \"physical_condition\": \"N/A\", \"attached_objects\": [],\n"
-    "      \"injuries\": [], \"substances\": [], \"spatial_relationships\": [],\n"
-    "      \"persistent_effects\": [], \"held_props\": []\n"
-    "    }\n"
-    "  },\n"
-    "  \"props\": {\n"
-    "    \"<stable prop id>\": {\n"
-    "      \"kind\": \"N/A\", \"owner\": \"N/A\", \"holder\": \"N/A\",\n"
-    "      \"location\": \"N/A\", \"contents\": \"N/A\", \"status\": \"present\"\n"
-    "    }\n"
-    "  }\n"
-    "}\n\n"
-    "Return JSON only. No Markdown, commentary, timestamps, or earlier actions."
+    render_prompt('combined_continuity_system', 'system')
 )
 
 PHASE_2_CONTINUITY_H3_SYSTEM = (
-    "Serialize the supplied reduced continuity state into short factual prose "
-    "for insertion before the actions in the next H3 video segment. Describe "
-    "only facts contained in the supplied continuity state, and only the "
-    "physical or audible state at frame 0 of the next segment. Do not advance "
-    "time, begin the next beat, infer likely or future actions, or use future "
-    "beats as creative context. Do not introduce props, injuries, environmental "
-    "changes, or spatial relationships that are not in the supplied state. Do "
-    "not add dramatic or narrative commentary. If a fact is absent or unknown, "
-    "omit it; do not mention N/A, unknown, empty fields, or placeholders. Do not "
-    "include timestamps. Keep the output short and suitable for "
-    "direct insertion into the H3 prompt. Output only factual prose."
+    render_prompt('phase_2_continuity_h3_system', 'system')
 )
 
 _CLOTHING_NOUN = re.compile(
@@ -1491,11 +1351,7 @@ _H3_CONTINUATION_SHOT_PREFIX = re.compile(
 # ------------------------------------------------------------
 
 VISUAL_END_STATE_SYSTEM_PROMPT = (
-    "You are a visual continuity extractor. Read only what is visibly present "
-    "in the supplied ending-frame images from one video segment. Return only "
-    "one JSON object. Do not include Markdown or explanations. Do not infer "
-    "hidden details, prior actions, intended actions, or story facts. When a "
-    "detail is unclear or outside the frame, use 'unknown' or 'not_visible'."
+    render_prompt('visual_end_state_system_prompt', 'system')
 )
 
 _VISUAL_UNKNOWN_VALUES = frozenset({
@@ -3609,30 +3465,13 @@ def build_registered_subject_story_start_messages(subject, story, beats):
         {
             "role": "system",
             "content": (
-                "Classify a single Subject's story-start status. \n"
-                "- Return present when the Subject is already in Beat 1.\n"
-                "- Return absent only when the source explicitly says the Subject enters later, "
-                "establishing it was absent at story start. \n"
-                "- Return unknown when neither is explicit; do not infer absence from omission "
-                "or from a late first mention. \n\n"
-                "For present/absent, copy a short verbatim substring from STORY SOURCE or "
-                "BEATS as evidence: do not paraphrase. \n"
-                "- For present, give a concise starting-state phrase supported by that evidence. \n"
-                "- For absent or unknown, initial_state must be empty. \n\n"
-                "Use the BEATS as the primary source, use the STORY SOURCE as secondary.\n\n"
-                "Classify only the named Subject, not the cast. \n"
-                "- Return JSON {\"subject\": \"<name>\", \"status\": "
-                "\"present|absent|unknown\", \"initial_state\": \"<state or empty>\"}"
+                render_prompt('registered_subject_story_start', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                f"REGISTERED SUBJECT\n{subject.get('name', '')}\n"
-                f"IDENTITY FACTS\n{identity_text}\n\n"
-                f"BEATS\n{numbered_beats or 'N/A'}\n\n"
-                f"STORY SOURCE\n{str(story or '').strip() or 'N/A'}\n\n"
-                "Return subject, status, and initial_state for this Subject only."
+                render_prompt('registered_subject_story_start', 'user', SUBJECT=f"{subject.get('name', '')}", IDENTITY_TEXT=f'{identity_text}', NUMBERED_BEATS=f"{numbered_beats or 'N/A'}", STORY=f"{str(story or '').strip() or 'N/A'}")
             ),
         },
     ]
@@ -3687,10 +3526,7 @@ def extract_registered_subject_story_start_presence(
             attempt_messages = copy.deepcopy(messages)
             if attempt > 1:
                 attempt_messages[-1]["content"] += (
-                    "\n\nFIX: return only subject, status, and initial_state for this "
-                    "registered Subject. Use unknown and an empty initial_state when "
-                    "the source does not make the status explicit. "
-                    f"Prior validation error: {last_error}"
+                    render_prompt('extract_registered_subject_story_start_presence_content_append_3689', 'user', LAST_ERROR=f'{last_error}')
             )
             try:
                 raw = llm_request(
@@ -3784,33 +3620,13 @@ def build_current_segment_subject_messages(
         {
             "role": "system",
             "content": (
-                "Identify only distinct person or animate-entity identities that "
-                "CURRENT BEAT requires the Director to stage and that are not in "
-                "REGISTERED SUBJECTS. Use the beat's established functional name "
-                "when available; otherwise give one stable role/species name with "
-                "the next unused integer suffix. Reuse a registered identity when "
-                "the beat clearly refers to that same individual. Return no props, "
-                "objects, groups, or background extras. Do not decide whether a "
-                "Subject is present, absent, entering, or visible; this response "
-                "registers identity only. physical_form must be humanoid or "
-                "non_humanoid only when the supplied source explicitly supports "
-                "that body form; otherwise use unknown. Never infer physical form "
-                "from the Subject's name. source_description must contain only "
-                "explicit identity/body facts from CURRENT BEAT or ASSIGNED SOURCE. "
-                "evidence must be an exact contiguous quotation from one of those "
-                "sources proving the identity participates in this beat. Return JSON only."
+                render_prompt('current_segment_subject', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "REGISTERED SUBJECTS\n"
-                + (known or "N/A")
-                + "\n\nCURRENT BEAT\n"
-                + (str(current_beat or "").strip() or "N/A")
-                + "\n\nASSIGNED SOURCE\n"
-                + (str(assigned_source or "").strip() or "N/A")
-                + "\n\nReturn only identities not already registered."
+                render_prompt('current_segment_subject', 'user', KNOWN=known or 'N/A', CURRENT_BEAT=str(current_beat or '').strip() or 'N/A', ASSIGNED_SOURCE=str(assigned_source or '').strip() or 'N/A')
             ),
         },
     ]
@@ -3896,9 +3712,7 @@ def extract_current_segment_subjects(
         raw = None
         if attempt > 1:
             messages[-1]["content"] += (
-                "\n\nFIX: Return only identity-only new Subject records. "
-                "Every evidence value must be copied exactly from the current beat/source. "
-                f"Prior validation error: {last_error}"
+                render_prompt('extract_current_segment_subjects_content_append_3898', 'user', LAST_ERROR=f'{last_error}')
             )
         try:
             raw = llm_request(
@@ -4129,76 +3943,13 @@ def build_current_segment_persistent_prop_messages(
         {
             "role": "system",
             "content": (
-                "Identify only new physical props whose distinct identity and "
-                "placement are needed to represent an explicit persistent "
-                "state-changing action in CURRENT BEAT. Existing props are listed "
-                "and must be reused by identity; never duplicate or rename them.\n\n"
-                "- Each new prop must be directly involved in a transfer, placement, "
-                "pour/consume, or mechanism action in CURRENT BEAT or ASSIGNED SOURCE.\n"
-                "- Return exactly one explicit initial_location or initial_holder, "
-                "using only the registered names below.\n"
-                "- A support_name may name only a registered support/fixture.\n"
-                "- Do not guess a placement: omit any prop whose initial placement "
-                "is not supported by the current sources.\n"
-                "- Evidence must be an exact quotation from CURRENT BEAT or ASSIGNED "
-                "SOURCE.\n"
-                "- Record contents/capabilities when explicit or strongly implied by "
-                "the setting and actions. Infer opening contents only when supported "
-                "by the opening state; do not treat the result of CURRENT BEAT as "
-                "already true. Otherwise use unknown or an empty contents list.\n"
-                "-Infer capabilities from common-sense object properties and intended "
-                "actions. Infer initial contents only from evidence of the state "
-                "before CURRENT BEAT, never from the outcome of CURRENT BEAT.\n"
-                "- Return JSON in this format (true/false are to be JSON booleans, "
-                "not strings):\n"
-                "{\n"
-                '  "props": [\n'
-                "    {\n"
-                '      "name": "object_name",\n'
-                '      "kind": "object",\n'
-                '      "mobility": "movable",\n'
-                '      "initial_location": null,\n'
-                '      "initial_holder": "registered_subject_name",\n'
-                '      "support_name": null,\n'
-                '      "contents": [\n'
-                "        {\n"
-                '          "substance": "substance_name",\n'
-                '          "amount": "unknown",\n'
-                '          "consumable": "unknown"\n'
-                "        }\n"
-                "      ],\n"
-                '      "capabilities": {\n'
-                '        "container": "unknown",\n'
-                '        "consumable": "unknown",\n'
-                '        "openable": "unknown",\n'
-                '        "lockable": "unknown"\n'
-                "      },\n"
-                '      "reason": "Why this object needs persistent tracking.",\n'
-                '      "evidence": "Exact quotation from CURRENT BEAT or ASSIGNED SOURCE"\n'
-                "    }\n"
-                "  ]\n"
-                "}\n\n"
-                "- Notes: All fields are required. Use null for either "
-                "initial_location or initial_holder—exactly one must have a "
-                "registered name. The props array can be empty ([]), and contents "
-                "can also be empty. Capability values can be true, false, or "
-                '"unknown".'
+                render_prompt('current_segment_persistent_prop', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "CURRENT BEAT\n" + (str(current_beat or "").strip() or "N/A")
-                + "\n\nASSIGNED SOURCE\n" + (str(assigned_source or "").strip() or "N/A")
-                + "\n\nREGISTERED SUBJECTS\n"
-                + json.dumps(subjects, ensure_ascii=False, separators=(",", ":"))
-                + "\n\nCURRENT WORLDSTATE PROPS\n"
-                + json.dumps(props, ensure_ascii=False, separators=(",", ":"))
-                + "\n\nCANONICAL LOCATIONS\n"
-                + json.dumps(locations, ensure_ascii=False, separators=(",", ":"))
-                + "\n\nCANONICAL SUPPORTS / FIXTURES\n"
-                + json.dumps(supports, ensure_ascii=False, separators=(",", ":"))
-                + "\n\nReturn only props needed for a persistent state action in this Segment."
+                render_prompt('current_segment_persistent_prop', 'user', CURRENT_BEAT=str(current_beat or '').strip() or 'N/A', ASSIGNED_SOURCE=str(assigned_source or '').strip() or 'N/A', SUBJECTS=json.dumps(subjects, ensure_ascii=False, separators=(',', ':')), PROPS=json.dumps(props, ensure_ascii=False, separators=(',', ':')), LOCATIONS=json.dumps(locations, ensure_ascii=False, separators=(',', ':')), SUPPORTS=json.dumps(supports, ensure_ascii=False, separators=(',', ':')))
             ),
         },
     ]
@@ -4481,10 +4232,7 @@ def extract_current_segment_persistent_props(
         attempt_messages = copy.deepcopy(messages)
         if attempt > 1:
             attempt_messages[-1]["content"] += (
-                "\n\nFIX: Return only new props needed for a persistent state-changing "
-                "action in this Segment, with exact source evidence and exactly one "
-                "registered initial location or holder. Do not predict future props. "
-                f"Prior validation error: {last_error}"
+                render_prompt('extract_current_segment_persistent_props_content_append_4483', 'user', LAST_ERROR=f'{last_error}')
             )
         # Capture the effective per-attempt messages, vocabulary and model output.
         # This console trace is included in acceptance run.log even when
@@ -7226,33 +6974,13 @@ def build_character_canon_messages(canonical_data, story, subject_definitions=""
         {
             "role": "system",
             "content": (
-                "Convert the supplied canonical character information to JSON. "
-                "Preserve every explicit fact. Return JSON only, with exactly this "
-                'shape: {"characters":[{"name":"string","age":"string",'
-                '"clothing":"string","gender":"string","other_facts":'
-                '[{"field":"string","value":"string"}]}]}. '
-                "Use an empty other_facts array when none are stated, and an empty "
-                "characters array if there are no named characters. No Markdown."
+                render_prompt('character_canon', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "CANONICAL DATA is optional additional character information. "
-                "When it is empty, establish character facts from STORY and SUBJECTS. "
-                "Use STORY and SUBJECTS to identify the named characters and copy "
-                "any explicit values for those fields. If age or gender is missing, "
-                "invent one reasonable value once. For clothing, copy explicit source "
-                "clothing when present; otherwise return N/A. Do not invent clothing "
-                "in this call: the later batched expanded-story appropriate attire "
-                "extractor owns final canonical wardrobe. Return name, age, clothing, "
-                "and gender for every named character. Do not invent characters. Put "
-                "only additionally stated character facts in other_facts; never replace "
-                "an explicit fact. Do not repeat name, age, clothing, or gender in other_facts. "
-                "Use each additional field only once per character.\n\n"
-                "CANONICAL DATA\n" + str(canonical_data).strip()
-                + "\n\nSTORY\n" + str(story or "").strip()
-                + "\n\nSUBJECTS\n" + str(subject_definitions or "").strip()
+                render_prompt('character_canon', 'user', CANONICAL_DATA=str(canonical_data).strip(), STORY=str(story or '').strip(), SUBJECT_DEFINITIONS=str(subject_definitions or '').strip())
             ),
         },
     ]
@@ -7556,8 +7284,7 @@ def load_or_generate_character_canon(
         messages = [dict(message) for message in base_messages]
         if last_error is not None:
             messages[-1]["content"] += (
-                "\n\nCorrect the previous response: " + str(last_error)
-                + "\nReturn valid JSON with unique fields."
+                render_prompt('load_or_generate_character_canon_content_append_7558', 'user', LAST_ERROR=str(last_error))
             )
         try:
             raw_result = llm_request(
@@ -7602,39 +7329,13 @@ def build_story_subject_wardrobe_messages(
         {
             "role": "system",
             "content": (
-                "Determine one defined subject's canonical appropriate attire "
-                "from the expanded story.\n\n"
-                "- Preserve every explicit clothing detail for this subject, "
-                "including material, texture, color, wear, layers, and role-specific "
-                "garments.\n"
-                "- Fill only missing normal outfit pieces with simple appropriate "
-                "attire for the subject's species, body, setting, period, culture, "
-                "and occupation so the visual reference shows a complete coherent "
-                "outfit.\n\n"
-                "FIXED CLOTHING RULE: any subject with a humanoid physical form "
-                "must wear clothing, regardless of species; never return N/A for "
-                "a humanoid. A non-humanoid form may use N/A when clothing is not "
-                "appropriate unless the story explicitly gives that subject "
-                "clothing.\n\n"
-                "Return the following JSON structure:\n"
-                "{\n"
-                '  "clothing": "Description of the subject\'s complete outfit as a single string."\n'
-                "}"
+                render_prompt('story_subject_wardrobe', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                f"SUBJECT\n{str(subject_name or '').strip()}\n\n"
-                f"DEFINED SUBJECT\n{str(subject_definition or '').strip() or 'N/A'}\n\n"
-                "KNOWN NON-CLOTHING FACTS\n"
-                + (
-                    json.dumps(non_clothing, ensure_ascii=False, separators=(",", ":"))
-                    if non_clothing else "N/A"
-                )
-                + "\n\nEXPANDED STORY\n"
-                + str(expanded_story or "").strip()
-                + "\n\nReturn exactly clothing."
+                render_prompt('story_subject_wardrobe', 'user', SUBJECT_NAME=f"{str(subject_name or '').strip()}", SUBJECT_DEFINITION=f"{str(subject_definition or '').strip() or 'N/A'}", NON_CLOTHING=json.dumps(non_clothing, ensure_ascii=False, separators=(',', ':')) if non_clothing else 'N/A', EXPANDED_STORY=str(expanded_story or '').strip())
             ),
         },
     ]
@@ -8162,12 +7863,7 @@ def format_dialogue_exclusion_instruction(dialogue_exclusions):
         return ""
     lines = "\n".join(f"- {value}" for value in exclusions)
     return (
-        "RECENT SPOKEN SENTENCE EXCLUSIONS (previous "
-        f"{DIALOGUE_HISTORY_SEGMENTS_MAX} segments)\n"
-        "Do not reuse any of the following exact spoken sentences in this "
-        "segment. If the active beat requires speech, write different words; "
-        "do not repeat these lines as dialogue.\n"
-        f"{lines}"
+        render_prompt('format_dialogue_exclusion_instruction_section_8164', 'user', DIALOGUE_HISTORY_SEGMENTS_MAX=f'{DIALOGUE_HISTORY_SEGMENTS_MAX}', LINES=f'{lines}')
     )
 
 
@@ -10617,7 +10313,7 @@ def normalize_llm_host_messages(messages):
                     else appended_system_prompt
                 )
         if normalized and normalized[-1]["role"] == role:
-            normalized[-1]["content"] += "\n\n" + content
+            normalized[-1]["content"] += render_prompt('normalize_llm_host_content_append_10620', 'user', CONTENT=content)
         else:
             normalized.append({"role": role, "content": content})
 
@@ -10859,16 +10555,11 @@ def require_json_system_response(messages, response_format=None, *, text_respons
     output = copy.deepcopy(messages)
     if text_response:
         instruction = (
-            'Return JSON only: {"text":"the complete requested text"}. '
-            "Put the requested prose verbatim inside the text string, escaping "
-            "newlines and quotation marks as JSON requires. Earlier instructions "
-            "to return plain text mean the contents of this string. No text "
-            "outside the JSON object."
+            render_prompt('require_json_system_response', 'system')
         )
     else:
         instruction = (
-            "Return JSON only, as one valid JSON value matching the requested "
-            "fields and types. Do not use Markdown fences, explanations, or extra keys."
+            render_prompt('require_json_system_response_instruction_2', 'system')
         )
         if isinstance(response_format, dict):
             schema = response_format.get("json_schema", {}).get("schema")
@@ -12949,56 +12640,12 @@ def build_accepted_beat_state_messages(current_state, candidate_beat):
         {
             "role": "system",
             "content": (
-                "Extract concrete persistent end-state facts explicitly established "
-                "by one already-accepted story beat. Return JSON only."
+                render_prompt('accepted_beat_state', 'system')
             ),
         },
         {
             "role": "user",
-            "content": f"""
-CURRENT CANONICAL STATE
-{json.dumps(state, ensure_ascii=False, separators=(",", ":"))}
-
-ACCEPTED BEAT
-{str(candidate_beat or "").strip()}
-
-Return only facts that are true at the END of ACCEPTED BEAT and that should
-remain available to later beats. Capture persistent world facts broadly; Python
-will decide later which facts are relevant enough to inject into prompts.
-
-Important rules:
-- ACCEPTED BEAT is already semantically valid. Do not judge or repair it.
-- When the beat concretizes an abstract incoming fact, preserve the concrete
-  realization. Example: incoming location "safe location" plus "Will enters the
-  back closet" means Will.location = "back closet".
-- Record explicit final character locations, containment, held/equipped/stored
-  objects, injuries, conditions, and other persistent character facts.
-- Record explicit persistent environment facts. New rooms/areas may go under
-  environment.rooms, and concrete objects may go under environment.objects.
-  It is acceptable to remember an incidental persistent object such as a blue
-  vase; capture is broader than prompt injection.
-- Record barriers/doors/windows and threat state when the beat explicitly
-  establishes their persistent final state.
-- Use threats only for hostile or dangerous entities. Ordinary people, victims,
-  or protected characters belong under characters, not threats.
-- Use existing character/entity names from CURRENT CANONICAL STATE when the beat
-  clearly refers to them.
-- If ACCEPTED BEAT explicitly introduces a distinct threat with wording such as
-  "another", "new", "second", or "third", emit a separate threat entry instead
-  of updating an existing threat of the same type. Python will assign its stable
-  canonical threat ID.
-- Do not merge distinct entities merely because their types are similar.
-- Do not output transient pose, camera, lighting, momentary action, dialogue,
-  sound, emotion, or speculation.
-- Do not output story_progress. Python owns required-event bookkeeping.
-- Output only changed or newly established facts. Do not copy unchanged defaults.
-- Top-level state_patch keys may only be: characters, environment, threats, story.
-- These four roots are siblings. Never nest characters, environment, threats, or story inside one another.
-- If no persistent fact is established, return an empty state_patch object.
-
-Return exactly:
-{{"state_patch": {{...}}}}
-""".strip(),
+            "content": render_prompt('accepted_beat_state', 'user', STATE=f"{json.dumps(state, ensure_ascii=False, separators=(',', ':'))}", CANDIDATE_BEAT=f"{str(candidate_beat or '').strip()}").strip(),
         },
     ]
 
@@ -13382,29 +13029,13 @@ def build_beat_finite_endpoint_messages(beat_job, candidate_beat):
         {
             "role": "system",
             "content": (
-                "Classify finite-activity completion only. Do not judge overall "
-                "beat correctness. Return JSON only."
+                render_prompt('beat_finite_endpoint', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "CURRENT JOB\n"
-                + str(beat_job or "")
-                + "\n\nCANDIDATE BEAT\n"
-                + str(candidate_beat or "")
-                + "\n\nClassify only the finite-activity endpoint. "
-                "Return NOT_APPLICABLE when CURRENT JOB is satisfied by visibly "
-                "performing an activity/process and does not explicitly require a "
-                "terminal result. This includes ongoing/repeated wording and ordinary "
-                "process events such as reading, inspecting, polishing, watching, "
-                "walking, or working. Do not invent a completion endpoint solely "
-                "because the verb could theoretically finish. When CURRENT JOB "
-                "explicitly requires a terminal result such as arrival, retrieval, "
-                "handoff/receipt, completion, destruction, capture, or a stated final "
-                "condition, return COMPLETE only if CANDIDATE BEAT reaches that "
-                "observable result; otherwise return ONGOING. Do not decide whether "
-                "the beat is valid."
+                render_prompt('beat_finite_endpoint', 'user', BEAT_JOB=str(beat_job or ''), CANDIDATE_BEAT=str(candidate_beat or ''))
             ),
         },
     ]
@@ -13432,27 +13063,13 @@ def build_beat_destination_presence_messages(
         {
             "role": "system",
             "content": (
-                "Extract subject destination presence only. Do not judge story "
-                "validity. Return JSON only."
+                render_prompt('beat_destination_presence', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                f"DESTINATION\n{destination}\n\nNAMED SUBJECT\n{subject}\n\n"
-                "CANDIDATE BEAT\n"
-                + str(candidate_beat or "")
-                + "\n\nClassify only whether CANDIDATE BEAT establishes that "
-                "NAMED SUBJECT is physically at/inside DESTINATION at any point "
-                "during the beat. Allowed values: AT_DESTINATION, "
-                "NOT_AT_DESTINATION, UNSPECIFIED. AT_DESTINATION includes entering, "
-                "standing in, acting in, or explicitly being inside DESTINATION "
-                "even if the subject later leaves. NOT_AT_DESTINATION means the "
-                "beat explicitly keeps the subject outside/elsewhere and does not "
-                "place the subject inside. Reaching through an opening while the "
-                "subject's body remains outside is NOT_AT_DESTINATION. UNSPECIFIED "
-                "means the subject's relation to DESTINATION is not established "
-                "clearly enough. Do not decide whether the placement is allowed."
+                render_prompt('beat_destination_presence', 'user', DESTINATION=f'{destination}', SUBJECT=f'{subject}', CANDIDATE_BEAT=str(candidate_beat or ''))
             ),
         },
     ]
@@ -14092,84 +13709,18 @@ def _build_beat_validator_messages(
         ):
             state_effects.append(copy.deepcopy(item))
     system = (
-        "You validate one candidate story beat. Judge meaning, not exact wording. "
-        "Accept reasonable paraphrases and clear semantic implications. Reject "
-        "only clear errors. Return one JSON object with boolean valid and string issue."
+        render_prompt('beat_validator', 'system')
     )
-    user = f"""
-PREVIOUS FINAL BEAT
-{previous_final_beat or "None; this is the first beat."}
-
-CURRENT STATE
-{json.dumps(state, ensure_ascii=False, separators=(",", ":"))}
-
-CURRENT JOB
-{beat_job}
-
-RESERVED FOR LATER — NEVER REQUIRED IN THIS BEAT
-{next_beat_job or "None; this is the final beat."}
-
-STATE EFFECTS IF VALID
-{json.dumps(state_effects, ensure_ascii=False, separators=(",", ":"))}
-
-CANDIDATE BEAT
-{candidate_beat}
-
-CHECKS
-{checks}
-
-Return only {{"valid": true, "issue": ""}} when all checks pass, otherwise
-{{"valid": false, "issue": "short concrete explanation"}}. No extra keys or markdown.
-""".strip()
+    user = render_prompt('beat_validator', 'user', PREVIOUS_FINAL_BEAT=f"{previous_final_beat or 'None; this is the first beat.'}", STATE=f"{json.dumps(state, ensure_ascii=False, separators=(',', ':'))}", BEAT_JOB=f'{beat_job}', NEXT_BEAT_JOB=f"{next_beat_job or 'None; this is the final beat.'}", STATE_EFFECTS=f"{json.dumps(state_effects, ensure_ascii=False, separators=(',', ':'))}", CANDIDATE_BEAT=f'{candidate_beat}', CHECKS=f'{checks}').strip()
     return [
         {"role": "system", "content": system},
         {"role": "user", "content": user},
     ]
 
 
-_BEAT_STORY_VALIDATION_CHECKS = """1. CURRENT JOB is the only required work. Show every assigned action and result
-in THIS beat. PREVIOUS FINAL BEAT or aftermath ("having finished X") cannot
-substitute for performing an assigned action now. Preparation or partial progress
-is insufficient when CURRENT JOB explicitly requires a terminal result. When the
-assigned story event is the visible performance of an activity/process itself
-(reading, inspecting, polishing, watching, walking, working, etc.), showing that
-activity is sufficient unless CURRENT JOB explicitly requires it to finish.
+_BEAT_STORY_VALIDATION_CHECKS = render_prompt('beat_story_validation_checks', 'system')
 
-2. Preserve every required participant and beneficiary role. If CURRENT JOB
-explicitly enumerates distinct participants, recipients, targets, or objects,
-the candidate must preserve each listed identity rather than collapse the list
-into a generic collective label. When immediate receipt is part of the job,
-food/hand-offs must reach the intended recipient; labeling or leaving them
-elsewhere is insufficient. Work made FOR someone needs no delivery unless
-required. Honor explicit later pickup/storage; watching or listening can satisfy
-a performance/lesson role.
-
-4. RESERVED FOR LATER is never required now. Do not complete a distinct later job
-early. Allow preparation belonging to CURRENT JOB and another instance of an
-intentionally repeated job, without prematurely ending the process.
-
-6. Allow harmless staging. Reject details that materially change the assigned
-action, location, outcome, participant treatment, or story meaning. Tools must
-suit their actions unless an unusual capability is established. Do not invent
-harmful treatment of protected/non-hostile participants."""
-
-_BEAT_STATE_VALIDATION_CHECKS = """3. PREVIOUS FINAL BEAT and CURRENT STATE are authoritative history. Apply candidate
-actions in order. Reject clear impossibilities: an object explicitly established
-as absent/destroyed/inaccessible, conflicting locations, unresolved closed
-barriers/containment, or repeating an irreversible action without restoration.
-An ordinary story/staging prop is NOT unavailable merely because CURRENT STATE
-does not list it. Missing state is unknown, not absent.
-
-5. Every listed effect must match the candidate's FINAL state after all actions.
-For set_location(entity, place), that entity must visibly end at/in that place;
-moving someone else there, standing near it, or merely beginning toward it does
-not satisfy the effect. If CURRENT JOB says the actor returns to a location, the
-candidate must actually show that return before ending. Possession is not equipping;
-injury is not death; picked up then set down is not held at the end. For entities
-already in CURRENT STATE or STATE EFFECTS IF VALID, new persistent changes require
-a matching assigned effect. Do not require effects for new incidental entities or
-temporary motion that restores the prior state. Boundary, barrier, door/window,
-and containment changes are intentionally outside this validation phase."""
+_BEAT_STATE_VALIDATION_CHECKS = render_prompt('beat_state_validation_checks', 'system')
 
 
 def build_beat_story_validation_messages(
@@ -14225,54 +13776,16 @@ def build_beat_coherence_validation_messages(
     settings = settings or {}
     state = compact_beat_validation_state(current_state)
     system = (
-        "Validate only physical/causal coherence inside one candidate beat. "
-        "Judge meaning, not exact wording. Return one JSON object with boolean "
-        "valid and string issue."
+        render_prompt('beat_coherence_validation', 'system')
     )
     previous_beat_block = (
         f"PREVIOUS BEAT\n{str(previous_beat).strip()}\n\n"
         if str(previous_beat or "").strip()
         else ""
     )
-    user = f"""
-CURRENT STATE
-{json.dumps(state, ensure_ascii=False, separators=(",", ":"))}
-
-CURRENT JOB
-{beat_job}
-
-{previous_beat_block}CANDIDATE BEAT
-{candidate_beat}
-
-CHECK: WITHIN-BEAT PHYSICAL/CAUSAL COHERENCE ONLY.
-Read CANDIDATE BEAT literally in order and carry each stated result forward.
-- PREVIOUS BEAT, when present, provides immediate context; judge only CANDIDATE BEAT.
-- Reject repeating an irreversible removal or destruction on the same specific
-  target, part, or object unless restoration, regeneration, or reinstallation
-  happens first.
-- A non-terminal injury is not a removal. Different targets or parts are
-  different cases.
-- Reject an ordinary action that makes an entire body/object become a materially
-  different substance or vanish without an established capability or physically
-  plausible cause.
-- Accept explicit magic/technology, restoration, regeneration, and ordinary
-  physical causes that support the result.
-- CURRENT STATE and CURRENT JOB may establish an unusual capability. Do not
-  invent one.
-- Judge only coherence inside this candidate beat. Do not judge source coverage,
-  NEXT JOB ownership, or typed state-effect records.
-
-OUTPUT CONTRACT
-If valid:
-{{"valid": true, "issue": ""}}
-
-If invalid:
-{{"valid": false, "issue": "short concrete explanation"}}
-
-Return exactly one JSON object and no markdown.
-""".strip()
+    user = render_prompt('beat_coherence_validation', 'user', STATE=f"{json.dumps(state, ensure_ascii=False, separators=(',', ':'))}", BEAT_JOB=f'{beat_job}', PREVIOUS_BEAT_BLOCK=f'{previous_beat_block}', CANDIDATE_BEAT=f'{candidate_beat}').strip()
     if settings.get("user_prompt_only"):
-        user = f"{system}\n\n{user}"
+        user = render_prompt('beat_coherence_validation_user_2', 'user', SYSTEM=f'{system}', USER=f'{user}')
         system = ""
     return [
         {"role": "system", "content": system},
@@ -14341,32 +13854,7 @@ def _state_value_text(value):
 
 def _beat_state_contract_prompt():
     """Describe the Python-owned canonical state contract to beat LLM calls."""
-    return """
-PYTHON-OWNED CANONICAL STATE CONTRACT
-The JSON state shown above is a normalized snapshot. Its only top-level state
-roots are `characters`, `environment`, `threats`, `story`, and
-`story_progress`. A beat response must return a NESTED PARTIAL PATCH under
-those roots; omitted fields remain unchanged. Python deep-merges the patch,
-normalizes known fields, resolves the visible labels in the prompt back to
-canonical IDs, and then saves the resulting full snapshot.
-
-Example partial `state_patch` (illustrative; return only facts actually changed
-by this beat):
-{
-  "characters": {"Mara": {"status": "unconscious"}},
-  "environment": {
-    "doors": {"storage door": {"status": "locked"}}
-  }
-}
-
-Do not return a full snapshot, dotted paths, mutation operators, generated
-entity IDs, or Python bookkeeping. Python owns `version`,
-`story_progress.current_macro_phase`, `completed_required_event_ids`,
-`pending_required_event_ids`, `irreversible_states`, `phase_end_states`, and
-`persistent_state_effects`. Those fields must not be invented or rewritten by
-the beat model. An empty `{}` patch is valid when no important persistent fact
-changed.
-""".strip()
+    return render_prompt('beat_state_contract_prompt_section_14344', 'system').strip()
 
 
 def _state_terms(texts):
@@ -15217,8 +14705,7 @@ def _run_forward_beat_validation(
                         history_metadata={**dict(history_metadata or {}),
                             "beat_number": beat_number, "validation_attempt": validation_attempt,
                             "total_segments": int(total_segments)},
-                        instructions="Judge each criterion independently. Extract facts only "
-                        "from the candidate as if accepted; Python discards the patch on rejection.",
+                        instructions=render_prompt('run_forward_beat_validation_instructions_15215', 'system'),
                         feedback=retry_feedback if validation_attempt > 1 else "",
                     )
                     issues = []
@@ -15731,18 +15218,7 @@ def build_beat_arc_plan_messages(
         maximum_outside_beats = int(total_segments) - minimum_sequence_beats
         first_sequence_beat = maximum_outside_beats + 1
         majority_rule = (
-            f"This story says one process is the majority. "
-            f"At least {minimum_sequence_beats} of {int(total_segments)} beats "
-            "must show that process.\n"
-            f"- Beats 1-{maximum_outside_beats} are the only beats available "
-            "before that process.\n"
-            f"- Beat {first_sequence_beat} starts the process.\n"
-            f"- Every beat from {first_sequence_beat} through "
-            f"{int(total_segments)} shows one concrete part of the process.\n"
-            f"- Beat {int(total_segments)} performs the source's final/terminal "
-            "instance and may also show its immediate result.\n"
-            f"- Do not end the process before Beat {int(total_segments)}. "
-            "Preparation does not count as the process."
+            render_prompt('beat_arc_plan_majority_rule_15733', 'user', MINIMUM_SEQUENCE_BEATS=f'{minimum_sequence_beats}', TOTAL_SEGMENTS=f'{int(total_segments)}', MAXIMUM_OUTSIDE_BEATS=f'{maximum_outside_beats}', FIRST_SEQUENCE_BEAT=f'{first_sequence_beat}')
         )
 
     correction_text = (
@@ -15755,70 +15231,12 @@ def build_beat_arc_plan_messages(
         {
             "role": "system",
             "content": (
-                "Create the story arc. Make exactly one event for each beat. "
-                "Keep story order. Do not add story events. Return JSON only."
+                render_prompt('beat_arc_plan', 'system')
             ),
         },
         {
             "role": "user",
-            "content": f"""
-SOURCE STORY
-{story}
-
-CANONICAL CHARACTER FACTS
-{canonical_character_facts}
-
-EXTRA BEAT RULES
-{str(beat_instructions or '').strip() or 'N/A'}
-
-NUMBER OF BEATS
-{int(total_segments)}
-
-REPEATED PROCESS RULE
-{majority_rule}
-
-MAKE THE ARC
-- Make exactly {int(total_segments)} events, one for each beat 1-{int(total_segments)}.
-- Use the SOURCE STORY in order. Do not skip a visible story action.
-- CANONICAL CHARACTER FACTS are authoritative for character identity and appearance.
-- Do not add a new major plot event, character, location, or outcome.
-- Each event is one clip-sized job. Split a long source chain at a natural
-  handoff when possible. Combine only neighboring source actions when needed.
-- If a finite task belongs to one beat, show it finishing in that beat.
-- If the story says an action/process is repeated or ongoing, show one concrete
-  part in each assigned beat. Do not end the whole process early.
-- Keep an explicit calm setup in its own beat before a sudden threat/change
-  when the beat budget allows.
-- Follow explicit words such as majority, most, half, briefly, repeatedly, or
-  throughout. Use different story-allowed instances when a repeated process
-  needs several beats.
-
-STATE EFFECTS
-Every event has state_effects.
-- Add a state effect only for a fact that is still true after the beat.
-- Use [] when the beat creates no persistent fact.
-- set_location: entity = the person/object that moved; value = destination.
-- set_item_state: entity = the item; owner = the person who has it.
-- set_barrier_state: entity = the door/gate/hatch/barrier.
-- set_threat_state: entity = the specific threat or threat group.
-- set_object_state: entity = the object.
-- set_containment: entity = the person/thing; container = the enclosing place.
-- For movement/containment, assign the effect to the person/thing whose FINAL
-  location or containment actually changes. A helper/escort/actor does not move
-  just because they cause someone else to move. If A leads/gets/puts B into X,
-  assign B -> X; assign A -> X only when the source also says A enters/stays in X.
-- set_condition: entity = the thing; value = a persistent visible condition.
-- set_clothing: entity = the wearer; item = the garment.
-- Do not use set_condition for a temporary action or feeling.
-- Clothing must use set_clothing, never set_condition.
-
-OUTPUT
-- Each event contains id, event, beat_number, and state_effects.
-- Do not return phases, dependencies, summaries, or required_end_state.
-  Python adds them.
-{correction_text}
-{phrase_exclusions_text}
-""".strip(),
+            "content": render_prompt('beat_arc_plan', 'user', STORY=f'{story}', CANONICAL_CHARACTER_FACTS=f'{canonical_character_facts}', BEAT_INSTRUCTIONS=f"{str(beat_instructions or '').strip() or 'N/A'}", TOTAL_SEGMENTS=f'{int(total_segments)}', MAJORITY_RULE=f'{majority_rule}', CORRECTION_TEXT=f'{correction_text}', PHRASE_EXCLUSIONS_TEXT=f'{phrase_exclusions_text}').strip(),
         },
     ]
 
@@ -15852,93 +15270,12 @@ def build_macro_arc_validation_messages(
         {
             "role": "system",
             "content": (
-                "Check only whether the proposed chronological event list covers "
-                "the explicit source actions/states without source-order "
-                "contradiction or an unsupported major plot addition. Report only "
-                "the first real blocking issue. Do not critique pacing, bundling, "
-                "detail level, style, or beat allocation. Return JSON only."
+                render_prompt('macro_arc_validation', 'system')
             ),
         },
         {
             "role": "user",
-            "content": f"""
-SOURCE STORY
-{story}
-
-DEFINED SUBJECTS
-{subject_text}
-
-CANONICAL CHARACTER FACTS
-{canonical_character_facts}
-
-EXPLICIT BEAT INSTRUCTIONS
-{str(beat_instructions or '').strip() or 'N/A'}
-
-PROPOSED ARC
-{json.dumps(compact_arc, ensure_ascii=False, separators=(',', ':'))}
-
-Rules:
-- SOURCE COVERAGE FIRST: every explicit visible source action/state must appear
-  in required_events in the same order. Calm/mundane setup still counts.
-- DEFINED SUBJECTS establish identity aliases. Relational wording such as
-  "Amy's kids" may refer to named defined Subjects without repeating their
-  names in every event.
-- Preserve material relational participants and beneficiaries. If the source
-  says an action is done for, with, or to someone, the proposed event must
-  preserve that relationship; "does X for Y" is not fully covered by "does X".
-- Do not require clothing, appearance, names, or other descriptive facts that
-  the source does not provide. Validate source fidelity; do not invent missing
-  source details as requirements.
-- Preserve an explicit ordinary baseline as its own beat before a sudden
-  inciting threat/change when the beat budget permits.
-- Reject unsupported major plot events, characters, locations, outcomes, or
-  contradictions.
-- Adjacent sequential source actions may share one required_event when needed.
-  This is not an error when their source order is preserved inside the event;
-  do not join distant story stages or drop a source action.
-- When the source explicitly describes an extended or repeated process, such
-  as a sequence occupying the majority of the story, multiple beats may
-  continue that same source-authorized process. Do not reject those
-  continuations merely because the source states the repeated process once.
-  Reject only a new major plot, character, location, mechanism, or outcome not
-  authorized by the source.
-- CHECK PERSISTENT STATE COVERAGE: every proposed event must include
-  state_effects. If that same event explicitly establishes a persistent change or
-  result represented by one of the supported typed operations, reject the arc
-  when the matching state_effect is missing. Apply this to location, containment
-  or release, held/equipped objects, barriers, persistent objects, terminal
-  threats, clothing, and persistent environment conditions. Temporary actions,
-  feelings, reactions, cooking, running, or fighting do not require state effects.
-  [] is valid only when the event establishes no supported persistent fact.
-- state_effects must describe only persistent facts directly established by the
-  owning event. Reject inferred/temporary conditions and wrong typed operations.
-  Clothing must use set_clothing, never set_condition.
-  - STATE EFFECT ARGUMENT OWNERSHIP: set_location.entity is the person/object
-  whose location changes and value is the destination; set_item_state.entity is
-  the item and owner is its person; set_barrier_state.entity is the barrier;
-  set_threat_state.entity is the specific threat/group whose lifecycle changes;
-  set_object_state.entity is the object; set_containment.entity is the person or
-  thing being contained/freed and container is the enclosing place. For movement
-  or containment, validate the FINAL-state patient/recipient, not merely the
-  actor causing the motion: if A leads/gets/puts B into X, B may gain the
-  location/containment effect, but A must not unless the source separately says
-  A enters or remains in X;
-  set_condition.entity is the thing with the condition; set_clothing.entity is
-  the wearer and item is the garment. Never put the garment itself in
-  set_clothing.entity.
-- Judge only required_events and state_effects in PROPOSED ARC. Python-owned
-  phase bookkeeping is intentionally not part of semantic validation.
-- Do NOT judge majority/relative-duration allocation in this broad validation
-  call. A separate focused check inside ARC VALIDATE owns that one semantic
-  judgment and Python owns the numeric count. Return majority_checks as [] here.
-- Python already checks JSON shape, phase/beat coverage, IDs, dependency-chain
-  structure, and typed operation syntax.
-
-Return exactly:
-{{"valid":true,"issues":[],"majority_checks":[]}}
-or
-{{"valid":false,"issues":["first blocking issue"],"majority_checks":[]}}
-""".strip(),
+            "content": render_prompt('macro_arc_validation', 'user', STORY=f'{story}', SUBJECT_TEXT=f'{subject_text}', CANONICAL_CHARACTER_FACTS=f'{canonical_character_facts}', BEAT_INSTRUCTIONS=f"{str(beat_instructions or '').strip() or 'N/A'}", COMPACT_ARC=f"{json.dumps(compact_arc, ensure_ascii=False, separators=(',', ':'))}").strip(),
         },
     ]
 
@@ -15960,30 +15297,7 @@ def build_macro_arc_repair_messages(
     )
     latest_sequence_start = maximum_outside_beats + 1
     majority_text = (
-        f"At least {minimum_sequence_beats}/{int(total_segments)} beats must belong "
-        f"to the emphasized sequence; at most {maximum_outside_beats} beats may "
-        f"sit before/outside it, so the first counted beat is Beat "
-        f"{latest_sequence_start}. Use this allocation procedure exactly: "
-        f"(1) Beats 1-{maximum_outside_beats} are the entire outside-sequence budget. "
-        f"(2) Finish ALL pre-sequence setup inside Beats 1-{maximum_outside_beats}. "
-        "Bundle adjacent setup actions at natural handoffs as needed. Do not carry "
-        f"retrieval, equipping, escape, travel, or other pre-sequence setup into Beat "
-        f"{latest_sequence_start}. Beat {latest_sequence_start} begins with the "
-        "emphasized process itself. "
-        f"(3) Every beat from Beat {latest_sequence_start} through Beat "
-        f"{int(total_segments)} MUST materially perform the emphasized process. "
-        f"(4) Put the explicit terminal action plus any immediate resolution in Beat "
-        f"{int(total_segments)} so the final beat still counts. Do not call any "
-        f"earlier instance 'last', 'final', or otherwise terminal; only Beat "
-        f"{int(total_segments)} may own the source's explicit terminal instance. "
-        "(5) If the source authorizes a plural/repeated process, create as many "
-        "distinct ordinary instances of that same process as the counted-beat budget "
-        "requires. Names already present in the rejected ARC are not a source-level "
-        "cap. Never reuse or kill the same instance twice merely to fill beats. "
-        "A beat counts only when the protagonist materially performs the emphasized "
-        "process itself; danger, approach, preparation, retrieval, equipping, or "
-        "other prerequisites do not count by themselves. Preserve source order and "
-        "keep any explicit calm baseline separate from its sudden inciting change."
+        render_prompt('macro_arc_repair_majority_text_15962', 'user', MINIMUM_SEQUENCE_BEATS=f'{minimum_sequence_beats}', TOTAL_SEGMENTS=f'{int(total_segments)}', MAXIMUM_OUTSIDE_BEATS=f'{maximum_outside_beats}', LATEST_SEQUENCE_START=f'{latest_sequence_start}')
         if has_majority_issue
         else "N/A"
     )
@@ -16005,72 +15319,12 @@ def build_macro_arc_repair_messages(
         {
             "role": "system",
             "content": (
-                "Repair the rejected story arc required-event list. Fix the listed "
-                "issue without changing unrelated source meaning. Do not create "
-                "phases or phase ranges. Return JSON only."
+                render_prompt('macro_arc_repair', 'system')
             ),
         },
         {
             "role": "user",
-            "content": f"""
-SOURCE STORY
-{story}
-
-DEFINED SUBJECTS
-{_format_beat_arc_subject_names(subject_information) or 'N/A'}
-
-EXPLICIT BEAT INSTRUCTIONS
-{str(beat_instructions or '').strip() or 'N/A'}
-
-TOTAL BEATS
-{int(total_segments)}
-
-CURRENT ARC
-{json.dumps(compact_arc, ensure_ascii=False, separators=(',', ':'))}
-
-VALIDATOR ISSUE
-{json.dumps([str(issue).strip() for issue in (issues or []) if str(issue).strip()], ensure_ascii=False)}
-
-MAJORITY REPAIR BUDGET
-{majority_text}
-
-Rules:
-- Preserve every explicit source action/state in source order.
-- Keep exactly one required_event per global beat.
-- A finite source activity assigned wholly to one beat must be a complete clip
-  job that reaches a natural visible endpoint; do not reduce it to merely
-  progressive/in-progress wording. The endpoint may state the ordinary result
-  directly implied by completing that activity, but must not add a new plot
-  event or outcome.
-- Split or regroup only adjacent source actions when needed to fix allocation.
-- Preserve an explicit calm baseline before a sudden inciting threat/change.
-- Do not add depends_on bookkeeping; Python assigns the deterministic
-  dependency chain from global beat order.
-- Every event must include state_effects. Preserve/add every supported persistent
-  fact explicitly established by its event; use [] only when there is none.
-  state_effects are only persistent facts directly established by their event.
-  set_condition is not for temporary activity or inferred state.
-- Clothing must use set_clothing; never set_condition.
-- STATE EFFECT ARGUMENT OWNERSHIP: set_location.entity is the person/object
-  whose location changes and value is the destination; set_item_state.entity is
-  the item and owner is its person; set_barrier_state.entity is the barrier;
-  set_threat_state.entity is the specific threat/group whose lifecycle changes;
-  set_object_state.entity is the object; set_containment.entity is the person or
-  thing being contained/freed and container is the enclosing place. For movement
-  or containment, validate the FINAL-state patient/recipient, not merely the
-  actor causing the motion: if A leads/gets/puts B into X, B may gain the
-  location/containment effect, but A must not unless the source separately says
-  A enters or remains in X;
-  set_condition.entity is the thing with the condition; set_clothing.entity is
-  the wearer and item is the garment. Never put the garment itself in
-  set_clothing.entity.
-- Return only the corrected events array with Beats 1-{int(total_segments)}
-  covered exactly once. Do not create phases or phase ranges; Python owns that
-  deterministic bookkeeping.
-
-Return one JSON object with an events array containing exactly
-{int(total_segments)} complete required_event objects.
-""".strip(),
+            "content": render_prompt('macro_arc_repair', 'user', STORY=f'{story}', FORMAT_BEAT_ARC_SUBJECT_NAMES=f"{_format_beat_arc_subject_names(subject_information) or 'N/A'}", BEAT_INSTRUCTIONS=f"{str(beat_instructions or '').strip() or 'N/A'}", TOTAL_SEGMENTS=f'{int(total_segments)}', COMPACT_ARC=f"{json.dumps(compact_arc, ensure_ascii=False, separators=(',', ':'))}", ISSUE=f'{json.dumps([str(issue).strip() for issue in issues or [] if str(issue).strip()], ensure_ascii=False)}', MAJORITY_TEXT=f'{majority_text}').strip(),
         },
     ]
 
@@ -16150,44 +15404,12 @@ def build_macro_arc_majority_tail_repair_messages(
         {
             "role": "system",
             "content": (
-                "Repair only the final two required events of an existing story "
-                "arc. Preserve the fixed prefix and return JSON only."
+                render_prompt('macro_arc_majority_tail_repair', 'system')
             ),
         },
         {
             "role": "user",
-            "content": f"""
-MAJORITY SOURCE REQUIREMENT
-{repair_spec["source_requirement"]}
-
-DEFINED SUBJECTS
-{subject_text}
-
-FIXED PRIOR EVENT
-{json.dumps(prior, ensure_ascii=False, separators=(',', ':')) if prior else 'N/A'}
-
-CURRENT FINAL TWO EVENTS
-{json.dumps([penultimate, final], ensure_ascii=False, separators=(',', ':'))}
-
-PROBLEM
-The emphasized sequence is one beat short of a strict majority because the
-final global beat is resolution-only.
-
-Rewrite ONLY Beats {total_segments - 1}-{total_segments}:
-- Beat {total_segments - 1} must remain inside the already-active emphasized
-  sequence but must NOT complete its terminal result yet.
-- Beat {total_segments} must complete the terminal emphasized action AND include
-  the immediate resolution already assigned to the current final event.
-- Preserve source order, event IDs, beat numbers, and depends_on exactly.
-- Preserve the same persistent state_effects across these two events. Move an
-  existing effect to the event that now establishes it, but do not add or drop
-  any persistent fact.
-- Do not add a new major plot, character, location, mechanism, or outcome.
-- Keep each event concise.
-
-Return exactly one object with an "events" array containing those two complete
-required_event objects.
-""".strip(),
+            "content": render_prompt('macro_arc_majority_tail_repair', 'user', REPAIR_SPEC=f"{repair_spec['source_requirement']}", SUBJECT_TEXT=f'{subject_text}', PRIOR=f"{(json.dumps(prior, ensure_ascii=False, separators=(',', ':')) if prior else 'N/A')}", PENULTIMATE=f"{json.dumps([penultimate, final], ensure_ascii=False, separators=(',', ':'))}", TOTAL_SEGMENTS=f'{total_segments - 1}', TOTAL_SEGMENTS_2=f'{total_segments}').strip(),
         },
     ]
 
@@ -16754,53 +15976,12 @@ def build_macro_arc_majority_evidence_messages(story, macro_arc):
         {
             "role": "system",
             "content": (
-                "You perform one focused semantic judgment inside ARC VALIDATE: "
-                "classify which exact beat numbers materially belong to each "
-                "explicit source majority sequence. Do not judge any other arc "
-                "property. Return one JSON object only."
+                render_prompt('macro_arc_majority_evidence', 'system')
             ),
         },
         {
             "role": "user",
-            "content": f"""
-SOURCE STORY
---- STORY START ---
-{story}
---- STORY END ---
-
-ARC REQUIRED EVENTS BY BEAT
-{beats_text}
-
-CLASSIFICATION RULE
-For every explicit SOURCE STORY statement containing the word "majority", return
-one majority_checks entry.
-
-Judge EACH beat independently. matching_beats may contain only beat numbers whose
-required event materially belongs to the ALREADY-ACTIVE emphasized sequence.
-
-- Standalone setup, escape, retrieval, equipping, travel, or preparation BEFORE
-  the emphasized process begins does NOT belong.
-- A beat containing a terminal emphasized action DOES belong even when it also
-  contains immediate aftermath/resolution. For example, "kills the last zombie
-  and then reunites with the kids" belongs because the emphasized process is
-  still being completed in that beat.
-- Do not require every word/action in a qualifying beat to be part of the
-  emphasized sequence; the beat must materially perform, continue, oppose, or
-  complete that already-active process.
-- Attacks, counterattacks, reversals, setbacks, weapon transitions AFTER the
-  emphasized conflict/process has begun, continued action, and terminal results
-  may belong when they materially continue the emphasized sequence.
-- Do not count a beat merely because it enables the process later.
-- Ignore phase labels and phase summaries.
-
-Do NOT decide whether the numeric majority threshold passes. Python owns the
-total beat count and will compare the returned matching_beats against it.
-
-Return exactly:
-{{"majority_checks": [
-  {{"source_requirement": "the source majority statement", "matching_beats": [1]}}
-]}}
-""".strip(),
+            "content": render_prompt('macro_arc_majority_evidence', 'user', STORY=f'{story}', BEATS_TEXT=f'{beats_text}').strip(),
         },
     ]
 
@@ -17179,83 +16360,12 @@ def build_source_unit_state_effect_messages(
         {
             "role": "system",
             "content": (
-                "Extract explicit persistent post-unit state only. Never infer "
-                "a state from activity. Return JSON only."
+                render_prompt('source_unit_state_effect', 'system')
             ),
         },
         {
             "role": "user",
-            "content": f"""
-SOURCE UNIT:
-{str(source_unit_text or '').strip()}
-
-PREVIOUS SOURCE CONTEXT — REFERENCE ONLY:
-{str(reference_context or 'N/A').strip()}
-
-DEFINED SUBJECTS:
-{subject_text}
-
-Extract only persistent post-unit facts explicitly established by SOURCE UNIT.
-Use PREVIOUS SOURCE CONTEXT only to resolve pronouns or anaphoric references in
-SOURCE UNIT such as "she", "it", "them", "the weapons", "the tools", or similar
-references. Never extract a state merely because it appears in PREVIOUS SOURCE
-CONTEXT.
-Activity alone never creates state. Do not infer results from testing, using,
-handling, replacing, attacking, moving through, or other ordinary actions unless
-SOURCE UNIT explicitly states the post-state.
-Do not invent synonyms, destinations, entity names, conditions, or object quality.
-
-Apply these rules in order:
-1. set_location only when SOURCE UNIT explicitly puts an entity at/in/to a named
-   destination. Do not use it for "out of X" when no destination is named.
-2. set_item_state only for explicit possession/equipment results: stored, held,
-   equipped, dropped, or lost. Item-state meanings are exact: held = physically
-   in a hand; equipped = worn/holstered/sheathed/slung on the person and NOT in
-   a hand; stored = put away and not ready in-hand. When SOURCE UNIT says an
-   anaphoric group such as "the weapons", use PREVIOUS SOURCE CONTEXT to resolve
-   the named items, then emit one effect per resolved item.
-3. set_barrier_state only for an explicitly named barrier explicitly opened,
-   closed, locked, unlocked, blocked, broken, or destroyed.
-4. set_threat_state for an explicit threat lifecycle/result: active,
-   incapacitated, dead, removed, or cleared. When SOURCE UNIT introduces a
-   threat as currently present/attacking and you emit set_location for that
-   threat, also emit set_threat_state=active so the entity has a typed threat
-   identity. Do not emit active merely because an already-known threat is
-   mentioned. Ongoing attacking/fighting alone does not otherwise create a
-   new persistent effect.
-5. set_object_state only when SOURCE UNIT explicitly states the object's
-   resulting state as intact, damaged, destroyed, active, inactive, or used.
-   Merely testing/using/replacing an object is not enough.
-6. For movement/containment, assign state to the entity whose FINAL place
-   actually changes, not to the actor/helper causing the movement. If A leads,
-   rushes, gets, puts, sends, guides, carries, or moves B into X, emit B -> X
-   only. Do NOT emit A -> X unless SOURCE UNIT separately says A also enters or
-   remains in X. Example: "A gets B inside the shelter, then locks the door"
-   means B is inside/contained; A is not inside merely because A performed the
-   action. When the moved entity is explicitly put into/inside a named enclosed
-   place, emit BOTH set_location to that place and set_containment=contained.
-   When SOURCE UNIT explicitly lets/removes an entity out of that named place,
-   emit set_containment=free and do not invent a new location. "A retrieves B
-   from X" names the origin X, not a destination; never emit B -> A or use the
-   helper/actor as a location when no destination is explicitly named.
-7. set_condition only for an explicit persistent visible condition stated after
-   the action; copy the condition wording from SOURCE UNIT.
-8. set_clothing only for explicitly worn clothing.
-
-Each state_effect is ONE operation object. Never combine multiple operations in
-one object. Use only these exact shapes:
-- {{"op":"set_location","entity":"...","value":"..."}}
-- {{"op":"set_item_state","entity":"...","owner":"...","value":"stored|held|equipped|dropped|lost"}}
-- {{"op":"set_barrier_state","entity":"...","value":"open|closed|locked|unlocked|blocked|broken|destroyed"}}
-- {{"op":"set_threat_state","entity":"...","value":"active|incapacitated|dead|removed|cleared"}}
-- {{"op":"set_object_state","entity":"...","value":"intact|damaged|destroyed|active|inactive|used"}}
-- {{"op":"set_containment","entity":"...","container":"...","value":"contained|free"}}
-- {{"op":"set_condition","entity":"...","value":"..."}}
-- {{"op":"set_clothing","entity":"...","slot":"upper|lower","item":"...","damage":"none|damaged|destroyed"}}
-
-Return one JSON object with exactly one key: state_effects.
-Use an empty state_effects array when no rule applies.
-""".strip(),
+            "content": render_prompt('source_unit_state_effect', 'user', SOURCE_UNIT_TEXT=f"{str(source_unit_text or '').strip()}", REFERENCE_CONTEXT=f"{str(reference_context or 'N/A').strip()}", SUBJECT_TEXT=f'{subject_text}').strip(),
         },
     ]
 
@@ -17390,9 +16500,7 @@ def extract_source_span_state_effects(
             )
             if last_error is not None:
                 messages[-1]["content"] += (
-                    "\n\nCORRECTION: Your previous state extraction was invalid. "
-                    + str(last_error)
-                    + "\nReturn the corrected typed state_effects only."
+                    render_prompt('extract_source_span_state_effects_content_append_17392', 'user', LAST_ERROR=str(last_error))
                 )
             raw = llm_request(
                 messages,
@@ -17756,21 +16864,14 @@ def format_phrase_exclusions_section(phrase_exclusions, output_label="BEATS"):
         return ""
     output_label = " ".join(str(output_label or "OUTPUT").split()).upper()
     output_instruction = (
-        "Do not use any of the following words or phrases in any beat."
+        render_prompt('format_phrase_exclusions_section_output_instruction_17758', 'user')
         if output_label == "BEATS"
         else (
-            "Do not use any of the following words or phrases in the "
-            f"{output_label.lower()}."
+            render_prompt('format_phrase_exclusions_section_output_instruction_17758_alt', 'user', OUTPUT_LABEL=f'{output_label.lower()}')
         )
     )
     return (
-        f"\n\nWORDS AND PHRASES NOT ALLOWED IN {output_label}\n"
-        f"{output_instruction} "
-        "Matching is case-insensitive and applies to complete words or phrases:\n"
-        + "\n".join(
-            f"- {json.dumps(value, ensure_ascii=False)}"
-            for value in exclusions
-        )
+        render_prompt('format_phrase_exclusions_section_section_17766', 'user', OUTPUT_LABEL=f'{output_label}', OUTPUT_INSTRUCTION=f'{output_instruction}', VALUE='\n'.join((f'- {json.dumps(value, ensure_ascii=False)}' for value in exclusions)))
     )
 
 
@@ -17849,40 +16950,12 @@ APPLICABLE MACRO PHASE
         {
             "role": "system",
             "content": (
-                "You verify an already-proposed blocking issue. Do not invent "
-                "off-screen actions, movements, object handling, entrances, exits, "
-                "room layouts, hidden subjects, causes, repairs, or other "
-                "explanations. A physical or persistent state explicitly established "
-                "by a supplied beat remains true until another supplied beat "
-                "explicitly changes it. For adjacent continuity, a missing transition "
-                "remains missing unless Beat N or Beat N+1 actually describes it. "
-                "Physical plausibility alone does not resolve a continuity gap. "
-                "Do not justify DISCARD using could have, may have, might have, "
-                "possibly, implied off-screen, or equivalent speculation. Return BLOCK "
-                "when the supplied evidence directly establishes the violation. "
-                "Return DISCARD only when the proposed issue depends on an unsupported "
-                "assumption or misreads the supplied beats. Do not find new issues. "
-                "Return a compact JSON object."
+                render_prompt('candidate_blocker_verification', 'system')
             ),
         },
         {
             "role": "user",
-            "content": f"""
-ISSUE ID: {issue_id}
-PROPOSED BLOCKER
-{json.dumps(issue, ensure_ascii=False, indent=2)}
-
-RELEVANT BEATS
-{relevant_beats}
-{source_context}
-
-Check only this proposed issue. For an adjacent physical issue compare Beat N's
-established end state with Beat N+1; an explicit transition performed in Beat
-N+1 or an explicitly unfinished action is valid. For source/state issues, use
-only the supplied requirement and context. Do not infer unstated facts.
-
-Return {{"decision": "BLOCK" or "DISCARD", "reason": "..."}}.
-""".strip(),
+            "content": render_prompt('candidate_blocker_verification', 'user', ISSUE_ID=f'{issue_id}', ISSUE=f'{json.dumps(issue, ensure_ascii=False, indent=2)}', RELEVANT_BEATS=f'{relevant_beats}', SOURCE_CONTEXT=f'{source_context}').strip(),
         },
     ]
 
@@ -18035,25 +17108,13 @@ def build_candidate_blocker_verification_batch_messages(
         {
             "role": "system",
             "content": (
-                "You verify proposed beat-plan blocking issues. For each issue, "
-                "return BLOCK only when the supplied evidence directly establishes "
-                "the violation. Do not invent off-screen actions, movements, hidden "
-                "causes, room layouts, object handling, entrances, exits, or other "
-                "explanations. A supplied physical or persistent state remains true "
-                "until a supplied beat explicitly changes it. Physical plausibility "
-                "alone does not resolve a missing transition. Return DISCARD only "
-                "when the proposed issue depends on an unsupported assumption or "
-                "misreads the supplied evidence. Do not find new issues. Return a "
-                "JSON object with one result for every requested issue ID."
+                render_prompt('candidate_blocker_verification_batch', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "CHECK ONLY THESE PROPOSED ISSUES\n\n"
-                + "\n\n".join(contexts)
-                + "\n\nReturn exactly one result for each issue ID. Each result must contain "
-                "issue_id, decision (BLOCK or DISCARD), and a concise reason."
+                render_prompt('candidate_blocker_verification_batch', 'user', CONTEXTS='\n\n'.join(contexts))
             ),
         },
     ]
@@ -18244,41 +17305,12 @@ def build_blocker_localization_messages(issue, beats, macro_arc=None):
         {
             "role": "system",
             "content": (
-                "You localize a confirmed beat-plan failure. Choose the smallest "
-                "contiguous beat range that can be rewritten to fix the supplied "
-                "problem while preserving valid earlier beats. Do not find new "
-                "problems. Do not rewrite beats. Return only a JSON object."
+                render_prompt('blocker_localization', 'system')
             ),
         },
         {
             "role": "user",
-            "content": f"""
-ISSUE TYPE
-{issue.get('type', '')}
-
-PROBLEM
-{issue.get('problem', '')}
-
-SOURCE REQUIREMENT
-{issue.get('source_requirement', '')}
-
-APPLICABLE MACRO PHASE
-{json.dumps(phase, ensure_ascii=False) if phase else 'N/A'}
-
-ORIGINAL FAILING RANGE
-Beats {original_start}-{original_end}
-
-BEATS IN THAT RANGE
-{_numbered_beat_range(beats, original_start, original_end)}
-
-Choose the smallest repairable range inside Beats {original_start}-{original_end}.
-For a phase required-end-state failure, prefer the latest capable beats. For a
-missing prerequisite, target the first illegal-use beat and include a preceding
-beat only when necessary. For a missing source event, use the smallest location
-in the correct source order. For a persistent-state conflict, target the first
-contradictory beat unless a slightly wider range preserves action continuity.
-Return {{"beat_start": {original_start}, "beat_end": {original_end}}} with your chosen range.
-""".strip(),
+            "content": render_prompt('blocker_localization', 'user', ISSUE=f"{issue.get('type', '')}", ISSUE_2=f"{issue.get('problem', '')}", ISSUE_3=f"{issue.get('source_requirement', '')}", PHASE=f"{(json.dumps(phase, ensure_ascii=False) if phase else 'N/A')}", ORIGINAL_START=f'{original_start}', ORIGINAL_END=f'{original_end}', NUMBERED_BEAT_RANGE=f'{_numbered_beat_range(beats, original_start, original_end)}').strip(),
         },
     ]
 
@@ -18298,32 +17330,9 @@ def build_adjacent_continuity_audit_messages(beats):
         raise ValueError("Adjacent continuity audit requires at least one beat.")
     return [
         {"role": "system", "content": (
-            "You are a conservative adjacent-beat continuity auditor. Check only "
-            "physical and chronological continuity between consecutive beats. "
-            "Flag only definite failures. Do not judge story fidelity, pacing, "
-            "style, or screenplay quality. Return a JSON object."
+            render_prompt('adjacent_continuity_audit', 'system')
         )},
-        {"role": "user", "content": f"""
-Audit every adjacent Beat N -> Beat N+1 pair in the complete plan. Flag the
-later beat only when it assumes a physical state that Beat N did not establish
-and Beat N+1 does not explicitly create.
-
-Check only location, entry/exit, doors and barriers, held or possessed objects,
-important spatial relationships, persistent physical condition, and completed
-versus unfinished actions. Beat N+1 may explicitly perform the transition.
-An unfinished action may continue normally when explicitly unfinished. Explicitly
-unfinished movement may continue normally. Do not invent off-screen
-transitions. Do not judge source fidelity, story quality, pacing, style,
-dialogue, or camera work.
-
-For every definite issue return beat (the later beat number),
-end_state_before, opening_state_after, and missing_transition.
-
-BEATS
-{chr(10).join(f"Beat {number}: {beat}" for number, beat in enumerate(beats, start=1))}
-
-Return only {{"valid": true, "issues": []}} or the same object with issues.
-""".strip()},
+        {"role": "user", "content": render_prompt('adjacent_continuity_audit', 'user', CHR=f"{chr(10).join((f'Beat {number}: {beat}' for number, beat in enumerate(beats, start=1)))}").strip()},
     ]
 
 
@@ -18384,47 +17393,9 @@ def parse_adjacent_continuity_audit(raw_result, total_segments, formatter=None, 
 def build_global_fidelity_audit_messages(story, beats, macro_arc, beat_instructions=""):
     return [
         {"role": "system", "content": (
-            "You are a conservative story-beat fidelity auditor. Check only "
-            "required events, source order, prerequisites, definitive persistent "
-            "story states, phase required_end_state, and major concrete source "
-            "contradictions. Do not audit adjacent physical movement; another "
-            "auditor handles it. Flag only definite failures. Return a JSON object."
+            render_prompt('global_fidelity_audit', 'system')
         )},
-        {"role": "user", "content": f"""
-Audit this complete {len(beats)}-beat plan.
-
-For each macro phase:
-1. Confirm every required_event occurs visibly in that phase.
-2. Confirm required_events occur in listed source order.
-3. Confirm required props, states, and results are not used before they are
-   established.
-4. Confirm definitive persistent states are not later contradicted without an
-   explicit authorized event.
-5. Confirm required_end_state is true by the phase's final beat.
-
-Also flag a major concrete event that clearly contradicts SOURCE STORY. Do not
-judge style, pacing, camera work, exact choreography, ordinary connective
-movement, or optional detail. Do not audit ordinary adjacent movement. Do not
-re-evaluate macro-arc fidelity or suggest
-repair strategy. Explicitly test every phase required_end_state against the
-beats through that phase's final beat. Flag only definite failures.
-
-SOURCE STORY
-{story}
-
-EXPLICIT BEAT INSTRUCTIONS
-{beat_instructions or 'N/A'}
-
-MACRO STORY ARC WITH REQUIRED EVENTS
-{json.dumps(macro_arc, ensure_ascii=False, indent=2)}
-
-COMPLETE NUMBERED BEAT PLAN
-{chr(10).join(f"Beat {number}: {beat}" for number, beat in enumerate(beats, start=1))}
-
-Return only valid=true with an empty issues array, or definite blocking issues
-with beat_start, beat_end, type, requirement, and problem. Prefer direct
-required-event references such as "E4: the operator retrieves the scanner."
-""".strip()},
+        {"role": "user", "content": render_prompt('global_fidelity_audit', 'user', BEATS=f'{len(beats)}', STORY=f'{story}', BEAT_INSTRUCTIONS=f"{beat_instructions or 'N/A'}", MACRO_ARC=f'{json.dumps(macro_arc, ensure_ascii=False, indent=2)}', CHR=f"{chr(10).join((f'Beat {number}: {beat}' for number, beat in enumerate(beats, start=1)))}").strip()},
     ]
 
 
@@ -18855,47 +17826,12 @@ def build_beat_generation_messages(
         {
             "role": "system",
             "content": (
-                "Write the requested video beats from the assigned events. "
-                "One beat is one executable clip job. Return JSON only."
+                render_prompt('beat_generation', 'system')
             ),
         },
         {
             "role": "user",
-            "content": f"""SOURCE FILM
-{source_film}
-
-KNOWN SUBJECTS
-{subject_text}
-
-CHARACTER FACTS
-{character_facts}
-
-ASSIGNED EVENTS {batch_start}-{batch_end}
-{parsed_events}{previous_block}
-
-WRITE {batch_size} BEATS
-
-Write one beat for each ASSIGNED EVENT.
-SOURCE FILM gives context. The ASSIGNED EVENT says what happens in this beat.
-
-CHARACTER FACTS gives context, don't state them unless something changes in the beats. Example: "Lily's dress tore."
-Use CHARACTER FACTS for character identity and appearance if SOURCE FILM differs.
-Do not pull a later story action into this beat.
-Keep the same physical action and participant roles. Do not replace the
-required action with a different action.
-Finish a finite task in the same beat. Show the task happening and then
-finishing; do not show only the work in progress or only the after-state.
-If PREVIOUS BEAT is present, continue from it without repeating it.
-If adjacent beats use the same repeated/ongoing process, show a different story-compatible instance in this beat. Do not say last, final, every, all, or finished unless this ASSIGNED EVENT is the terminal instance.
-Be creative where needed, but do not add a new major plot event or outcome.
-Use one to two concise sentence(s) per beat.
-Keep spatial awareness at all times.
-Avoid pronouns, use names. Example: "Jeff brought Frank and Bill to the field and left Frank and Bill there as he left."
-{supplemental_text}
-
-RETURN
-{response_shape}
-""".strip(),
+            "content": render_prompt('beat_generation', 'user', SOURCE_FILM=f'{source_film}', SUBJECT_TEXT=f'{subject_text}', CHARACTER_FACTS=f'{character_facts}', BATCH_START=f'{batch_start}', BATCH_END=f'{batch_end}', PARSED_EVENTS=f'{parsed_events}', PREVIOUS_BLOCK=f'{previous_block}', BATCH_SIZE=f'{batch_size}', SUPPLEMENTAL_TEXT=f'{supplemental_text}', RESPONSE_SHAPE=f'{response_shape}').strip(),
         },
     ]
 
@@ -19620,9 +18556,9 @@ def build_story_expansion_messages(summary, duration_seconds, total_segments=Non
     """Build the film-ready prose pass that expands story.txt into continuous prose."""
     duration_seconds = float(duration_seconds)
     beat_support_rule = (
-        f"Write enough concrete sequential action to support {int(total_segments)} distinct film beats."
+        render_prompt('story_expansion_beat_support_rule_19622', 'user', TOTAL_SEGMENTS=f'{int(total_segments)}')
         if total_segments is not None
-        else "Write enough concrete sequential action to support the later film-beat conversion."
+        else render_prompt('story_expansion_beat_support_rule_19622_alt', 'user')
     )
     duration_text = (
         str(int(duration_seconds))
@@ -19633,32 +18569,12 @@ def build_story_expansion_messages(summary, duration_seconds, total_segments=Non
         {
             "role": "system",
             "content": (
-                "Write a short, film-ready story from the supplied summary. "
-                "Use concrete, literal, physically unambiguous prose while preserving "
-                "the summary's genre and tone."
+                render_prompt('story_expansion', 'system')
             ),
         },
         {
             "role": "user",
-            "content": f"""SUMMARY
-{str(summary or "").strip()}
-
-The entire story must be able to take place within a {duration_text}-second timeframe.
-
-Preserve every explicit event and outcome in the summary in the same order.
-Every explicit event in the summary must happen visibly in the story. Do not
-compress, imply, or skip an explicit transition. If a character moves from one
-location to another, write the movement clearly enough that the character's
-location is unambiguous. Describe physical actions literally: make attachment,
-movement, action targets, containers, and destinations explicit. Avoid poetic or
-figurative wording when it could change how an action or object is visualized.
-{beat_support_rule}
-You may add connective staging and concrete detail, but do not add a new major
-plot event, outcome, or named character.
-The source's final explicit event must also be the expanded story's final event.
-Do not continue past it with a new destination, containment, escape, surviving
-threat, resolution, or aftermath.
-Write one continuous story, not an outline, beat list, screenplay, or analysis.""".strip(),
+            "content": render_prompt('story_expansion', 'user', SUMMARY=f"{str(summary or '').strip()}", DURATION_TEXT=f'{duration_text}', BEAT_SUPPORT_RULE=f'{beat_support_rule}').strip(),
         },
     ]
 
@@ -19713,23 +18629,13 @@ def build_story_location_messages(expanded_story):
         {
             "role": "system",
             "content": (
-                "Extract only two location facts from the complete expanded story. "
-                "overall_location is the broadest useful physical setting that "
-                "contains most of the story. starting_location is the physical place "
-                "where the main character begins the story. Use concise natural-"
-                "language place phrases. Do not invent a proper name, room, building, "
-                "town, region, or world that the story does not establish. "
-                "starting_location must be phrased so it can follow the words "
-                "'The scene starts in'. If no broader setting is established, use "
-                "the most specific supported enclosing location. Return JSON only."
+                render_prompt('story_location', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "EXPANDED STORY\n"
-                f"{str(expanded_story or '').strip()}\n\n"
-                "Return exactly overall_location and starting_location."
+                render_prompt('story_location', 'user', EXPANDED_STORY=f"{str(expanded_story or '').strip()}")
             ),
         },
     ]
@@ -19753,23 +18659,13 @@ def build_initial_location_subjects_messages(possible_subjects, beat_text):
         {
             "role": "system",
             "content": (
-                "Your job is to examine a STORY BEAT.  Each POSSIBLE SUBJECT that appears in that beat, you need to validate two things:\n"
-                "Are they entering the scene: walked in, opened the door and entered, etc., making present = false.\n"
-                "OR\n"
-                "Are they performing an action while already in the scene: picked up a cup, kicked the wall, etc., making present=true.\n\n"
-                "Use the above determination to determine if they were present in the scene before this story beat or not.\n\n"
-                "- if the POSSIBLE SUBJECT isn't referenced at all, don't return it.\n"
-                "- Return each entry with exactly the keys subject (name only), present (JSON boolean), and reason (one sentence). Use reason, not reasoning.\n"
-                "- Return a JSON array of Subjects."
+                render_prompt('initial_location_subjects', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "POSSIBLE SUBJECTS\n"
-                + ", ".join(subject_names)
-                + "\n\nSTORY BEAT\n"
-                + str(beat_text or "").strip()
+                render_prompt('initial_location_subjects', 'user', SUBJECT_NAMES=', '.join(subject_names), BEAT_TEXT=str(beat_text or '').strip())
             ),
         },
     ]
@@ -19926,8 +18822,7 @@ def extract_initial_location_subjects(
             messages = [dict(message) for message in base_messages]
             if last_error is not None:
                 messages[-1]["content"] += (
-                    "\n\nCorrect the previous response: " + str(last_error)
-                    + "\nReturn only the JSON array with subject, present, reason."
+                    render_prompt('extract_initial_location_subjects_content_append_19928', 'user', LAST_ERROR=str(last_error))
                 )
             try:
                 raw = llm_request(
@@ -20217,38 +19112,13 @@ def build_static_setting_extraction_messages(
         {
             "role": "system",
             "content": (
-                "Extract a concise static setting description for a video location "
-                "reference. Use only facts the story actually presents as description "
-                "of the place itself: architecture, terrain, broad room layout, fixed "
-                "fixtures, entrances, surfaces, and persistent lighting sources. Exclude "
-                "characters, creatures, character actions, dialogue, plot events, held "
-                "props, and objects/furniture mentioned only because a later action "
-                "uses or introduces them. Do not promote every story prop into the "
-                "global setting. Relative action wording is not proof of distinct static "
-                "architecture: labels such as front/back/side door or left/right table "
-                "should be kept only when the story clearly establishes multiple distinct "
-                "instances or that relative identity is itself a persistent architectural "
-                "fact. When only one instance is established, describe it generically "
-                "(for example, entrance door rather than back door). Do not invent details. "
-                "Respect the supplied visual style when choosing concise appearance "
-                "language, but do not let style add or alter setting facts. Preserve any "
-                "explicit historical period, culture, or genre in the story or overall "
-                "location (for example, medieval or fantasy) as a mandatory visual cue; "
-                "do not reduce a medieval-fantasy tavern to a period-neutral tavern. If the "
-                "story gives only a broad setting, return that broad setting with its stated "
-                "period/genre and let the video model design unspecified details. Return JSON only."
+                render_prompt('static_setting_extraction', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "VISUAL STYLE\n"
-                f"{visual_style}\n\n"
-                "OVERALL LOCATION\n"
-                f"{str(overall_location or '').strip()}\n\n"
-                "EXPANDED STORY\n"
-                f"{str(expanded_story or '').strip()}\n\n"
-                "Return exactly setting_description."
+                render_prompt('static_setting_extraction', 'user', VISUAL_STYLE=f'{visual_style}', OVERALL_LOCATION=f"{str(overall_location or '').strip()}", EXPANDED_STORY=f"{str(expanded_story or '').strip()}")
             ),
         },
     ]
@@ -20352,17 +19222,7 @@ def build_story_setting_spatial_refinement_messages(location):
         {
             "role": "system",
             "content": (
-                "Refine this description to be spatially compliant.\n"
-                "- use east/west/north/south.\n"
-                "- if it is an interior, define anchor objects first, such as doors "
-                "or large objects, if exterior, use houses or other large landmarks.\n"
-                "- Define the size of the overall space and sizes of the objects.\n"
-                "- Make sure nothing is overlapping and everything is accessible "
-                "(especially doors).\n"
-                "- Preserve every stated historical period, culture, and genre cue exactly; "
-                "spatial refinement must not turn a medieval/fantasy place into a modern or "
-                "period-neutral one.\n"
-                "- Return plain text, no tables or JSON."
+                render_prompt('story_setting_spatial_refinement', 'system')
             ),
         },
         {
@@ -20431,65 +19291,13 @@ def build_story_setting_description_messages(spatial_location, static_setting=""
         {
             "role": "system",
             "content": (
-                "Describe this location spatially in detail; describe ALL objects.\n"
-                "- Define anchors, such as doors for interiors or buildings for exteriors.\n"
-                "- Do not include exact coordinates, but use references to anchors and "
-                "north/south/east/west instead.  If interior, use west wall, east wall, "
-                "etc. For exteriors, use east_side, west_side, etc.\n"
-                "- Return a spatial description of the specified area only.\n"
-                "- Keep it literal without embellishment.\n"
-                "- For each anchor and object, add world_state_role with one of "
-                "fixture, support, fixture_support, or untracked, and mobility with "
-                "movable, fixed, or unknown. Use untracked for ordinary scene nouns; "
-                "only identify persistent fixtures/supports needed for cross-segment "
-                "state reasoning. Anchors are fixed fixtures unless clearly movable. "
-                "Do not create IDs.\n"
-                "- Preserve any historical period, culture, and genre in STATIC SETTING "
-                "FACTS and SPATIAL REFINEMENT in both the JSON location name/description "
-                "and the final text description. Treat those cues as visual constraints; "
-                "a stated medieval fantasy tavern must read visibly medieval and fantasy, "
-                "not modern or period-neutral.\n"
-                "- Make the format:\n"
-                "Location: [location]\n"
-                "[JSON representation]\n"
-                "[Text description based on JSON]\n\n"
-                "JSON format:\n"
-                "{\n"
-                "  \"location\": {\n"
-                "    \"name\": \"[name]\",\n"
-                "    ...\n"
-                "  },\n"
-                "  \"anchors\": [\n"
-                "    { \"name\": \"entrance\", \"type\": \"door\", "
-                "\"wall\": \"west\", \"world_state_role\": \"fixture\", "
-                "\"mobility\": \"fixed\" },\n"
-                "    { \"name\": \"city hall\", \"type\": \"building\", "
-                "\"location\": \"east\", \"world_state_role\": \"fixture\", "
-                "\"mobility\": \"fixed\" }\n"
-                "  ],\n"
-                "  \"objects\": [\n"
-                "    {\n"
-                "      \"name\": \"sign post\",\n"
-                "      \"type\": \"wooden sign\",\n"
-                "      \"near\": [\"hearth\", \"barrel\"],\n"
-                "      \"world_state_role\": \"untracked\",\n"
-                "      \"mobility\": \"unknown\",\n"
-                "      ...\n"
-                "    },\n"
-                "    ...\n"
-                "  ]\n"
-                "}"
+                render_prompt('story_setting_description', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "STATIC SETTING FACTS\n"
-                + str(static_setting or "").strip()
-                + "\n\nSPATIAL REFINEMENT\n"
-                + str(spatial_location or "").strip()
-                + "\n\nReturn all three required parts: Location line, valid "
-                  "double-quoted JSON, then plain-text description based on that JSON."
+                render_prompt('story_setting_description', 'user', STATIC_SETTING=str(static_setting or '').strip(), SPATIAL_LOCATION=str(spatial_location or '').strip())
             ),
         },
     ]
@@ -20610,10 +19418,7 @@ def extract_story_setting_description(
         messages = [dict(message) for message in base_messages]
         if attempt > 1:
             messages[-1]["content"] += (
-                "\n\nRETRY: The previous response could not be parsed. Preserve the "
-                "same setting facts. Return exactly: one Location: line, one valid JSON "
-                "object using double quotes with location/anchors/objects, then a plain-"
-                "text location description derived from that JSON."
+                render_prompt('extract_story_setting_description_content_append_20612', 'user')
             )
         try:
             raw = llm_request(
@@ -20672,42 +19477,12 @@ def build_story_to_beats_messages(
         {
             "role": "system",
             "content": (
-                "You are a screenplay writer that converts stories into films using a summary as a final guide. "
-                f"Read the provided story and convert it into {int(total_segments)} "
-                "distinct, concise film beats. Keep each beat one sentence and "
-                "maintain continuity and spatial awareness throughout the beats. "
-                "Preserve explicit source enumerations of distinct participants, "
-                "recipients, targets, or objects; do not replace a stated list with "
-                "a generic collective label when those listed identities matter on "
-                "screen. One beat MUST lead logically into another. No teleporting: if a "
-                "character moves, that movement has to be in the beat text. "
-                "Do not create identity labels for unnamed participants; Subject "
-                "identity is resolved later from the fully staged RAW scene. "
-                "Return JSON only."
+                render_prompt('story_to_beats', 'system', TOTAL_SEGMENTS=f'{int(total_segments)}')
             ),
         },
         {
             "role": "user",
-            "content": f"""SUMMARY
-{str(summary_text or "").strip()}
-
-STORY
-{str(story_text or "").strip()}
-
-Convert the complete story above into exactly {int(total_segments)} sequential beats.
-Preserve the story's event order and outcomes. Do not summarize away an action
-that must visibly happen on screen. Preserve explicit story lists of distinct
-participants, recipients, targets, or objects instead of collapsing them into a
-generic group label when the listed identities matter to the visible event.
-Each beat must be executable as one film clip.
-A terminal result belongs to one beat only: if the next beat begins with that
-result or consequence, the current beat must stop before it.
-Do not create functional identity labels for unnamed participants. Describe the
-story event naturally; Subject identity is resolved later from the staged RAW scene.
-{extra_text}
-
-RETURN
-{{"beats":[{{"beat_number":1,"beat_text":"one sentence"}}]}}""".strip(),
+            "content": render_prompt('story_to_beats', 'user', SUMMARY_TEXT=f"{str(summary_text or '').strip()}", STORY_TEXT=f"{str(story_text or '').strip()}", TOTAL_SEGMENTS=f'{int(total_segments)}', EXTRA_TEXT=f'{extra_text}').strip(),
         },
     ]
 
@@ -20827,40 +19602,12 @@ def build_story_beat_repair_messages(
         {
             "role": "system",
             "content": (
-                "You are a screenplay writer repairing one film beat. "
-                "Return JSON only."
+                render_prompt('story_beat_repair', 'system')
             ),
         },
         {
             "role": "user",
-            "content": f"""FULL STORY
-{str(expanded_story or "").strip()}
-
-BEAT {int(beat_number)} OF {int(total_segments)}
-CURRENT
-{str(rejected_candidate or "").strip()}
-
-PREVIOUS ACCEPTED BEAT
-{previous_text}
-
-NEXT PLANNED BEAT
-{next_text}
-
-VALIDATION ISSUE
-{str(correction or "").strip()}
-
-Rewrite only Beat {int(beat_number)}. Keep it one concise sentence. Preserve the
-same story event and outcome. Fix the stated problem while maintaining spatial
-continuity with the previous and next beats. If movement is required, show it.
-Preserve any explicit FULL STORY enumeration of distinct participants, recipients,
-targets, or objects that belongs to this beat; do not replace the list with a
-generic collective label. Do not pull a later story event into this beat. Do not create functional identity
-labels for unnamed participants; Subject identity is resolved later from RAW.
-A terminal result belongs to one beat only: if NEXT PLANNED BEAT begins with that
-result or consequence, stop this beat before it.
-
-RETURN
-{{"beat_number":{int(beat_number)},"beat_text":"one sentence"}}""".strip(),
+            "content": render_prompt('story_beat_repair', 'user', EXPANDED_STORY=f"{str(expanded_story or '').strip()}", BEAT_NUMBER=f'{int(beat_number)}', TOTAL_SEGMENTS=f'{int(total_segments)}', REJECTED_CANDIDATE=f"{str(rejected_candidate or '').strip()}", PREVIOUS_TEXT=f'{previous_text}', NEXT_TEXT=f'{next_text}', CORRECTION=f"{str(correction or '').strip()}").strip(),
         },
     ]
 
@@ -21340,8 +20087,7 @@ def generate_beats_from_story(
             )
             if last_error:
                 messages[-1]["content"] += (
-                    "\n\nYOUR PREVIOUS ARC VALIDATION RESPONSE WAS STRUCTURALLY INVALID\n"
-                    f"{last_error}\nReturn the complete validation JSON again."
+                    render_prompt('request_macro_arc_validation_content_append_21342', 'user', LAST_ERROR=f'{last_error}')
                 )
             raw_validation = llm_request(
                 messages,
@@ -22358,21 +21104,10 @@ def build_story_segment_ending_rules(is_final_story_segment):
 
     if bool(is_final_story_segment):
         return (
-            "STORY SEGMENT ENDING: This is the final story segment. The nonfinal "
-            "handoff-frame restrictions do not apply. Preserve any ending the "
-            "assigned beat explicitly requires, including an explicitly assigned "
-            "blackout."
+            render_prompt('story_segment_ending_rules_section_22360', 'system')
         )
     return (
-        "NONFINAL STORY SEGMENT — HANDOFF-FRAME PROTECTION: This segment has a "
-        "following segment, so do not invent or use a cut to black, cut to white, "
-        "fade to black, fade to white, empty transitional frame, title card, "
-        "credits, abstract transition, full lens obstruction (a completely obscured "
-        "lens), or deliberate blackout as the ending. These restrictions do not "
-        "apply when the assigned beat explicitly requires that exact visual event. "
-        "End on a useful physical "
-        "continuation state containing the relevant subject and environment whenever "
-        "reasonably possible."
+        render_prompt('story_segment_ending_rules_section_22366', 'system')
     )
 
 
@@ -23170,23 +21905,13 @@ def build_continuity_attachment_messages(subject_name, object_name, final_frame_
         {
             "role": "system",
             "content": (
-                "Judge one candidate continuity attachment. Return JSON only. "
-                "ATTACHED = the object/substance is physically attached, embedded, "
-                "worn, strapped, clipped, stuck, coated, wrapped, or otherwise fixed "
-                "to the named Subject at the final frame. NOT_ATTACHED = the Subject "
-                "merely holds, carries, touches, supports, or is near the object, or "
-                "the object is attached to something else. UNSPECIFIED = the text "
-                "does not establish whether it is attached. Judge only the supplied "
-                "final-frame text."
+                render_prompt('continuity_attachment', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                f"SUBJECT: {str(subject_name or '').strip()}\n"
-                f"CANDIDATE ATTACHED OBJECT: {str(object_name or '').strip()}\n"
-                f"FINAL-FRAME TEXT: {str(final_frame_text or '').strip()}\n\n"
-                'Return {"status":"ATTACHED|NOT_ATTACHED|UNSPECIFIED"}.'
+                render_prompt('continuity_attachment', 'user', SUBJECT_NAME=f"{str(subject_name or '').strip()}", OBJECT_NAME=f"{str(object_name or '').strip()}", FINAL_FRAME_TEXT=f"{str(final_frame_text or '').strip()}")
             ),
         },
     ]
@@ -23748,27 +22473,13 @@ def build_h3_action_preservation_messages(raw_action, h3_action, current_beat=""
         {
             "role": "system",
             "content": (
-                "Compare one RAW video micro-action with the final H3 micro-action "
-                "at the same timestamp, using CURRENT BEAT only to identify what is "
-                "material. Return JSON only. PRESERVED = the beat-relevant visible/"
-                "audible action, participant roles, and material result remain. "
-                "Incidental staging/detail may be shortened or omitted when removing it "
-                "does not change the beat, physical coherence, continuity, or story. "
-                "OMITTED = a beat-relevant action/result is absent. CHANGED = final H3 "
-                "performs a materially different or contradictory beat-relevant action/"
-                "result. Do not fail harmless decorative clauses."
+                render_prompt('h3_action_preservation', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "CURRENT BEAT:\n"
-                f"{str(current_beat or '').strip() or 'N/A'}\n\n"
-                "RAW MICRO-ACTION:\n"
-                f"{str(raw_action or '').strip()}\n\n"
-                "FINAL H3 MICRO-ACTION:\n"
-                f"{str(h3_action or '').strip()}\n\n"
-                "Return {\"status\":\"PRESERVED|OMITTED|CHANGED\"}."
+                render_prompt('h3_action_preservation', 'user', CURRENT_BEAT=f"{str(current_beat or '').strip() or 'N/A'}", RAW_ACTION=f"{str(raw_action or '').strip()}", H3_ACTION=f"{str(h3_action or '').strip()}")
             ),
         },
     ]
@@ -23963,34 +22674,13 @@ def build_h3_soundscape_messages(raw_scene):
         {
             "role": "system",
             "content": (
-                "Extract only the overall soundscape for one already-finalized "
-                "video scene. RAW SCENE is authoritative. Return only sounds a "
-                "microphone could hear. Include sounds explicitly stated by RAW and "
-                "sounds necessarily produced by an audible depicted event such as a "
-                "slam, crash, gunshot, spoken line, explicitly described footsteps, "
-                "laughter, groans, or other stated audio. Preserve the stated source, "
-                "count, duration, and intensity when RAW makes them clear; do not turn one "
-                "step into generic/plural footsteps or amplify an ordinary cue into a heavy "
-                "or prolonged sound. Each listed item must itself "
-                "name an audible event or audible ambience, not a silent action. Do "
-                "not turn motion verbs into sounds: sliding a hand, swinging an arm or "
-                "blade, lifting, reaching, turning, emerging, surging, or rising steam "
-                "are silent unless RAW explicitly states an audible result. Omit "
-                "lighting, visibility, expressions, stillness, positions, silent "
-                "gestures, and other purely visual facts. Do not infer a new sound "
-                "from a state description such as 'pistol still fired', 'door open', "
-                "or 'body fallen'. Do not invent optional or merely plausible sounds. "
-                "Use concise natural-language phrasing rather than identifier-style "
-                "labels with underscores. Do not rewrite, summarize, interpret, or "
-                "add story action. Return JSON only."
+                render_prompt('h3_soundscape', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "RAW SCENE\n"
-                f"{str(raw_scene or '').strip()}\n\n"
-                "Return exactly overall_soundscape."
+                render_prompt('h3_soundscape', 'user', RAW_SCENE=f"{str(raw_scene or '').strip()}")
             ),
         },
     ]
@@ -24040,20 +22730,11 @@ def build_h3_music_messages(
     previous_music = str(previous_music or "").strip()
     if conditioning_mode == "continuation":
         music_rule = (
-            "non_diegetic_music must begin exactly with "
-            "'Continue the established score seamlessly.' PREVIOUS MUSIC describes "
-            "only the musical state at the instant this segment begins; it does not determine the "
-            "rest of the segment. Read the full RAW SCENE and make the score follow "
-            "its emotional arc. If the scene becomes materially more threatening, "
-            "violent, frightening, sad, joyful, calm, or otherwise changes tone, "
-            "the cue MUST explicitly transition to match that new tone. Keep the "
-            "previous musical state unchanged only when the RAW SCENE stays in the "
-            "same emotional state throughout."
+            render_prompt('h3_music_music_rule_24042', 'user')
         )
     else:
         music_rule = (
-            "Choose a minimal scene-appropriate non-diegetic underscore unless "
-            "the RAW SCENE explicitly requires silence/no score."
+            render_prompt('h3_music_music_rule_24054', 'user')
         )
     previous_music_block = (
         "PREVIOUS MUSIC\n" + previous_music + "\n\n"
@@ -24064,28 +22745,13 @@ def build_h3_music_messages(
         {
             "role": "system",
             "content": (
-                "Generate only the non-diegetic music for one already-finalized "
-                "video scene. RAW SCENE is authoritative for this segment's emotional "
-                "arc and ending; PREVIOUS MUSIC, when supplied, defines only how the "
-                "score begins. The score should evolve when the RAW SCENE's tone "
-                "changes instead of preserving an outdated mood. Describe only the "
-                "underscore's mood, style, "
-                "instrumentation, and any broad emotional transition. Do not name "
-                "characters, narrate scene actions, describe individual sound effects, "
-                "or synchronize the score to specific actions. Return one musical cue "
-                "sentence. After any required continuation prefix, use at most 24 "
-                "words. Use natural-language phrasing rather than identifier-style "
-                "labels with underscores. Return JSON only."
+                render_prompt('h3_music', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                f"{music_rule}\n\n"
-                f"{previous_music_block}"
-                "RAW SCENE\n"
-                f"{str(raw_scene or '').strip()}\n\n"
-                "Return exactly non_diegetic_music."
+                render_prompt('h3_music', 'user', MUSIC_RULE=f'{music_rule}', PREVIOUS_MUSIC_BLOCK=f'{previous_music_block}', RAW_SCENE=f"{str(raw_scene or '').strip()}")
             ),
         },
     ]
@@ -24150,37 +22816,24 @@ def build_h3_formatter_messages(
         else ""
     )
     opening_block = (
-        "AUTHORITATIVE OPENING STATE:\n"
-        + (continuity_text if continuity_text else "N/A")
+        render_prompt('h3_formatter_opening_block_24152', 'user', CONTINUITY_TEXT=continuity_text if continuity_text else 'N/A')
     )
     conditioning_mode = str(conditioning_mode or "").strip().lower()
     if conditioning_mode == "continuation":
         music_rule = (
-            "SEGMENT MUSIC RULE:\n"
-            "non_diegetic_music MUST begin exactly with "
-            "'Continue the established score seamlessly.' Then briefly describe "
-            "the continued underscore or a scene-appropriate musical transition. "
-            "Do not use N/A for an ordinary scored continuation segment.\n\n"
+            render_prompt('h3_formatter_music_rule_24158', 'user')
         )
     elif conditioning_mode == "clean_refresh":
         music_rule = (
-            "SEGMENT MUSIC RULE:\n"
-            "Choose a minimal scene-appropriate non-diegetic underscore unless "
-            "silence/no score is explicitly required.\n\n"
+            render_prompt('h3_formatter_music_rule_24166', 'user')
         )
     else:
         music_rule = (
-            "SEGMENT MUSIC RULE:\n"
-            "Choose a minimal scene-appropriate non-diegetic underscore unless "
-            "silence/no score is explicitly required.\n\n"
+            render_prompt('h3_formatter_music_rule_24172', 'user')
         )
     if conditioning_mode == "clean_refresh":
         continuation_opening_rule = (
-            "CLEAN-REFRESH OPENING RULE:\n"
-            "The supplied first frame establishes the opening composition, framing, "
-            "and camera position. Use the authoritative opening state for semantic "
-            "and physical context. Do not invent a separate preceding-video reference "
-            "or re-narrate the full opening frame.\n\n"
+            render_prompt('h3_formatter_continuation_opening_rule_24178', 'user')
             if continuity_text
             else ""
         )
@@ -24188,35 +22841,18 @@ def build_h3_formatter_messages(
         not conditioning_mode and continuity_text
     ):
         continuation_opening_rule = (
-            "CONTINUATION OPENING RULE:\n"
-            "The authoritative opening state and native opening guide frames establish "
-            "the starting composition, framing, camera position, wardrobe, and visible "
-            "pose. Do not invent or add a redundant opening-camera setup. Preserve "
-            "every camera movement explicitly present in RAW SCENE at its original "
-            "timestamp. The pinned guide owns the opening airlock; do not describe a "
-            "different composition during that interval. Do not add a global visual "
-            "style phrase; Python inserts the configured run-level visual style "
-            "immediately after [Shot 1].\n\n"
+            render_prompt('h3_formatter_continuation_opening_rule_24190', 'user')
         )
     else:
         continuation_opening_rule = ""
     user_content = (
-        f"MODE: {mode}\n"
-        f"DURATION: {float(segment_seconds):g} seconds \n\n"
-        f"{opening_block}\n\n"
-        f"{continuation_opening_rule}"
-        f"{music_rule}"
-        f"{phrase_exclusion_block}"
-        f"{dialogue_block}"
-        "RAW SCENE:\n"
-        f"{str(raw_scene or '').strip()}"
+        render_prompt('h3_formatter', 'user', MODE=f'{mode}', SEGMENT_SECONDS=f'{float(segment_seconds):g}', OPENING_BLOCK=f'{opening_block}', CONTINUATION_OPENING_RULE=f'{continuation_opening_rule}', MUSIC_RULE=f'{music_rule}', PHRASE_EXCLUSION_BLOCK=f'{phrase_exclusion_block}', DIALOGUE_BLOCK=f'{dialogue_block}', RAW_SCENE=f"{str(raw_scene or '').strip()}")
     )
     return [
         {
             "role": "system",
             "content": (
-                f"{H3_AUDIOVISUAL_FORMATTER_SYSTEM}\n\n"
-                f"{build_story_segment_ending_rules(is_final_story_segment)}"
+                render_prompt('h3_formatter', 'system', H3_AUDIOVISUAL_FORMATTER_SYSTEM=f'{H3_AUDIOVISUAL_FORMATTER_SYSTEM}', BUILD_STORY_SEGMENT_ENDING_RULES=f'{build_story_segment_ending_rules(is_final_story_segment)}')
             ),
         },
         {"role": "user", "content": user_content},
@@ -24696,27 +23332,13 @@ def build_summary_messages(recent_results):
         {
             "role": "system",
             "content": (
-                "You are a movie continuity state summarizer. Summarize only the "
-                "generated prompts supplied by the user. Return in a JSON object: "
-                "Location/environment, Character positions, "
-                "Character appearance/physical condition, Clothing (upper, lower, footwear, other), Props/objects, "
-                "Camera/framing, Ongoing physical action, Ongoing audio. "
-                "The newest segment is authoritative. "
-                "Use the older segment only for facts visibly or explicitly "
-                "unchanged. Report only current visible facts. Do not invent "
-                "positions, poses, locations, or actions from vague group wording. "
-                "If a fact is not visible or explicitly established in the newest "
-                "segment, write N/A. Never carry an older position into a newer "
-                "composition that contradicts it. Do not give directing advice."
+                render_prompt('summary', 'system')
             )
         },
         {
             "role": "user",
             "content": (
-                "Write the eight-field previous state for these exact "
-                f"generated prompt(s):\n\n{exact_prompts}\n\n"
-                "Use only explicit facts from the newest generated prompt and "
-                "write N/A for unknown facts."
+                render_prompt('summary', 'user', EXACT_PROMPTS=f'{exact_prompts}')
             )
         }
     ]
@@ -24812,11 +23434,7 @@ def request_five_bullet_summary(
             messages[-1] = {
                 "role": "user",
                 "content": (
-                    base_messages[-1]["content"]
-                    + "\n\n"
-                    "The prior response did not contain exactly the eight required "
-                    "field lines. Return all eight labels exactly once, each with "
-                    "a concrete value or N/A, and no other text."
+                    render_prompt('request_five_bullet_summary', 'user', BASE_MESSAGES=base_messages[-1]['content'])
                 )
             }
         summary = llm_request(
@@ -24938,21 +23556,7 @@ substances, spatial_relationships, persistent_effects, and held_props.
         {
             "role": "user",
             "content": (
-                "CURRENT SEGMENT\n"
-                f"{newest_segment_number or 'N/A'}\n\n"
-                "REGISTERED SUBJECTS\n"
-                f"{registry_text}\n\n"
-                "COMMITTED STATE\n"
-                f"{state_text}\n\n"
-                "ACTIVE BEAT\n"
-                f"{str(active_beat_text or 'N/A').strip()}\n\n"
-                "FINAL-MOMENT EXCERPT\n"
-                f"{final_moment_excerpt or 'N/A'}\n\n"
-                "LATEST GENERATED PROMPT\n"
-                f"{newest_description or 'N/A'}\n\n"
-                "Return only the continuity DELTA as JSON. Omit already-known "
-                "unchanged fields, but populate UNKNOWN/N/A fields when the newest "
-                "segment clearly establishes them."
+                render_prompt('structured_continuity', 'user', NEWEST_SEGMENT_NUMBER=f"{newest_segment_number or 'N/A'}", REGISTRY_TEXT=f'{registry_text}', STATE_TEXT=f'{state_text}', ACTIVE_BEAT_TEXT=f"{str(active_beat_text or 'N/A').strip()}", FINAL_MOMENT_EXCERPT=f"{final_moment_excerpt or 'N/A'}", NEWEST_DESCRIPTION=f"{newest_description or 'N/A'}")
             ),
         },
     ]
@@ -25066,51 +23670,12 @@ def build_continuity_state_validation_messages(
         {
             "role": "system",
             "content": (
-                "You validate a Python-built final-frame continuity state. "
-                "Do not rewrite it. Report only clear factual continuity "
-                "errors. Return only JSON."
+                render_prompt('continuity_state_validation', 'system')
             ),
         },
         {
             "role": "user",
-            "content": f"""
-Validate CANDIDATE STATE as the physical state at the END of the newest segment.
-
-Rules:
-- COMMITTED STATE is authoritative before this segment.
-- Unchanged persistent facts may survive even when the newest prompt does not
-  repeat them.
-- ACTIVE BEAT and FINAL CLEANED H3 PROMPT are the only evidence for changes.
-- Reject only for a clear contradiction, a missing lasting change, loss of a
-  previously persistent fact without evidence, or an invented/future fact.
-- Current-frame fields may be N/A when the final frame does not establish them.
-- The only Subjects that exist for this validation are the exact subject keys
-  present in COMMITTED STATE and CANDIDATE STATE. Never invent, expect, or
-  report a missing Subject that is absent from both states.
-- `persistent_structural_change` is Python-owned metadata. Do not treat a
-  persistent condition that is merely being established for the first time as
-  a structural change.
-- Clothing, garment presence/absence, and footwear are represented only
-  by `wardrobe`. Do not require or preserve duplicate clothing facts in
-  `persistent_effects`.
-- Semantic equivalence is fine. Do not critique wording, detail, or style.
-
-COMMITTED STATE
-{json.dumps(committed, ensure_ascii=False, indent=2)}
-
-ACTIVE BEAT
-{str(active_beat_text or 'N/A').strip()}
-
-FINAL CLEANED H3 PROMPT
-{str(newest_description or 'N/A').strip()}
-
-CANDIDATE STATE
-{json.dumps(candidate, ensure_ascii=False, indent=2)}
-
-Return only one of these shapes:
-{{"valid": true, "issues": []}}
-{{"valid": false, "issues": ["concise factual issue"]}}
-""".strip(),
+            "content": render_prompt('continuity_state_validation', 'user', COMMITTED=f'{json.dumps(committed, ensure_ascii=False, indent=2)}', ACTIVE_BEAT_TEXT=f"{str(active_beat_text or 'N/A').strip()}", NEWEST_DESCRIPTION=f"{str(newest_description or 'N/A').strip()}", CANDIDATE=f'{json.dumps(candidate, ensure_ascii=False, indent=2)}').strip(),
         },
     ]
 
@@ -27761,10 +26326,7 @@ def request_continuity_opening_state(
         {
             "role": "user",
             "content": (
-                "SUPPLIED CONTINUITY STATE\n"
-                f"{state_text}\n\n"
-                "Serialize only the known frame-0 physical/audible facts from "
-                "this state."
+                render_prompt('request_continuity_opening_state', 'user', STATE_TEXT=f'{state_text}')
             ),
         },
     ]
@@ -28046,13 +26608,7 @@ def request_combined_continuity(
     )
     if final_frame_authority:
         combined_user_content = (
-            "FINAL FRAME AUTHORITY:\n"
-            + final_frame_authority
-            + "\n\nFULL SEGMENT CONTEXT:\n"
-            + str(h3_prompt or "").strip()
-            + "\n\nUse FINAL FRAME AUTHORITY for all current-frame fields. "
-            "Use FULL SEGMENT CONTEXT only for persistent facts that are still "
-            "true at the final frame."
+            render_prompt('request_combined_continuity', 'user', FINAL_FRAME_AUTHORITY=final_frame_authority, H3_PROMPT=str(h3_prompt or '').strip())
         )
     else:
         combined_user_content = str(h3_prompt or "").strip()
@@ -28080,14 +26636,10 @@ def request_combined_continuity(
         if attempt > 1:
             retry_feedback = schema_feedback
             if retry_feedback:
-                messages[-1]["content"] += "\n\n" + retry_feedback
+                messages[-1]["content"] += render_prompt('request_combined_continuity_content_append_28083', 'user', RETRY_FEEDBACK=retry_feedback)
             else:
                 messages[-1]["content"] += (
-                    "\n\nCORRECTION: The previous response was not usable JSON because it "
-                    "was syntactically invalid JSON. Return exactly one valid JSON "
-                    "object now, with double-quoted "
-                    "keys and strings, no Markdown fences, commentary, or trailing "
-                    "commas."
+                    render_prompt('request_combined_continuity_content_append_28085', 'user')
                 )
         schema_feedback = ""
         raw = None
@@ -28268,19 +26820,11 @@ def request_structured_continuity_state(
         messages = [dict(message) for message in base_messages]
         if validation_feedback:
             messages[-1]["content"] += (
-                "\n\nSTATE VALIDATION FAILED\n"
-                + validation_feedback
-                + "\nReturn a corrected continuity DELTA only. Do not return "
-                  "a complete state. If a reported missing fact is clearly "
-                  "established by the newest prompt while COMMITTED STATE has "
-                  "N/A/empty for that fact, add it to the delta even though it "
-                  "did not change during the segment."
+                render_prompt('request_structured_continuity_state_content_append_28270', 'user', VALIDATION_FEEDBACK=validation_feedback)
             )
         elif attempt > 1:
             messages[-1]["content"] += (
-                "\n\nThe previous response was not a usable continuity DELTA. "
-                "Return only a valid delta JSON object using registered Subjects "
-                "and allowed update fields."
+                render_prompt('request_structured_continuity_state_content_append_28280', 'user')
             )
 
         metadata = dict(history_metadata or {})
@@ -28869,20 +27413,11 @@ def build_generation_messages(
     assigned_source_text = str(assigned_source or "").strip()
     if assigned_source_text:
         sections.append(
-            "ASSIGNED SOURCE — authoritative work for this segment:\n"
-            + assigned_source_text
+            render_prompt('generation_section_28871_1', 'user', ASSIGNED_SOURCE_TEXT=assigned_source_text)
         )
     if static_setting:
         sections.append(
-            "STATIC SETTING AUTHORITY — preserve these established static "
-            "environment facts:\n"
-            + static_setting
-            + "\nThese facts constrain static architecture, fixed fixtures, persistent "
-            "furniture, entrances, surfaces, and lighting sources only. Do not relocate, "
-            "duplicate, replace, or restyle an explicitly described fixed element unless "
-            "CURRENT BEAT explicitly changes it. When CURRENT BEAT interacts with one, "
-            "use its established placement/form. Do not force off-camera fixtures into "
-            "the frame."
+            render_prompt('generation_section_28876_1', 'user', STATIC_SETTING=static_setting)
         )
 
     try:
@@ -28895,18 +27430,16 @@ def build_generation_messages(
         else "N/A"
     )
     sections.extend([
-        "PREVIOUS BEAT - BOUNDARY ONLY, DO NOT INCLUDE ANY PART OF IT:\n"
-        + previous_beat_text,
-        "CURRENT BEAT — EXECUTE ONLY THIS:\n" + current_beat_text,
-        "NEXT BEAT — BOUNDARY ONLY, DO NOT INCLUDE ANY PART OF IT:\n"
-        + next_beat_text,
-        "PREVIOUS SHOT END — START HERE, DO NOT REPLAY:\n" + continuity_text,
+        render_prompt('generation_section_28897_1', 'user', PREVIOUS_BEAT_TEXT=previous_beat_text),
+        render_prompt('generation_section_28897_2', 'user', CURRENT_BEAT_TEXT=current_beat_text),
+        render_prompt('generation_section_28897_3', 'user', NEXT_BEAT_TEXT=next_beat_text),
+        render_prompt('generation_section_28897_4', 'user', CONTINUITY_TEXT=continuity_text),
     ])
     if phrase_exclusion_text:
         sections.append(phrase_exclusion_text)
     if has_world_state:
         sections.append(context_sections["props"])
-    sections.append("RETURN only JSON.")
+    sections.append(render_prompt('generation_section_28909_1', 'user'))
     user_content = "\n\n".join(sections)
 
     messages = [
@@ -29075,21 +27608,13 @@ def request_subject_continuity(subjects, descriptions, llm_request=None):
         {
             "role": "system",
             "content": (
-                "Extract only the latest explicitly established continuity facts "
-                "for the listed defined subjects. Return empty strings for facts "
-                "not explicitly established. Never infer, invent, or use a "
-                "reference image. Return only the requested JSON schema."
+                render_prompt('request_subject_continuity', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "DEFINED SUBJECTS\n"
-                f"{subject_text}\n\n"
-                "CHECKPOINTED PRIOR SEGMENT INFORMATION\n"
-                f"{source_text}\n\n"
-                "For each listed subject, extract location, current clothing, "
-                "and explicit clothing state."
+                render_prompt('request_subject_continuity', 'user', SUBJECT_TEXT=f'{subject_text}', SOURCE_TEXT=f'{source_text}')
             ),
         },
     ]
@@ -31976,52 +30501,7 @@ def _vision_image_data_url(image_path):
 # Build the deliberately small visual-observer request.
 def build_visual_end_state_prompt(subject_definitions):
     """Build the deliberately small visual-observer request."""
-    return f"""
-The supplied images are chronological frames from the very end of one rendered
-video segment. The LAST supplied image is the final frame.
-
-Report only what is visibly true at the end.
-
-Return exactly this JSON shape:
-{{
-  "environment": {{
-    "location": "string",
-    "persistent_state": "string"
-  }},
-  "camera": "string",
-  "subjects": [
-    {{
-      "name": "string",
-      "visible": true,
-      "position": "string",
-      "pose_action": "string",
-      "wardrobe": {{
-        "upper": "string",
-        "lower": "string",
-        "footwear": "string",
-        "other": "string"
-      }},
-      "held_props": ["string"],
-      "visible_injuries": ["string"]
-    }}
-  ],
-  "uncertain_fields": ["string"]
-}}
-
-Rules:
-- Use the canonical subject names below when the visible person can be identified.
-- If a subject is not visible, omit them rather than reconstructing them from text.
-- Describe only visible wardrobe. Use "not_visible" for occluded/out-of-frame areas.
-- Do not infer clothing beneath other clothing.
-- Do not infer footwear when feet are not visible.
-- Describe visible physical state rather than inferred intent or activity. For
-  example, prefer "eyes closed while lying still" over "sleeping".
-- Do not infer what happened earlier in the clip.
-- Do not infer what will happen next.
-
-SUBJECT DEFINITIONS:
-{str(subject_definitions or 'N/A').strip() or 'N/A'}
-""".strip()
+    return render_prompt('visual_end_state', 'user', SUBJECT_DEFINITIONS=f"{str(subject_definitions or 'N/A').strip() or 'N/A'}").strip()
 
 
 # Extract assistant text from common LLM host multimodal response shapes.
@@ -32082,9 +30562,7 @@ def ask_vision_model(
         {
             "role": "user",
             "content": (
-                user_text
-                + "\n\nVISION FRAME PATHS:\n"
-                + "\n".join(image_paths)
+                render_prompt('ask_vision_model_2', 'user', USER_TEXT=user_text, IMAGE_PATHS='\n'.join(image_paths))
             ),
         },
     ]
@@ -35965,26 +34443,13 @@ def build_director_barrier_side_messages(destination, subjects, raw_scene):
         {
             "role": "system",
             "content": (
-                "Extract final barrier-side placement only. Do not validate story "
-                "correctness. Return JSON only."
+                render_prompt('director_barrier_side', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                f"DESTINATION\n{destination}\n\n"
-                "NAMED SUBJECTS\n"
-                + "; ".join(subjects)
-                + "\n\nRAW SCENE\n"
-                + str(raw_scene or "")
-                + "\n\nFor each named subject, classify only where that subject "
-                "is at the END of RAW SCENE relative to DESTINATION. Allowed "
-                "relation values: AT_DESTINATION, NOT_AT_DESTINATION, UNSPECIFIED. "
-                "Use UNSPECIFIED if the final side is not established. Temporary "
-                "entry does not count when the subject returns before the end. "
-                "Do not decide whether the scene is valid. Do not infer that a "
-                "helper follows another subject unless RAW SCENE establishes it. "
-                "Return one subjects entry for every supplied named subject."
+                render_prompt('director_barrier_side', 'user', DESTINATION=f'{destination}', SUBJECTS='; '.join(subjects), RAW_SCENE=str(raw_scene or ''))
             ),
         },
     ]
@@ -36180,32 +34645,13 @@ def build_director_barrier_state_messages(barrier, raw_scene):
         {
             "role": "system",
             "content": (
-                "Extract final barrier state only. Do not judge story validity. "
-                "Return JSON only."
+                render_prompt('director_barrier_state', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                f"BARRIER\n{barrier}\n\nRAW SCENE\n"
-                + str(raw_scene or "")
-                + "\n\nClassify only the final visible/established state of "
-                "BARRIER at the END of RAW SCENE. Allowed values: LOCKED, CLOSED, "
-                "OPEN, BROKEN, DESTROYED, UNSPECIFIED. LOCKED includes locked, "
-                "sealed, barred, or bolted. CLOSED means intact and shut/closed "
-                "without an established lock. OPEN means intact and open/passable. "
-                "BROKEN means the barrier is physically damaged, breached, warped, "
-                "cracked, bent, or partly detached but still physically exists as "
-                "that barrier; choose BROKEN even if the damage leaves a passable "
-                "gap. DESTROYED means the barrier is physically gone, removed, "
-                "dismantled, or reduced so it no longer exists as that barrier. "
-                "An intact barrier that retracts, slides, swings, lifts, or otherwise "
-                "moves out of the passage is OPEN, not DESTROYED. Structural state "
-                "takes precedence "
-                "over passability: damaged-but-present = BROKEN, absent/nonfunctional "
-                "= DESTROYED, intact-and-passable = OPEN. UNSPECIFIED means RAW "
-                "SCENE does not establish enough information. Do not decide whether "
-                "the scene is valid."
+                render_prompt('director_barrier_state', 'user', BARRIER=f'{barrier}', RAW_SCENE=str(raw_scene or ''))
             ),
         },
     ]
@@ -36322,9 +34768,7 @@ def build_director_barrier_traversal_messages(
         else ""
     )
     destination_rule = (
-        " Return TRAVERSED also when RAW explicitly shows or states any physical "
-        "thing moving from outside PROTECTED DESTINATION to inside it or from "
-        "inside to outside it, even when the barrier noun is not repeated."
+        render_prompt('director_barrier_traversal_destination_rule_36324', 'user')
         if destination_text
         else ""
     )
@@ -36332,29 +34776,13 @@ def build_director_barrier_traversal_messages(
         {
             "role": "system",
             "content": (
-                "Extract boundary traversal only. Do not judge whether the scene "
-                "is valid or physically possible. Return JSON only."
+                render_prompt('director_barrier_traversal', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                f"BOUND BARRIER\n{barrier}"
-                + protected_section
-                + "\n\nRAW SCENE\n"
-                + str(raw_scene or "")
-                + "\n\nClassify only whether RAW SCENE establishes that any "
-                "person, creature, object, body part, or other physical thing "
-                "crosses this boundary during the scene. Return TRAVERSED when "
-                "a crossing through BOUND BARRIER is established."
-                + destination_rule
-                + " Return NOT_TRAVERSED when things only approach, touch, strike, "
-                "wait near, remain on one side, or are already inside/outside "
-                "without crossing during this scene. Return UNSPECIFIED when the "
-                "scene gives different start/end sides but does not establish how "
-                "the change occurred, or when spatial information is insufficient. "
-                "Do not infer an unseen route. Do not decide whether crossing is "
-                "allowed."
+                render_prompt('director_barrier_traversal', 'user', BARRIER=f'{barrier}', PROTECTED_SECTION=protected_section, RAW_SCENE=str(raw_scene or ''), DESTINATION_RULE=destination_rule)
             ),
         },
     ]
@@ -36407,28 +34835,12 @@ def build_director_terminal_target_messages(
     return [
         {
             "role": "system",
-            "content": "Compare one supplied target state. Return JSON only.",
+            "content": render_prompt('director_terminal_target', 'system'),
         },
         {
             "role": "user",
             "content": (
-                "TARGET\n"
-                + str(target or "")
-                + "\n\nREQUIRED END STATE\n"
-                + str(required_end_state or "")
-                + "\n\nOPENING FACTS\n"
-                + str(authoritative_opening_state or "N/A")
-                + "\n\nRAW SCENE\n"
-                + str(raw_scene or "")
-                + "\n\nClassify the target immediately BEFORE the action that "
-                "would produce REQUIRED END STATE.\n"
-                "MATCH = REQUIRED END STATE is already true.\n"
-                "NOT_MATCH = facts establish a different current state, so "
-                "REQUIRED END STATE is not yet true.\n"
-                "UNKNOWN = facts do not establish either.\n"
-                "Opening facts remain true unless RAW explicitly changes them "
-                "before that action. Do not infer unstated changes. "
-                "Return JSON with only status."
+                render_prompt('director_terminal_target', 'user', TARGET=str(target or ''), REQUIRED_END_STATE=str(required_end_state or ''), AUTHORITATIVE_OPENING_STATE=str(authoritative_opening_state or 'N/A'), RAW_SCENE=str(raw_scene or ''))
             ),
         },
     ]
@@ -36459,66 +34871,19 @@ def build_director_raw_scene_completion_messages(
     """Check completion against exact assigned source when available."""
     if str(assigned_source or "").strip():
         return [
-            {"role": "system", "content": "Check whether RAW SCENE completes the assigned source work. Judge meaning, not wording. Return JSON with boolean valid and string issue."},
-            {"role": "user", "content": f"""ASSIGNED SOURCE — authoritative work for this segment
-{assigned_source}
-
-DERIVED BEAT — staging suggestion; cannot remove source requirements
-{current_beat}
-
-AUTHORITATIVE OPENING STATE — already true before this segment
-{authoritative_opening_state or 'N/A'}
-
-ASSIGNED TYPED END STATE — authoritative persistent changes for this segment
-{json.dumps(assigned_state_effects or [], ensure_ascii=False, separators=(",", ":"))}
-
-AUTHORITATIVE BARRIER BINDING
-{json.dumps(barrier_binding or {}, ensure_ascii=False, separators=(",", ":"))}
-
-RAW SCENE
-{raw_scene}
-
-Check only completion and persistent-state compatibility:
-1. ASSIGNED TYPED END STATE is authoritative for persistent final-state changes to already-known tracked state. Require matching typed effects for durable changes such as canonical story location, containment, barrier state, established inventory/readiness items, damage, clothing, or other continuity facts already present in OPENING STATE or explicitly named in TYPED END STATE. A canonical set_location value is coarse story geography/container state, not a camera-scale room position: movement between rooms, hallways, or subareas inside the same established canonical location is ordinary staging and does NOT require another set_location effect. Do NOT treat an incidental consumable, plate, cup, serving prop, or other newly introduced ordinary scene prop as persistent inventory merely because a known subject holds or uses it at the end of RAW. Temporary ordinary prop use and temporary motion are allowed unless SOURCE or OPENING STATE makes them continuity-significant.
-2. Require only the actions, results, and participant roles assigned by SOURCE. The derived beat is staging guidance only: it may make SOURCE more concrete but may NOT add a stricter action, transfer method, prop, destination, or participant requirement. RAW may add harmless staging detail, but it may NOT replace a concrete SOURCE action or participant interaction with a materially different physical action. If the derived beat says "hands", "passes", "places", or another specific gesture that SOURCE does not require, do not require that gesture. If SOURCE assigns an action now, RAW must visibly perform that source action in this segment; an existing result or aftermath alone is insufficient. If SOURCE assigns an irreversible terminal transition, RAW must show a target that has not already reached that exact terminal result before the action and must visibly cause the assigned transition. Reapplying an already-complete irreversible result does not satisfy the source action. If SOURCE authorizes only a non-terminal injury/damage/change, RAW must NOT additionally make that target dead, destroyed, incapacitated, motionless/collapsed as a terminal outcome, or otherwise permanently ended unless SOURCE explicitly assigns that stronger result. When DERIVED BEAT uses SOURCE-authorized staging to distinguish a new, another, or incoming target, preserve that target distinction: RAW may not satisfy the action by reusing a target already dead, destroyed, or terminal in OPENING STATE unless SOURCE or DERIVED BEAT explicitly acts on remains.
-3. A finite activity needs its visible result. For a consumable or explicit hand-off to named people, the intended recipient must visibly receive, be served, or otherwise gain practical access to the result when immediate receipt is part of SOURCE. Do not prescribe hand-to-hand transfer unless SOURCE itself does. For work merely made FOR someone, completion of the work is enough unless SOURCE explicitly requires delivery. Honor explicit later pickup/storage. Source-assigned spectators remain spectators.
-4. Preserve participant scope. Only subjects explicitly named by SOURCE as crossing/entering/exiting a barrier may cross it. When ASSIGNED TYPED END STATE contains location/containment changes for only some named subjects, do not give the mover/helper that same persistent location/containment change unless it has its own matching effect. Everyone else must stay on their original side unless SOURCE explicitly says they cross too. Moving, pushing, guiding, releasing, or letting other people through does NOT authorize the mover/helper to follow. For a crossing action, collective language such as "they", "we", "all", or "the group" is invalid when it could include a mover/helper who is not authorized to cross; RAW must explicitly name only the authorized crossers. RAW is invalid if any unlisted participant crosses. If AUTHORITATIVE BARRIER BINDING is non-empty, that generic barrier name refers specifically to the named destination boundary; locking/closing a different same-type barrier does not satisfy it.
-5. Preserve persistent facts already true in AUTHORITATIVE OPENING STATE unless SOURCE/CURRENT BEAT explicitly changes them. This includes held/equipped items, containment, barrier state, clothing, injuries, and other durable conditions. Reject dropping, losing, freeing, unlocking, removing, or otherwise changing such state as harmless staging.
-6. Attempts and progress do not prove completion. Honor an explicitly ongoing or interrupted source activity; do not force it to finish.
-7. End continuity must agree with the last visible state in RAW SCENE. If RAW sets down, drops, removes, closes, opens, equips, unequips, enters, exits, or otherwise materially changes something, the End continuity state cannot claim the opposite unless RAW visibly changes it back.
-8. Reject invented structural geography or route-defining structures when they materially define how subjects move between established places. Stairs, hallways, corridors, extra doors, ladders, elevators, rooms, floors, tunnels, gates, or passages must already be established by SOURCE, DERIVED BEAT, or OPENING STATE. An unspecified route must remain unspecified.
-9. Ignore style, camera, future events, and harmless non-persistent staging. Do not invent extra source requirements.
-Return valid (boolean) and issue (short explanation if invalid, empty string otherwise)."""},
+            {"role": "system", "content": render_prompt('director_raw_scene_completion', 'system')},
+            {"role": "user", "content": render_prompt('director_raw_scene_completion', 'user', ASSIGNED_SOURCE=f'{assigned_source}', CURRENT_BEAT=f'{current_beat}', AUTHORITATIVE_OPENING_STATE=f"{authoritative_opening_state or 'N/A'}", ASSIGNED_STATE_EFFECTS=f"{json.dumps(assigned_state_effects or [], ensure_ascii=False, separators=(',', ':'))}", BARRIER_BINDING=f"{json.dumps(barrier_binding or {}, ensure_ascii=False, separators=(',', ':'))}", RAW_SCENE=f'{raw_scene}')},
         ]
     return [
         {
             "role": "system",
             "content": (
-                "Check only whether RAW SCENE visibly completes CURRENT BEAT. "
-                "Judge meaning, not wording. Return exactly one JSON object "
-                "with boolean valid and string issue."
+                render_prompt('director_raw_scene_completion_2', 'system')
             ),
         },
         {
             "role": "user",
-            "content": f"""CURRENT BEAT
-{current_beat or 'N/A'}
-
-RAW SCENE
-{raw_scene or 'N/A'}
-
-RULES
-- Every explicit action/result in CURRENT BEAT must visibly happen.
-- If CURRENT BEAT assigns an irreversible terminal result, the target/process must not already satisfy that result before the action and RAW must visibly cause the transition. An already-satisfied terminal state cannot satisfy the same newly assigned terminal action again.
-- A finite activity must reach its natural observable result, not merely begin
-  or remain underway.
-- If CURRENT BEAT is for named people, every named beneficiary must visibly
-  receive/participate when physically possible.
-- Judge the final frame: the required result must already be true, not merely
-  attempted, approaching, starting up, partly complete, or still in progress.
-- Do not judge style, pacing, camera, continuity, future events, or harmless
-  extra detail.
-Return valid=true only when CURRENT BEAT is complete in RAW SCENE."""
+            "content": render_prompt('director_raw_scene_completion_2', 'user', CURRENT_BEAT=f"{current_beat or 'N/A'}", RAW_SCENE=f"{raw_scene or 'N/A'}")
             .strip(),
         },
     ]
@@ -36598,67 +34963,12 @@ def build_director_continuity_validation_messages(
         {
             "role": "system",
             "content": (
-                "You are a narrow final continuity gate for one generated video "
-                "segment. Check concrete persistent-state contradictions, "
-                "material scope creep into the supplied NEXT BEAT. "
-                "Do not critique style, pacing, camera choices, temporary motion, "
-                "or dramatic intensity. Return only the requested JSON object."
+                render_prompt('director_continuity_validation', 'system')
             ),
         },
         {
             "role": "user",
-            "content": f"""
-Validate the candidate Director description for Segment {segment_number}.
-
-AUTHORITY
-- COMMITTED OPENING STATE is already true at frame 0.
-- ACTIVE BEAT is the only story progression this segment is required to perform.
-- NEXT BEAT, when supplied, is reserved for the next segment.
-- CANDIDATE DESCRIPTION may change persistent state only when that change is a
-  reasonable direct execution of ACTIVE BEAT.
-
-FAIL only for a concrete violation of one of these rules:
-1. An item/component explicitly absent in COMMITTED OPENING STATE is presented
-   as currently intact/present again without ACTIVE BEAT explicitly restoring or
-   replacing it. Clearly described fragments, residue, or debris are not the
-   intact item and should not fail this rule.
-2. The candidate replays an irreversible transition that COMMITTED OPENING STATE
-   already records as completed.
-3. The candidate restores a prior incompatible persistent configuration without
-   ACTIVE BEAT explicitly establishing restoration/replacement.
-4. The candidate invents a NEW major persistent configuration change that ACTIVE
-   BEAT does not require. Contact, impact, danger, camera motion, occlusion, pose,
-   or temporary deformation alone do not justify a new lasting configuration.
-5. The candidate materially performs, begins, reveals, resolves, or establishes a
-   distinctive story event or outcome reserved for NEXT BEAT. Shared characters,
-   setting, props, connective motion, active-beat consequences, or reasonable
-   preparation that does not itself enact the next event are not scope creep.
-Use issue types narrowly:
-- absent_state_reintroduction
-- persistent_transition_replay
-- incompatible_state_restoration
-- unsupported_persistent_change
-- next_beat_scope_creep
-Do NOT fail because the candidate merely shows an already-existing persistent
-condition. Do NOT demand exact wording. Do NOT infer a violation from ambiguity.
-If no concrete contradiction or scope violation exists, return valid=true.
-
-COMMITTED OPENING STATE
-{validation_state if isinstance(validation_state, str) else json.dumps(validation_state, ensure_ascii=False, indent=2)}
-
-ACTIVE BEAT
-{active_beat_text or 'N/A'}
-
-NEXT BEAT
-{next_beat_text or 'N/A (this is the final beat)'}
-
-CANDIDATE H3 CONTENT
-detailed_description: {detailed_description}
-overall_soundscape: {overall_soundscape}
-non_diegetic_music: {non_diegetic_music}
-
-Return only JSON with exactly valid and issues.
-""".strip(),
+            "content": render_prompt('director_continuity_validation', 'user', SEGMENT_NUMBER=f'{segment_number}', VALIDATION_STATE=f'{(validation_state if isinstance(validation_state, str) else json.dumps(validation_state, ensure_ascii=False, indent=2))}', ACTIVE_BEAT_TEXT=f"{active_beat_text or 'N/A'}", NEXT_BEAT_TEXT=f"{next_beat_text or 'N/A (this is the final beat)'}", DETAILED_DESCRIPTION=f'{detailed_description}', OVERALL_SOUNDSCAPE=f'{overall_soundscape}', NON_DIEGETIC_MUSIC=f'{non_diegetic_music}').strip(),
         },
     ]
 
@@ -36795,33 +35105,13 @@ def build_director_pronoun_resolution_messages(
         {
             "role": "system",
             "content": (
-                "- Make ambiguous person references explicit for a video prompt.\n"
-                "- Scan the supplied timed scene and replace only clear personal subject/object "
-                "pronouns whose explicit name would help identify the actor or target "
-                "(especially she, he, they, him, her, them).\n"
-                "- Prefer names for standalone they/them.\n"
-                "- Leave ordinary possessive determiners unchanged when their owner is "
-                "already clear from the sentence or nearby context: keep 'her hand', "
-                "'his collar', and 'their bowls' as written.\n"
-                "- Do not rewrite a readable local possessive merely to repeat a name.\n"
-                "- Change only the pronoun itself.\n"
-                "- Preserve every timestamp, action, action order, object, location, "
-                "sound, camera instruction, dialogue, and punctuation meaning.\n"
-                "- Do not alter timestamps.\n"
-                "- Do not add, remove, combine, split, or reinterpret actions.\n"
-                "- If a pronoun's referent is uncertain, leave it unchanged.\n"
-                "- Return JSON only."
+                render_prompt('director_pronoun_resolution', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "KNOWN SUBJECTS\n"
-                f"{str(subject_definitions or '').strip() or 'N/A'}\n\n"
-                "RAW SCENE\n"
-                f"{str(raw_scene or '').strip()}\n\n"
-                "Return {\"raw_scene\":\"same RAW SCENE with only unambiguous "
-                "person pronouns replaced by explicit names\"}."
+                render_prompt('director_pronoun_resolution', 'user', SUBJECT_DEFINITIONS=f"{str(subject_definitions or '').strip() or 'N/A'}", RAW_SCENE=f"{str(raw_scene or '').strip()}")
             ),
         },
     ]
@@ -36947,41 +35237,13 @@ def build_director_raw_subject_resolution_messages(
         {
             "role": "system",
             "content": (
-                "Match Subjects appearing in RAW SCENE to KNOWN SUBJECTS.\n\n"
-                "Rules:\n"
-                "- Identify each distinct foreground Subject appearing in RAW SCENE.\n"
-                "- Match each Subject to an existing KNOWN SUBJECT whenever possible.\n"
-                "- Reuse the existing Subject ID for matches.\n"
-                "- If no match exists, mark the Subject as new.\n"
-                "- Do not create duplicate Subjects.\n"
-                "- Do not include background crowds or unnamed extras.\n"
-                "- Use only RAW SCENE and KNOWN SUBJECTS to determine identity.\n\n"
-                "Return as a JSON object:\n\n"
-                "{\n"
-                '  "subjects": [\n'
-                "    {\n"
-                '      "raw_name": "name or description used in RAW",\n'
-                '      "subject_id": null,\n'
-                '      "is_new": true\n'
-                "    }\n"
-                "  ]\n"
-                "}\n\n"
-                "For a match, use its exact Subject ID from KNOWN SUBJECTS and set "
-                "is_new to false. For a new Subject, use null and true."
+                render_prompt('director_raw_subject_resolution', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "KNOWN SUBJECTS\n"
-                + json.dumps(
-                    known_subjects if isinstance(known_subjects, list) else [],
-                    ensure_ascii=False,
-                    separators=(",", ":"),
-                )
-                + "\n\n"
-                "RAW SCENE\n"
-                f"{str(raw_scene or '')}"
+                render_prompt('director_raw_subject_resolution', 'user', KNOWN_SUBJECTS=json.dumps(known_subjects if isinstance(known_subjects, list) else [], ensure_ascii=False, separators=(',', ':')), RAW_SCENE=f"{str(raw_scene or '')}")
             ),
         },
     ]
@@ -37471,18 +35733,13 @@ def build_director_raw_scene_repair_messages(raw_prompt, validation_errors):
         {
             "role": "system",
             "content": (
-                "Fix the RAW PROMPT based on the VALIDATOR ERRORS.\n"
-                "Only alter what is needed to fix the error(s).\n"
-                "Return the altered RAW PROMPT."
+                render_prompt('director_raw_scene_repair', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "RAW PROMPT\n"
-                f"{str(raw_prompt or '').strip()}\n\n"
-                "VALIDATOR ERRORS:\n"
-                + "\n".join(f"- {error}" for error in errors)
+                render_prompt('director_raw_scene_repair', 'user', RAW_PROMPT=f"{str(raw_prompt or '').strip()}", ERROR='\n'.join((f'- {error}' for error in errors)))
             ),
         },
     ]
@@ -37491,45 +35748,7 @@ def build_director_raw_scene_repair_messages(raw_prompt, validation_errors):
 WORLD_STATE_EVENT_TYPES = ("move", "enter", "exit", "take", "put", "transfer", "consume", "modify", "release")
 WORLD_STATE_EVENT_FIELDS = ("action", "actor", "object", "source", "destination", "relation", "result")
 WORLD_STATE_EVENT_REPAIR_ATTEMPTS = 5
-WORLD_STATE_EVENT_SYSTEM_PROMPT = """You extract physical events from a film scene.
-
-- Extract only events that explicitly change persistent physical state. Ignore ordinary activity and descriptions that do not establish a state change.
-
-Identify events that change a Subject's location, physical support, possession, clothing, or the state of an object. Ignore gestures, appearances, dialogue, and other actions that do not cause these changes.
-
-Report events in chronological order using only what is explicitly described in RAW SCENE.
-
-Use these event types:
-- move: Subject changes location or physical support.
-- enter: Subject enters a location.
-- exit: Subject leaves a location.
-- take: Subject acquires an object.
-- put: Subject places an object somewhere.
-- transfer: Substance moves between containers.
-- consume: Subject consumes something.
-- modify: Object, clothing, or mechanism changes state.
-- release: Subject drops or relinquishes an object.
-
-Describe actors, objects, sources, and destinations using their names as written in RAW SCENE. Preserve distinctions such as standing on a table versus standing beside it.
-
-Do not determine whether an event is valid, already recorded, or representable in WorldState. Do not invent missing actions, sources, or destinations. Use null for information not stated.
-
-Return exactly this JSON structure:
-{
-  "events": [
-    {
-      "action": "move|enter|exit|take|put|transfer|consume|modify|release",
-      "actor": "string",
-      "object": "string|null",
-      "source": "string|null",
-      "destination": "string|null",
-      "relation": "string|null",
-      "result": "string|null"
-    }
-  ]
-}
-
-Return as a JSON object."""
+WORLD_STATE_EVENT_SYSTEM_PROMPT = render_prompt('world_state_event_system_prompt', 'system')
 
 
 def build_world_state_event_response_format():
@@ -37558,22 +35777,16 @@ def build_world_state_event_response_format():
 def build_world_state_event_messages(raw_scene):
     return [
         {"role": "system", "content": WORLD_STATE_EVENT_SYSTEM_PROMPT},
-        {"role": "user", "content": "RAW SCENE\n" + str(raw_scene or "")},
+        {"role": "user", "content": render_prompt('world_state_event', 'user', RAW_SCENE=str(raw_scene or ''))},
     ]
 
 
 def build_world_state_event_repair_messages(raw_scene, malformed_response, issue):
     return [
         {"role": "system", "content": (
-            "Repair only the semantic event extraction. Keep RAW SCENE immutable. "
-            "Return the complete corrected event list using the same event schema. "
-            "Do not decide WorldState legality or invent events, entities, sources, "
-            "or destinations.\n\n" + WORLD_STATE_EVENT_SYSTEM_PROMPT)},
+            render_prompt('world_state_event_repair', 'system', WORLD_STATE_EVENT_SYSTEM_PROMPT=WORLD_STATE_EVENT_SYSTEM_PROMPT))},
         {"role": "user", "content": (
-            "RAW SCENE (IMMUTABLE)\n" + str(raw_scene or "")
-            + "\n\nMALFORMED EVENT EXTRACTION\n"
-            + json.dumps(malformed_response, ensure_ascii=False, default=str)
-            + "\n\nEXTRACTION FORMAT ISSUE\n" + str(issue or ""))},
+            render_prompt('world_state_event_repair', 'user', RAW_SCENE=str(raw_scene or ''), MALFORMED_RESPONSE=json.dumps(malformed_response, ensure_ascii=False, default=str), ISSUE=str(issue or '')))},
     ]
 
 
@@ -38064,38 +36277,13 @@ def build_director_raw_scene_physical_messages(
         {
             "role": "system",
             "content": (
-                "Validate only subject movement in the RAW SCENE.  Update subject positions "
-                "after each sentence internally and determine if the following sentence's "
-                "actions, whether movement or not, can occur spatially.\n"
-                "Reject only actual changes of support or elevation that are not required "
-                "by CURRENT BEAT or established by the previous state. Do not treat ordinary "
-                "movement across an already-occupied surface, or wording such as stepping "
-                "onto a floor the subject already occupies, as a support change. Continue "
-                "to reject unsupported climbing or stepping onto furniture; ordinary "
-                "interaction with furniture does not imply climbing onto it. When rejecting "
-                "an actual unsupported change, identify the movement itself as the error, "
-                "not merely a later contradiction.\n\n"
-                "Return only one JSON object with boolean valid and string issue. Report "
-                "only the first concrete problem."
+                render_prompt('director_raw_scene_physical', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "CURRENT BEAT\n"
-                f"{str(current_beat or '').strip()}\n\n"
-                "PREVIOUS SHOT END\n"
-                f"{str(previous_shot_end or '').strip() or 'N/A'}\n\n"
-                "KNOWN SUBJECT STATE\n"
-                f"{known_subject_context}\n\n"
-                "STATIC SETTING AUTHORITY\n"
-                f"{' '.join(str(static_setting_description or '').split()).strip() or 'N/A'}\n\n"
-                "RAW SCENE\n"
-                f"{str(raw_scene or '').strip()}\n\n"
-                "If physical/spatial continuity is valid: "
-                "{\"valid\": true, \"issue\": \"\"}\n"
-                "If invalid: {\"valid\": false, \"issue\": "
-                "\"short concrete physical/spatial explanation\"}"
+                render_prompt('director_raw_scene_physical', 'user', CURRENT_BEAT=f"{str(current_beat or '').strip()}", PREVIOUS_SHOT_END=f"{str(previous_shot_end or '').strip() or 'N/A'}", KNOWN_SUBJECT_CONTEXT=f'{known_subject_context}', STATIC_SETTING_DESCRIPTION=f"{' '.join(str(static_setting_description or '').split()).strip() or 'N/A'}", RAW_SCENE=f"{str(raw_scene or '').strip()}")
             ),
         },
     ]
@@ -38126,34 +36314,13 @@ def build_director_raw_scene_prop_state_messages(
         {
             "role": "system",
             "content": (
-                "Validate only prop continuity in RAW. A prop introduced by CURRENT BEAT may "
-                "first appear in this scene. For props already in PROP LEDGER, preserve "
-                "identity, holder, location, and contents until a visible action changes "
-                "them. Reject if a prop changes identity or holder/location without a visible "
-                "action, a transfer lacks a source or destination, pouring/filling lacks a "
-                "real source container, or End continuity contradicts the final prop state. "
-                "Ignore subject movement, entry staging, camera movement, prose, and timing. "
-                "Return exactly one JSON object with boolean valid and string issue. Report "
-                "only the first concrete problem."
+                render_prompt('director_raw_scene_prop_state', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "CURRENT BEAT\n"
-                f"{str(current_beat or '').strip()}\n\n"
-                "PREVIOUS SHOT END\n"
-                f"{str(previous_shot_end or '').strip() or 'N/A'}\n\n"
-                "PROP LEDGER\n"
-                f"{prop_context}\n\n"
-                "STATIC SETTING AUTHORITY\n"
-                f"{' '.join(str(static_setting_description or '').split()).strip() or 'N/A'}\n\n"
-                "RAW SCENE\n"
-                f"{str(raw_scene or '').strip()}\n\n"
-                "If prop/result continuity is valid: "
-                "{\"valid\": true, \"issue\": \"\"}\n"
-                "If invalid: {\"valid\": false, \"issue\": "
-                "\"short concrete prop/state explanation\"}"
+                render_prompt('director_raw_scene_prop_state', 'user', CURRENT_BEAT=f"{str(current_beat or '').strip()}", PREVIOUS_SHOT_END=f"{str(previous_shot_end or '').strip() or 'N/A'}", PROP_CONTEXT=f'{prop_context}', STATIC_SETTING_DESCRIPTION=f"{' '.join(str(static_setting_description or '').split()).strip() or 'N/A'}", RAW_SCENE=f"{str(raw_scene or '').strip()}")
             ),
         },
     ]
@@ -38694,37 +36861,13 @@ def build_director_raw_scene_timing_messages(raw_scene):
         {
             "role": "system",
             "content": (
-                "Validate only whether the sequential physical actions in one timed RAW "
-                "SCENE can visibly occur within the time available between its timestamps "
-                "as one continuous shot. Read each consecutive timed micro-beat literally. "
-                "Reject only obvious time compression that would force a hidden cut, "
-                "teleport, skipped prerequisite, or instantaneous relocation/manipulation. "
-                "Pay special attention when a subject or object must enter, cross meaningful "
-                "space, reach a new established position, sit or stand, acquire or position "
-                "a prop, or complete multiple dependent physical steps before the next "
-                "timestamp. Also inspect multiple verbs inside one timestamp: simultaneous "
-                "motions may share a timestamp, but a sequential dependency chain such as "
-                "opening/unlatching a barrier, crossing it, closing it, and securing it cannot "
-                "be treated as one instantaneous action. Reject when that chain would require "
-                "hidden time or a cut instead of being split across executable timestamps. "
-                "Do not impose a fixed minimum interval: simple gestures may be "
-                "quick and nearby actions may need little time. Camera movement does not "
-                "erase the time required for subjects or objects to move. Judge only timing "
-                "feasibility, not prose style, camera taste, story choices, or whether an "
-                "invented detail was necessary. Return exactly one JSON object with boolean "
-                "valid and string issue. When invalid, report only the first clearly "
-                "compressed transition and name its two timestamps."
+                render_prompt('director_raw_scene_timing', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "RAW SCENE\n"
-                f"{str(raw_scene or '').strip()}\n\n"
-                "If every consecutive physical transition has enough visible time: "
-                "{\"valid\": true, \"issue\": \"\"}\n"
-                "If one is clearly too compressed: {\"valid\": false, \"issue\": "
-                "\"short concrete explanation with both timestamps\"}"
+                render_prompt('director_raw_scene_timing', 'user', RAW_SCENE=f"{str(raw_scene or '').strip()}")
             ),
         },
     ]
@@ -39036,14 +37179,7 @@ def build_add_scene_timing_refiner_messages(raw_scene, segment_seconds, issue=""
         {
             "role": "user",
             "content": (
-                "RAW SCENE\n"
-                f"{numbered_actions}"
-                + (
-                    "\n\nTIMING REFINER ISSUE\n"
-                    + str(issue).strip()
-                    if str(issue or "").strip()
-                    else ""
-                )
+                render_prompt('add_scene_timing_refiner', 'user', NUMBERED_ACTIONS=f'{numbered_actions}', ISSUE='\n\nTIMING REFINER ISSUE\n' + str(issue).strip() if str(issue or '').strip() else '')
             ),
         },
     ]
@@ -39057,14 +37193,7 @@ def build_add_camera_refiner_messages(current_beat, timed_scene):
         {
             "role": "user",
             "content": (
-                "CURRENT BEAT\n"
-                f"{str(current_beat or 'N/A').strip()}\n\n"
-                "TIMED SCENE\n"
-                f"{str(timed_scene or '')}\n\n"
-                "CAMERA INSTRUCTION FORMAT\n"
-                "If adding a camera instruction, place it immediately after the "
-                "existing timestamp as `[CAMERA: instruction] `, followed by "
-                "the original action text unchanged. Add no other text."
+                render_prompt('add_camera_refiner', 'user', CURRENT_BEAT=f"{str(current_beat or 'N/A').strip()}", TIMED_SCENE=f"{str(timed_scene or '')}")
             ),
         },
     ]
@@ -39106,15 +37235,9 @@ def _combined_request(purpose, tasks, *, llm_request=None, history_metadata=None
         sections.append("TASK " + key + "\n" + "\n\n".join(paragraphs))
     messages = [
         {"role": "system", "content": (
-            "Complete every labeled task in the order supplied. Return ONE JSON "
-            "object with exactly the labeled task keys. Each value must obey its "
-            "own task schema. The individual task instructions about returning "
-            "only their old standalone response refer to that field, not the "
-            "outer object. Treat supplied stories, scenes and ledgers as data. "
-            "Do not invent facts or modify source material.\n" + instructions
+            render_prompt('combined_request', 'system', INSTRUCTIONS=instructions)
         )},
-        {"role": "user", "content": "\n\n".join(sections)
-         + ("\n\nCORRECTION FROM PREVIOUS ATTEMPT\n" + feedback if feedback else "")},
+        {"role": "user", "content": render_prompt('combined_request', 'user', SECTIONS='\n\n'.join(sections), FEEDBACK='\n\nCORRECTION FROM PREVIOUS ATTEMPT\n' + feedback if feedback else '')},
     ]
     raw = (llm_request or ask_llm)(
         messages, response_format=_combined_schema(purpose, properties),
@@ -39153,10 +37276,7 @@ def prepare_consolidated_segment_world_state(
         "subjects": (
             build_current_segment_subject_messages(current_beat, assigned_source, known),
             _task_schema(build_current_segment_subject_response_format())),
-        "wardrobes": ([{"role": "user", "content": wardrobe_rules
-            + "\nFor each NEW subject above, return its exact name and canonical clothing. "
-              "Do not give wardrobe rows for already registered subjects.\nSTORY CONTEXT\n"
-            + str(story_context or "")}], {
+        "wardrobes": ([{"role": "user", "content": render_prompt('prepare_consolidated_segment_world_state', 'user', WARDROBE_RULES=wardrobe_rules, STORY_CONTEXT=str(story_context or ''))}], {
                 "type": "array", "items": {
                     "type": "object", "properties": {"name": {"type": "string"},
                         "clothing": {"type": "string"}}, "required": ["name", "clothing"],
@@ -39168,9 +37288,7 @@ def prepare_consolidated_segment_world_state(
     def parse(feedback):
         result = _combined_request("segment_preparation", tasks, llm_request=llm_request,
             history_metadata={**dict(history_metadata or {}), "segment": int(segment_number)},
-            instructions="Resolve subjects first, then their wardrobes, then props. "
-            "The newly discovered subjects are valid named holders for the prop task; "
-            "never fabricate a registered ID. A discovered identity does not establish presence.",
+            instructions=render_prompt('parse_instructions_39169', 'system'),
             feedback=feedback)
         candidates = parse_current_segment_subject_result(result["subjects"], current_beat, assigned_source)
         state = seed_current_segment_subject_identities(world_state, candidates)
@@ -39218,18 +37336,7 @@ def extract_consolidated_character_details(
     }, "required": ["name", "clothing", "status", "initial_state", "reason"],
         "additionalProperties": False}
     tasks = {"characters": ([{"role": "user", "content": (
-        wardrobe_rules + "\nFor EVERY canonical character return one record with their exact "
-        "name, clothing, status, initial_state and reason. Status describes the beginning of "
-        "the story BEFORE any action in Beat 1, not whether they appear in Beat 1. A character "
-        "entering during Beat 1 or explicitly entering for the first time later is absent. "
-        "Do not infer absence from mere omission or late first mention. Use unknown if "
-        "unsupported. Present requires a concise source-grounded initial state; absent/unknown "
-        "require empty initial_state. Give a short reason. Preserve explicit canon; use the "
-        "beats as primary evidence for starting presence.\nCANON\n"
-        + json.dumps(records, ensure_ascii=False) + "\nAUTHORED SUBJECTS\n"
-        + str(subject_definitions or "") + "\nSTORY SOURCE\n" + str(story or "")
-        + "\nEXPANDED STORY\n" + str(expanded_story or "")
-        + "\nBEATS\n" + "\n".join(f"{i}: {beat}" for i, beat in enumerate(beats, 1))
+        render_prompt('extract_consolidated_character_details', 'user', WARDROBE_RULES=wardrobe_rules, RECORDS=json.dumps(records, ensure_ascii=False), SUBJECT_DEFINITIONS=str(subject_definitions or ''), STORY=str(story or ''), EXPANDED_STORY=str(expanded_story or ''), I='\n'.join((f'{i}: {beat}' for i, beat in enumerate(beats, 1))))
     )}], {"type": "array", "items": row_schema})}
     def parse(feedback):
         result = _combined_request("character_details", tasks, llm_request=llm_request,
@@ -39291,9 +37398,7 @@ def extract_consolidated_environment(expanded_story, *, visual_style=DEFAULT_VIS
     def parse(feedback):
         result = _combined_request("environment_architect", tasks, llm_request=llm_request,
             history_metadata=history_metadata, feedback=feedback,
-            instructions="Perform the tasks in order. Bracketed use-expressions refer to "
-            "your earlier task output. The structured_setting output is JSON, not mixed prose. "
-            "Do not expand story facts with invented permanent fixtures.")
+            instructions=render_prompt('parse_instructions_39292', 'system'))
         locations = parse_story_location_result(result["locations"])
         parse_static_setting_extraction(result["static_setting"], fallback=locations["overall_location"])
         spatial = _parse_plain_extractor_text(result["spatial_refinement"], "Spatial setting refinement")
@@ -39319,19 +37424,9 @@ def refine_consolidated_raw_scene(creative_scene, current_beat, subject_definiti
     tasks = {
         "timing": (build_add_scene_timing_refiner_messages(creative_scene, duration),
                    _task_schema(ADD_SCENE_TIMING_REFINER_RESPONSE_FORMAT)),
-        "cameras": ([{"role": "user", "content": ADD_CAMERA_REFINER_SYSTEM
-            + "\nReturn one camera instruction STRING per numbered RAW action, in order "
-              "(empty string for no instruction). Do not include [CAMERA: ] wrappers. "
-              "Use the timing task's timestamps mentally; never return action prose.\nCURRENT BEAT\n"
-            + str(current_beat or "")}], {"type": "array", "items": {"type": "string"}}),
+        "cameras": ([{"role": "user", "content": render_prompt('refine_consolidated_raw_scene', 'user', ADD_CAMERA_REFINER_SYSTEM=ADD_CAMERA_REFINER_SYSTEM, CURRENT_BEAT=str(current_beat or ''))}], {"type": "array", "items": {"type": "string"}}),
         "pronoun_edits": ([{"role": "user", "content":
-            build_director_pronoun_resolution_messages("", subject_definitions)[0]["content"]
-            + "\nInstead of rewriting RAW, return a list of precise edits. Each edit has "
-              "line (one-based RAW action index), pronoun (the original word), occurrence "
-              "(one-based occurrence of that pronoun on that original action line, counting "
-              "case-insensitively), and name (exact known Subject name). Never edit dialogue "
-              "inside <d> tags or possessive determiners; use [] when no change is needed. "
-              "KNOWN SUBJECTS\n" + str(subject_definitions or "N/A")}],
+            render_prompt('refine_consolidated_raw_scene_2', 'user', BUILD_DIRECTOR_PRONOUN_RESOLUTION_MESSAGES=build_director_pronoun_resolution_messages('', subject_definitions)[0]['content'], SUBJECT_DEFINITIONS=str(subject_definitions or 'N/A'))}],
             {"type": "array", "items": {"type": "object", "properties": {
                 "line": {"type": "integer", "minimum": 1},
                 "pronoun": {"type": "string"}, "occurrence": {"type": "integer", "minimum": 1},
@@ -39341,10 +37436,7 @@ def refine_consolidated_raw_scene(creative_scene, current_beat, subject_definiti
     def parse(feedback):
         result = _combined_request("director_technical_refinement", tasks,
             llm_request=llm_request, history_metadata=history_metadata, feedback=feedback,
-            instructions=f"The video action duration is exactly {duration:g} seconds. "
-            "The numbered actions in the timing task are the immutable creative RAW. If timing "
-            "is infeasible return not_enough_time, empty timestamps, cameras and pronoun_edits. "
-            "Python will apply only the specified annotations/edits; never rewrite actions.")
+            instructions=render_prompt('parse_instructions_39342', 'system', DURATION=f'{duration:g}'))
         timing = _parse_add_scene_timing_refiner_result(result["timing"])
         if timing["status"] == "not_enough_time":
             raise ConsolidatedSceneRejected("TIMING: the creative scene cannot fit in the segment duration.")
@@ -39431,10 +37523,7 @@ def audit_consolidated_raw_scene(raw_scene, bundle, world_state, *, segment_numb
     def parse(feedback):
         result = _combined_request("director_scene_audit", tasks, llm_request=llm_request,
             history_metadata=history_metadata, feedback=feedback,
-            instructions="Audit the finished scene independently; report ALL physical, prop, "
-            "and timing issues, not only the first. Never rewrite RAW. For events, use exact "
-            "canonical names from the visible-subject mapping when one is supplied, otherwise "
-            "use source names. Do not invent events; Python alone validates and applies them.")
+            instructions=render_prompt('parse_instructions_39432', 'system'))
         # Reuse the existing parser and deterministic checks without making more LLM calls.
         checks = {
             "physical": validate_director_raw_scene_physical(
@@ -39751,7 +37840,7 @@ def request_segment_llm(bundle, beats, run_id, run_config):
                 ) from error
             console_log(f"Director scene rejected; dispatching one RAW repair: {error}", flush=True)
             repair_messages = build_director_raw_scene_repair_messages(creative_scene, [str(error)])
-            repair_messages[-1]["content"] += "\n\nCURRENT BEAT\n" + current_beat_text
+            repair_messages[-1]["content"] += render_prompt('request_segment_llm_content_append_39754', 'user', CURRENT_BEAT_TEXT=current_beat_text)
             repaired = ask_llm(
                 repair_messages, response_format=None, parse_json_response=False,
                 single_content_attempt=True,

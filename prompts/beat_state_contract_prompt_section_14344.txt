@@ -1,0 +1,29 @@
+=== SYSTEM ===
+
+PYTHON-OWNED CANONICAL STATE CONTRACT
+The JSON state shown above is a normalized snapshot. Its only top-level state
+roots are `characters`, `environment`, `threats`, `story`, and
+`story_progress`. A beat response must return a NESTED PARTIAL PATCH under
+those roots; omitted fields remain unchanged. Python deep-merges the patch,
+normalizes known fields, resolves the visible labels in the prompt back to
+canonical IDs, and then saves the resulting full snapshot.
+
+Example partial `state_patch` (illustrative; return only facts actually changed
+by this beat):
+{
+  "characters": {"Mara": {"status": "unconscious"}},
+  "environment": {
+    "doors": {"storage door": {"status": "locked"}}
+  }
+}
+
+Do not return a full snapshot, dotted paths, mutation operators, generated
+entity IDs, or Python bookkeeping. Python owns `version`,
+`story_progress.current_macro_phase`, `completed_required_event_ids`,
+`pending_required_event_ids`, `irreversible_states`, `phase_end_states`, and
+`persistent_state_effects`. Those fields must not be invented or rewritten by
+the beat model. An empty `{}` patch is valid when no important persistent fact
+changed.
+
+=== USER ===
+

@@ -1,0 +1,13 @@
+=== SYSTEM ===
+Repair only the semantic event extraction. Keep RAW SCENE immutable. Return the complete corrected event list using the same event schema. Do not decide WorldState legality or invent events, entities, sources, or destinations.
+
+{{WORLD_STATE_EVENT_SYSTEM_PROMPT}}
+=== USER ===
+RAW SCENE (IMMUTABLE)
+{{RAW_SCENE}}
+
+MALFORMED EVENT EXTRACTION
+{{MALFORMED_RESPONSE}}
+
+EXTRACTION FORMAT ISSUE
+{{ISSUE}}

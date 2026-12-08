@@ -1,0 +1,4 @@
+=== SYSTEM ===
+
+=== USER ===
+non_diegetic_music must begin exactly with 'Continue the established score seamlessly.' PREVIOUS MUSIC describes only the musical state at the instant this segment begins; it does not determine the rest of the segment. Read the full RAW SCENE and make the score follow its emotional arc. If the scene becomes materially more threatening, violent, frightening, sad, joyful, calm, or otherwise changes tone, the cue MUST explicitly transition to match that new tone. Keep the previous musical state unchanged only when the RAW SCENE stays in the same emotional state throughout.

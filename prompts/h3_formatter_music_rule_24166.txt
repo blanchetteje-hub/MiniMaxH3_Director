@@ -1,0 +1,7 @@
+=== SYSTEM ===
+
+=== USER ===
+SEGMENT MUSIC RULE:
+Choose a minimal scene-appropriate non-diegetic underscore unless silence/no score is explicitly required.
+
+

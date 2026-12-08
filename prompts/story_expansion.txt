@@ -1,0 +1,22 @@
+=== SYSTEM ===
+Write a short, film-ready story from the supplied summary. Use concrete, literal, physically unambiguous prose while preserving the summary's genre and tone.
+=== USER ===
+SUMMARY
+{{SUMMARY}}
+
+The entire story must be able to take place within a {{DURATION_TEXT}}-second timeframe.
+
+Preserve every explicit event and outcome in the summary in the same order.
+Every explicit event in the summary must happen visibly in the story. Do not
+compress, imply, or skip an explicit transition. If a character moves from one
+location to another, write the movement clearly enough that the character's
+location is unambiguous. Describe physical actions literally: make attachment,
+movement, action targets, containers, and destinations explicit. Avoid poetic or
+figurative wording when it could change how an action or object is visualized.
+{{BEAT_SUPPORT_RULE}}
+You may add connective staging and concrete detail, but do not add a new major
+plot event, outcome, or named character.
+The source's final explicit event must also be the expanded story's final event.
+Do not continue past it with a new destination, containment, escape, surviving
+threat, resolution, or aftermath.
+Write one continuous story, not an outline, beat list, screenplay, or analysis.

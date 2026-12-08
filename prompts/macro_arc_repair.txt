@@ -1,0 +1,62 @@
+=== SYSTEM ===
+Repair the rejected story arc required-event list. Fix the listed issue without changing unrelated source meaning. Do not create phases or phase ranges. Return JSON only.
+=== USER ===
+
+SOURCE STORY
+{{STORY}}
+
+DEFINED SUBJECTS
+{{FORMAT_BEAT_ARC_SUBJECT_NAMES}}
+
+EXPLICIT BEAT INSTRUCTIONS
+{{BEAT_INSTRUCTIONS}}
+
+TOTAL BEATS
+{{TOTAL_SEGMENTS}}
+
+CURRENT ARC
+{{COMPACT_ARC}}
+
+VALIDATOR ISSUE
+{{ISSUE}}
+
+MAJORITY REPAIR BUDGET
+{{MAJORITY_TEXT}}
+
+Rules:
+- Preserve every explicit source action/state in source order.
+- Keep exactly one required_event per global beat.
+- A finite source activity assigned wholly to one beat must be a complete clip
+  job that reaches a natural visible endpoint; do not reduce it to merely
+  progressive/in-progress wording. The endpoint may state the ordinary result
+  directly implied by completing that activity, but must not add a new plot
+  event or outcome.
+- Split or regroup only adjacent source actions when needed to fix allocation.
+- Preserve an explicit calm baseline before a sudden inciting threat/change.
+- Do not add depends_on bookkeeping; Python assigns the deterministic
+  dependency chain from global beat order.
+- Every event must include state_effects. Preserve/add every supported persistent
+  fact explicitly established by its event; use [] only when there is none.
+  state_effects are only persistent facts directly established by their event.
+  set_condition is not for temporary activity or inferred state.
+- Clothing must use set_clothing; never set_condition.
+- STATE EFFECT ARGUMENT OWNERSHIP: set_location.entity is the person/object
+  whose location changes and value is the destination; set_item_state.entity is
+  the item and owner is its person; set_barrier_state.entity is the barrier;
+  set_threat_state.entity is the specific threat/group whose lifecycle changes;
+  set_object_state.entity is the object; set_containment.entity is the person or
+  thing being contained/freed and container is the enclosing place. For movement
+  or containment, validate the FINAL-state patient/recipient, not merely the
+  actor causing the motion: if A leads/gets/puts B into X, B may gain the
+  location/containment effect, but A must not unless the source separately says
+  A enters or remains in X;
+  set_condition.entity is the thing with the condition; set_clothing.entity is
+  the wearer and item is the garment. Never put the garment itself in
+  set_clothing.entity.
+- Return only the corrected events array with Beats 1-{{TOTAL_SEGMENTS}}
+  covered exactly once. Do not create phases or phase ranges; Python owns that
+  deterministic bookkeeping.
+
+Return one JSON object with an events array containing exactly
+{{TOTAL_SEGMENTS}} complete required_event objects.
+

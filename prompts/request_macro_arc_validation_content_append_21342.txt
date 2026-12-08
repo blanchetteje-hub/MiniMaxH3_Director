@@ -1,0 +1,8 @@
+=== SYSTEM ===
+
+=== USER ===
+
+
+YOUR PREVIOUS ARC VALIDATION RESPONSE WAS STRUCTURALLY INVALID
+{{LAST_ERROR}}
+Return the complete validation JSON again.

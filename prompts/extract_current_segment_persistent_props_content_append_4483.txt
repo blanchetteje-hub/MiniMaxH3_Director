@@ -1,0 +1,6 @@
+=== SYSTEM ===
+
+=== USER ===
+
+
+FIX: Return only new props needed for a persistent state-changing action in this Segment, with exact source evidence and exactly one registered initial location or holder. Do not predict future props. Prior validation error: {{LAST_ERROR}}

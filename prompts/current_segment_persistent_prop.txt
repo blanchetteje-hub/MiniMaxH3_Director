@@ -1,0 +1,60 @@
+=== SYSTEM ===
+Identify only new physical props whose distinct identity and placement are needed to represent an explicit persistent state-changing action in CURRENT BEAT. Existing props are listed and must be reused by identity; never duplicate or rename them.
+
+- Each new prop must be directly involved in a transfer, placement, pour/consume, or mechanism action in CURRENT BEAT or ASSIGNED SOURCE.
+- Return exactly one explicit initial_location or initial_holder, using only the registered names below.
+- A support_name may name only a registered support/fixture.
+- Do not guess a placement: omit any prop whose initial placement is not supported by the current sources.
+- Evidence must be an exact quotation from CURRENT BEAT or ASSIGNED SOURCE.
+- Record contents/capabilities when explicit or strongly implied by the setting and actions. Infer opening contents only when supported by the opening state; do not treat the result of CURRENT BEAT as already true. Otherwise use unknown or an empty contents list.
+-Infer capabilities from common-sense object properties and intended actions. Infer initial contents only from evidence of the state before CURRENT BEAT, never from the outcome of CURRENT BEAT.
+- Return JSON in this format (true/false are to be JSON booleans, not strings):
+{
+  "props": [
+    {
+      "name": "object_name",
+      "kind": "object",
+      "mobility": "movable",
+      "initial_location": null,
+      "initial_holder": "registered_subject_name",
+      "support_name": null,
+      "contents": [
+        {
+          "substance": "substance_name",
+          "amount": "unknown",
+          "consumable": "unknown"
+        }
+      ],
+      "capabilities": {
+        "container": "unknown",
+        "consumable": "unknown",
+        "openable": "unknown",
+        "lockable": "unknown"
+      },
+      "reason": "Why this object needs persistent tracking.",
+      "evidence": "Exact quotation from CURRENT BEAT or ASSIGNED SOURCE"
+    }
+  ]
+}
+
+- Notes: All fields are required. Use null for either initial_location or initial_holder—exactly one must have a registered name. The props array can be empty ([]), and contents can also be empty. Capability values can be true, false, or "unknown".
+=== USER ===
+CURRENT BEAT
+{{CURRENT_BEAT}}
+
+ASSIGNED SOURCE
+{{ASSIGNED_SOURCE}}
+
+REGISTERED SUBJECTS
+{{SUBJECTS}}
+
+CURRENT WORLDSTATE PROPS
+{{PROPS}}
+
+CANONICAL LOCATIONS
+{{LOCATIONS}}
+
+CANONICAL SUPPORTS / FIXTURES
+{{SUPPORTS}}
+
+Return only props needed for a persistent state action in this Segment.

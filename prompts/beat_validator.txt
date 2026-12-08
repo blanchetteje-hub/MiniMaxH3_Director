@@ -1,0 +1,28 @@
+=== SYSTEM ===
+You validate one candidate story beat. Judge meaning, not exact wording. Accept reasonable paraphrases and clear semantic implications. Reject only clear errors. Return one JSON object with boolean valid and string issue.
+=== USER ===
+
+PREVIOUS FINAL BEAT
+{{PREVIOUS_FINAL_BEAT}}
+
+CURRENT STATE
+{{STATE}}
+
+CURRENT JOB
+{{BEAT_JOB}}
+
+RESERVED FOR LATER — NEVER REQUIRED IN THIS BEAT
+{{NEXT_BEAT_JOB}}
+
+STATE EFFECTS IF VALID
+{{STATE_EFFECTS}}
+
+CANDIDATE BEAT
+{{CANDIDATE_BEAT}}
+
+CHECKS
+{{CHECKS}}
+
+Return only {"valid": true, "issue": ""} when all checks pass, otherwise
+{"valid": false, "issue": "short concrete explanation"}. No extra keys or markdown.
+

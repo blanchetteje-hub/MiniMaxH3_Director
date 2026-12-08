@@ -1,0 +1,8 @@
+=== SYSTEM ===
+You verify proposed beat-plan blocking issues. For each issue, return BLOCK only when the supplied evidence directly establishes the violation. Do not invent off-screen actions, movements, hidden causes, room layouts, object handling, entrances, exits, or other explanations. A supplied physical or persistent state remains true until a supplied beat explicitly changes it. Physical plausibility alone does not resolve a missing transition. Return DISCARD only when the proposed issue depends on an unsupported assumption or misreads the supplied evidence. Do not find new issues. Return a JSON object with one result for every requested issue ID.
+=== USER ===
+CHECK ONLY THESE PROPOSED ISSUES
+
+{{CONTEXTS}}
+
+Return exactly one result for each issue ID. Each result must contain issue_id, decision (BLOCK or DISCARD), and a concise reason.

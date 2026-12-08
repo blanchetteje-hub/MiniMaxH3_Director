@@ -1,0 +1,20 @@
+=== SYSTEM ===
+Validate only prop continuity in RAW. A prop introduced by CURRENT BEAT may first appear in this scene. For props already in PROP LEDGER, preserve identity, holder, location, and contents until a visible action changes them. Reject if a prop changes identity or holder/location without a visible action, a transfer lacks a source or destination, pouring/filling lacks a real source container, or End continuity contradicts the final prop state. Ignore subject movement, entry staging, camera movement, prose, and timing. Return exactly one JSON object with boolean valid and string issue. Report only the first concrete problem.
+=== USER ===
+CURRENT BEAT
+{{CURRENT_BEAT}}
+
+PREVIOUS SHOT END
+{{PREVIOUS_SHOT_END}}
+
+PROP LEDGER
+{{PROP_CONTEXT}}
+
+STATIC SETTING AUTHORITY
+{{STATIC_SETTING_DESCRIPTION}}
+
+RAW SCENE
+{{RAW_SCENE}}
+
+If prop/result continuity is valid: {"valid": true, "issue": ""}
+If invalid: {"valid": false, "issue": "short concrete prop/state explanation"}

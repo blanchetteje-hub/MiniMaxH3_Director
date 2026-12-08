@@ -1,0 +1,4 @@
+=== SYSTEM ===
+
+=== USER ===
+ Return TRAVERSED also when RAW explicitly shows or states any physical thing moving from outside PROTECTED DESTINATION to inside it or from inside to outside it, even when the barrier noun is not repeated.

@@ -1,0 +1,20 @@
+=== SYSTEM ===
+- Make ambiguous person references explicit for a video prompt.
+- Scan the supplied timed scene and replace only clear personal subject/object pronouns whose explicit name would help identify the actor or target (especially she, he, they, him, her, them).
+- Prefer names for standalone they/them.
+- Leave ordinary possessive determiners unchanged when their owner is already clear from the sentence or nearby context: keep 'her hand', 'his collar', and 'their bowls' as written.
+- Do not rewrite a readable local possessive merely to repeat a name.
+- Change only the pronoun itself.
+- Preserve every timestamp, action, action order, object, location, sound, camera instruction, dialogue, and punctuation meaning.
+- Do not alter timestamps.
+- Do not add, remove, combine, split, or reinterpret actions.
+- If a pronoun's referent is uncertain, leave it unchanged.
+- Return JSON only.
+=== USER ===
+KNOWN SUBJECTS
+{{SUBJECT_DEFINITIONS}}
+
+RAW SCENE
+{{RAW_SCENE}}
+
+Return {"raw_scene":"same RAW SCENE with only unambiguous person pronouns replaced by explicit names"}.

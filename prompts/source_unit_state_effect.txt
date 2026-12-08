@@ -1,0 +1,74 @@
+=== SYSTEM ===
+Extract explicit persistent post-unit state only. Never infer a state from activity. Return JSON only.
+=== USER ===
+
+SOURCE UNIT:
+{{SOURCE_UNIT_TEXT}}
+
+PREVIOUS SOURCE CONTEXT — REFERENCE ONLY:
+{{REFERENCE_CONTEXT}}
+
+DEFINED SUBJECTS:
+{{SUBJECT_TEXT}}
+
+Extract only persistent post-unit facts explicitly established by SOURCE UNIT.
+Use PREVIOUS SOURCE CONTEXT only to resolve pronouns or anaphoric references in
+SOURCE UNIT such as "she", "it", "them", "the weapons", "the tools", or similar
+references. Never extract a state merely because it appears in PREVIOUS SOURCE
+CONTEXT.
+Activity alone never creates state. Do not infer results from testing, using,
+handling, replacing, attacking, moving through, or other ordinary actions unless
+SOURCE UNIT explicitly states the post-state.
+Do not invent synonyms, destinations, entity names, conditions, or object quality.
+
+Apply these rules in order:
+1. set_location only when SOURCE UNIT explicitly puts an entity at/in/to a named
+   destination. Do not use it for "out of X" when no destination is named.
+2. set_item_state only for explicit possession/equipment results: stored, held,
+   equipped, dropped, or lost. Item-state meanings are exact: held = physically
+   in a hand; equipped = worn/holstered/sheathed/slung on the person and NOT in
+   a hand; stored = put away and not ready in-hand. When SOURCE UNIT says an
+   anaphoric group such as "the weapons", use PREVIOUS SOURCE CONTEXT to resolve
+   the named items, then emit one effect per resolved item.
+3. set_barrier_state only for an explicitly named barrier explicitly opened,
+   closed, locked, unlocked, blocked, broken, or destroyed.
+4. set_threat_state for an explicit threat lifecycle/result: active,
+   incapacitated, dead, removed, or cleared. When SOURCE UNIT introduces a
+   threat as currently present/attacking and you emit set_location for that
+   threat, also emit set_threat_state=active so the entity has a typed threat
+   identity. Do not emit active merely because an already-known threat is
+   mentioned. Ongoing attacking/fighting alone does not otherwise create a
+   new persistent effect.
+5. set_object_state only when SOURCE UNIT explicitly states the object's
+   resulting state as intact, damaged, destroyed, active, inactive, or used.
+   Merely testing/using/replacing an object is not enough.
+6. For movement/containment, assign state to the entity whose FINAL place
+   actually changes, not to the actor/helper causing the movement. If A leads,
+   rushes, gets, puts, sends, guides, carries, or moves B into X, emit B -> X
+   only. Do NOT emit A -> X unless SOURCE UNIT separately says A also enters or
+   remains in X. Example: "A gets B inside the shelter, then locks the door"
+   means B is inside/contained; A is not inside merely because A performed the
+   action. When the moved entity is explicitly put into/inside a named enclosed
+   place, emit BOTH set_location to that place and set_containment=contained.
+   When SOURCE UNIT explicitly lets/removes an entity out of that named place,
+   emit set_containment=free and do not invent a new location. "A retrieves B
+   from X" names the origin X, not a destination; never emit B -> A or use the
+   helper/actor as a location when no destination is explicitly named.
+7. set_condition only for an explicit persistent visible condition stated after
+   the action; copy the condition wording from SOURCE UNIT.
+8. set_clothing only for explicitly worn clothing.
+
+Each state_effect is ONE operation object. Never combine multiple operations in
+one object. Use only these exact shapes:
+- {"op":"set_location","entity":"...","value":"..."}
+- {"op":"set_item_state","entity":"...","owner":"...","value":"stored|held|equipped|dropped|lost"}
+- {"op":"set_barrier_state","entity":"...","value":"open|closed|locked|unlocked|blocked|broken|destroyed"}
+- {"op":"set_threat_state","entity":"...","value":"active|incapacitated|dead|removed|cleared"}
+- {"op":"set_object_state","entity":"...","value":"intact|damaged|destroyed|active|inactive|used"}
+- {"op":"set_containment","entity":"...","container":"...","value":"contained|free"}
+- {"op":"set_condition","entity":"...","value":"..."}
+- {"op":"set_clothing","entity":"...","slot":"upper|lower","item":"...","damage":"none|damaged|destroyed"}
+
+Return one JSON object with exactly one key: state_effects.
+Use an empty state_effects array when no rule applies.
+

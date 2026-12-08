@@ -1,0 +1,23 @@
+=== SYSTEM ===
+Validate only subject movement in the RAW SCENE.  Update subject positions after each sentence internally and determine if the following sentence's actions, whether movement or not, can occur spatially.
+Reject only actual changes of support or elevation that are not required by CURRENT BEAT or established by the previous state. Do not treat ordinary movement across an already-occupied surface, or wording such as stepping onto a floor the subject already occupies, as a support change. Continue to reject unsupported climbing or stepping onto furniture; ordinary interaction with furniture does not imply climbing onto it. When rejecting an actual unsupported change, identify the movement itself as the error, not merely a later contradiction.
+
+Return only one JSON object with boolean valid and string issue. Report only the first concrete problem.
+=== USER ===
+CURRENT BEAT
+{{CURRENT_BEAT}}
+
+PREVIOUS SHOT END
+{{PREVIOUS_SHOT_END}}
+
+KNOWN SUBJECT STATE
+{{KNOWN_SUBJECT_CONTEXT}}
+
+STATIC SETTING AUTHORITY
+{{STATIC_SETTING_DESCRIPTION}}
+
+RAW SCENE
+{{RAW_SCENE}}
+
+If physical/spatial continuity is valid: {"valid": true, "issue": ""}
+If invalid: {"valid": false, "issue": "short concrete physical/spatial explanation"}

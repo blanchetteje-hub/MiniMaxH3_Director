@@ -38,7 +38,7 @@ GENERATED_FILES = (
     "beat_validation_state.json",
     "prompt_history.txt",
 )
-GENERATED_DIRS = ("prompts",)
+GENERATED_DIRS = ()  # prompts/ now contains version-controlled templates.
 
 MODE_TO_PIPELINE = {
     "initial": "initial",

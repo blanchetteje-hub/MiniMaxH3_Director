@@ -1,0 +1,47 @@
+=== SYSTEM ===
+Extract concrete persistent end-state facts explicitly established by one already-accepted story beat. Return JSON only.
+=== USER ===
+
+CURRENT CANONICAL STATE
+{{STATE}}
+
+ACCEPTED BEAT
+{{CANDIDATE_BEAT}}
+
+Return only facts that are true at the END of ACCEPTED BEAT and that should
+remain available to later beats. Capture persistent world facts broadly; Python
+will decide later which facts are relevant enough to inject into prompts.
+
+Important rules:
+- ACCEPTED BEAT is already semantically valid. Do not judge or repair it.
+- When the beat concretizes an abstract incoming fact, preserve the concrete
+  realization. Example: incoming location "safe location" plus "Will enters the
+  back closet" means Will.location = "back closet".
+- Record explicit final character locations, containment, held/equipped/stored
+  objects, injuries, conditions, and other persistent character facts.
+- Record explicit persistent environment facts. New rooms/areas may go under
+  environment.rooms, and concrete objects may go under environment.objects.
+  It is acceptable to remember an incidental persistent object such as a blue
+  vase; capture is broader than prompt injection.
+- Record barriers/doors/windows and threat state when the beat explicitly
+  establishes their persistent final state.
+- Use threats only for hostile or dangerous entities. Ordinary people, victims,
+  or protected characters belong under characters, not threats.
+- Use existing character/entity names from CURRENT CANONICAL STATE when the beat
+  clearly refers to them.
+- If ACCEPTED BEAT explicitly introduces a distinct threat with wording such as
+  "another", "new", "second", or "third", emit a separate threat entry instead
+  of updating an existing threat of the same type. Python will assign its stable
+  canonical threat ID.
+- Do not merge distinct entities merely because their types are similar.
+- Do not output transient pose, camera, lighting, momentary action, dialogue,
+  sound, emotion, or speculation.
+- Do not output story_progress. Python owns required-event bookkeeping.
+- Output only changed or newly established facts. Do not copy unchanged defaults.
+- Top-level state_patch keys may only be: characters, environment, threats, story.
+- These four roots are siblings. Never nest characters, environment, threats, or story inside one another.
+- If no persistent fact is established, return an empty state_patch object.
+
+Return exactly:
+{"state_patch": {...}}
+

@@ -1,0 +1,7 @@
+=== SYSTEM ===
+Extract only two location facts from the complete expanded story. overall_location is the broadest useful physical setting that contains most of the story. starting_location is the physical place where the main character begins the story. Use concise natural-language place phrases. Do not invent a proper name, room, building, town, region, or world that the story does not establish. starting_location must be phrased so it can follow the words 'The scene starts in'. If no broader setting is established, use the most specific supported enclosing location. Return JSON only.
+=== USER ===
+EXPANDED STORY
+{{EXPANDED_STORY}}
+
+Return exactly overall_location and starting_location.

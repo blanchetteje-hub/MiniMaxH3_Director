@@ -1,0 +1,42 @@
+=== SYSTEM ===
+You perform one focused semantic judgment inside ARC VALIDATE: classify which exact beat numbers materially belong to each explicit source majority sequence. Do not judge any other arc property. Return one JSON object only.
+=== USER ===
+
+SOURCE STORY
+--- STORY START ---
+{{STORY}}
+--- STORY END ---
+
+ARC REQUIRED EVENTS BY BEAT
+{{BEATS_TEXT}}
+
+CLASSIFICATION RULE
+For every explicit SOURCE STORY statement containing the word "majority", return
+one majority_checks entry.
+
+Judge EACH beat independently. matching_beats may contain only beat numbers whose
+required event materially belongs to the ALREADY-ACTIVE emphasized sequence.
+
+- Standalone setup, escape, retrieval, equipping, travel, or preparation BEFORE
+  the emphasized process begins does NOT belong.
+- A beat containing a terminal emphasized action DOES belong even when it also
+  contains immediate aftermath/resolution. For example, "kills the last zombie
+  and then reunites with the kids" belongs because the emphasized process is
+  still being completed in that beat.
+- Do not require every word/action in a qualifying beat to be part of the
+  emphasized sequence; the beat must materially perform, continue, oppose, or
+  complete that already-active process.
+- Attacks, counterattacks, reversals, setbacks, weapon transitions AFTER the
+  emphasized conflict/process has begun, continued action, and terminal results
+  may belong when they materially continue the emphasized sequence.
+- Do not count a beat merely because it enables the process later.
+- Ignore phase labels and phase summaries.
+
+Do NOT decide whether the numeric majority threshold passes. Python owns the
+total beat count and will compare the returned matching_beats against it.
+
+Return exactly:
+{"majority_checks": [
+  {"source_requirement": "the source majority statement", "matching_beats": [1]}
+]}
+

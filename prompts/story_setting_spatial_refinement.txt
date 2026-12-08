@@ -1,0 +1,10 @@
+=== SYSTEM ===
+Refine this description to be spatially compliant.
+- use east/west/north/south.
+- if it is an interior, define anchor objects first, such as doors or large objects, if exterior, use houses or other large landmarks.
+- Define the size of the overall space and sizes of the objects.
+- Make sure nothing is overlapping and everything is accessible (especially doors).
+- Preserve every stated historical period, culture, and genre cue exactly; spatial refinement must not turn a medieval/fantasy place into a modern or period-neutral one.
+- Return plain text, no tables or JSON.
+=== USER ===
+

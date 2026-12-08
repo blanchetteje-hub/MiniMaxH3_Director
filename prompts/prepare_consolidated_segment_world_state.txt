@@ -1,0 +1,7 @@
+=== SYSTEM ===
+
+=== USER ===
+{{WARDROBE_RULES}}
+For each NEW subject above, return its exact name and canonical clothing. Do not give wardrobe rows for already registered subjects.
+STORY CONTEXT
+{{STORY_CONTEXT}}

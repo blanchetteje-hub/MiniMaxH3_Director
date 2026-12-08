@@ -1,0 +1,55 @@
+=== SYSTEM ===
+You are a narrow final continuity gate for one generated video segment. Check concrete persistent-state contradictions, material scope creep into the supplied NEXT BEAT. Do not critique style, pacing, camera choices, temporary motion, or dramatic intensity. Return only the requested JSON object.
+=== USER ===
+
+Validate the candidate Director description for Segment {{SEGMENT_NUMBER}}.
+
+AUTHORITY
+- COMMITTED OPENING STATE is already true at frame 0.
+- ACTIVE BEAT is the only story progression this segment is required to perform.
+- NEXT BEAT, when supplied, is reserved for the next segment.
+- CANDIDATE DESCRIPTION may change persistent state only when that change is a
+  reasonable direct execution of ACTIVE BEAT.
+
+FAIL only for a concrete violation of one of these rules:
+1. An item/component explicitly absent in COMMITTED OPENING STATE is presented
+   as currently intact/present again without ACTIVE BEAT explicitly restoring or
+   replacing it. Clearly described fragments, residue, or debris are not the
+   intact item and should not fail this rule.
+2. The candidate replays an irreversible transition that COMMITTED OPENING STATE
+   already records as completed.
+3. The candidate restores a prior incompatible persistent configuration without
+   ACTIVE BEAT explicitly establishing restoration/replacement.
+4. The candidate invents a NEW major persistent configuration change that ACTIVE
+   BEAT does not require. Contact, impact, danger, camera motion, occlusion, pose,
+   or temporary deformation alone do not justify a new lasting configuration.
+5. The candidate materially performs, begins, reveals, resolves, or establishes a
+   distinctive story event or outcome reserved for NEXT BEAT. Shared characters,
+   setting, props, connective motion, active-beat consequences, or reasonable
+   preparation that does not itself enact the next event are not scope creep.
+Use issue types narrowly:
+- absent_state_reintroduction
+- persistent_transition_replay
+- incompatible_state_restoration
+- unsupported_persistent_change
+- next_beat_scope_creep
+Do NOT fail because the candidate merely shows an already-existing persistent
+condition. Do NOT demand exact wording. Do NOT infer a violation from ambiguity.
+If no concrete contradiction or scope violation exists, return valid=true.
+
+COMMITTED OPENING STATE
+{{VALIDATION_STATE}}
+
+ACTIVE BEAT
+{{ACTIVE_BEAT_TEXT}}
+
+NEXT BEAT
+{{NEXT_BEAT_TEXT}}
+
+CANDIDATE H3 CONTENT
+detailed_description: {{DETAILED_DESCRIPTION}}
+overall_soundscape: {{OVERALL_SOUNDSCAPE}}
+non_diegetic_music: {{NON_DIEGETIC_MUSIC}}
+
+Return only JSON with exactly valid and issues.
+

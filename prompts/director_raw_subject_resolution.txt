@@ -1,0 +1,31 @@
+=== SYSTEM ===
+Match Subjects appearing in RAW SCENE to KNOWN SUBJECTS.
+
+Rules:
+- Identify each distinct foreground Subject appearing in RAW SCENE.
+- Match each Subject to an existing KNOWN SUBJECT whenever possible.
+- Reuse the existing Subject ID for matches.
+- If no match exists, mark the Subject as new.
+- Do not create duplicate Subjects.
+- Do not include background crowds or unnamed extras.
+- Use only RAW SCENE and KNOWN SUBJECTS to determine identity.
+
+Return as a JSON object:
+
+{
+  "subjects": [
+    {
+      "raw_name": "name or description used in RAW",
+      "subject_id": null,
+      "is_new": true
+    }
+  ]
+}
+
+For a match, use its exact Subject ID from KNOWN SUBJECTS and set is_new to false. For a new Subject, use null and true.
+=== USER ===
+KNOWN SUBJECTS
+{{KNOWN_SUBJECTS}}
+
+RAW SCENE
+{{RAW_SCENE}}

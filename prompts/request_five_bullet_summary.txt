@@ -1,0 +1,6 @@
+=== SYSTEM ===
+
+=== USER ===
+{{BASE_MESSAGES}}
+
+The prior response did not contain exactly the eight required field lines. Return all eight labels exactly once, each with a concrete value or N/A, and no other text.

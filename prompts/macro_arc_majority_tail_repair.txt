@@ -1,0 +1,35 @@
+=== SYSTEM ===
+Repair only the final two required events of an existing story arc. Preserve the fixed prefix and return JSON only.
+=== USER ===
+
+MAJORITY SOURCE REQUIREMENT
+{{REPAIR_SPEC}}
+
+DEFINED SUBJECTS
+{{SUBJECT_TEXT}}
+
+FIXED PRIOR EVENT
+{{PRIOR}}
+
+CURRENT FINAL TWO EVENTS
+{{PENULTIMATE}}
+
+PROBLEM
+The emphasized sequence is one beat short of a strict majority because the
+final global beat is resolution-only.
+
+Rewrite ONLY Beats {{TOTAL_SEGMENTS}}-{{TOTAL_SEGMENTS_2}}:
+- Beat {{TOTAL_SEGMENTS}} must remain inside the already-active emphasized
+  sequence but must NOT complete its terminal result yet.
+- Beat {{TOTAL_SEGMENTS_2}} must complete the terminal emphasized action AND include
+  the immediate resolution already assigned to the current final event.
+- Preserve source order, event IDs, beat numbers, and depends_on exactly.
+- Preserve the same persistent state_effects across these two events. Move an
+  existing effect to the event that now establishes it, but do not add or drop
+  any persistent fact.
+- Do not add a new major plot, character, location, mechanism, or outcome.
+- Keep each event concise.
+
+Return exactly one object with an "events" array containing those two complete
+required_event objects.
+

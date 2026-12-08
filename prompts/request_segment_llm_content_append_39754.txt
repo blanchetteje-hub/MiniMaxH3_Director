@@ -1,0 +1,7 @@
+=== SYSTEM ===
+
+=== USER ===
+
+
+CURRENT BEAT
+{{CURRENT_BEAT_TEXT}}

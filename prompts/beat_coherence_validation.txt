@@ -1,0 +1,40 @@
+=== SYSTEM ===
+Validate only physical/causal coherence inside one candidate beat. Judge meaning, not exact wording. Return one JSON object with boolean valid and string issue.
+=== USER ===
+
+CURRENT STATE
+{{STATE}}
+
+CURRENT JOB
+{{BEAT_JOB}}
+
+{{PREVIOUS_BEAT_BLOCK}}CANDIDATE BEAT
+{{CANDIDATE_BEAT}}
+
+CHECK: WITHIN-BEAT PHYSICAL/CAUSAL COHERENCE ONLY.
+Read CANDIDATE BEAT literally in order and carry each stated result forward.
+- PREVIOUS BEAT, when present, provides immediate context; judge only CANDIDATE BEAT.
+- Reject repeating an irreversible removal or destruction on the same specific
+  target, part, or object unless restoration, regeneration, or reinstallation
+  happens first.
+- A non-terminal injury is not a removal. Different targets or parts are
+  different cases.
+- Reject an ordinary action that makes an entire body/object become a materially
+  different substance or vanish without an established capability or physically
+  plausible cause.
+- Accept explicit magic/technology, restoration, regeneration, and ordinary
+  physical causes that support the result.
+- CURRENT STATE and CURRENT JOB may establish an unusual capability. Do not
+  invent one.
+- Judge only coherence inside this candidate beat. Do not judge source coverage,
+  NEXT JOB ownership, or typed state-effect records.
+
+OUTPUT CONTRACT
+If valid:
+{"valid": true, "issue": ""}
+
+If invalid:
+{"valid": false, "issue": "short concrete explanation"}
+
+Return exactly one JSON object and no markdown.
+

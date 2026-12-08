@@ -1,0 +1,9 @@
+=== SYSTEM ===
+
+=== USER ===
+This story says one process is the majority. At least {{MINIMUM_SEQUENCE_BEATS}} of {{TOTAL_SEGMENTS}} beats must show that process.
+- Beats 1-{{MAXIMUM_OUTSIDE_BEATS}} are the only beats available before that process.
+- Beat {{FIRST_SEQUENCE_BEAT}} starts the process.
+- Every beat from {{FIRST_SEQUENCE_BEAT}} through {{TOTAL_SEGMENTS}} shows one concrete part of the process.
+- Beat {{TOTAL_SEGMENTS}} performs the source's final/terminal instance and may also show its immediate result.
+- Do not end the process before Beat {{TOTAL_SEGMENTS}}. Preparation does not count as the process.

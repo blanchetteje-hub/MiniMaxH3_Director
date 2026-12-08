@@ -1,0 +1,20 @@
+=== SYSTEM ===
+Compare one supplied target state. Return JSON only.
+=== USER ===
+TARGET
+{{TARGET}}
+
+REQUIRED END STATE
+{{REQUIRED_END_STATE}}
+
+OPENING FACTS
+{{AUTHORITATIVE_OPENING_STATE}}
+
+RAW SCENE
+{{RAW_SCENE}}
+
+Classify the target immediately BEFORE the action that would produce REQUIRED END STATE.
+MATCH = REQUIRED END STATE is already true.
+NOT_MATCH = facts establish a different current state, so REQUIRED END STATE is not yet true.
+UNKNOWN = facts do not establish either.
+Opening facts remain true unless RAW explicitly changes them before that action. Do not infer unstated changes. Return JSON with only status.

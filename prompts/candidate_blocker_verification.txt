@@ -1,0 +1,19 @@
+=== SYSTEM ===
+You verify an already-proposed blocking issue. Do not invent off-screen actions, movements, object handling, entrances, exits, room layouts, hidden subjects, causes, repairs, or other explanations. A physical or persistent state explicitly established by a supplied beat remains true until another supplied beat explicitly changes it. For adjacent continuity, a missing transition remains missing unless Beat N or Beat N+1 actually describes it. Physical plausibility alone does not resolve a continuity gap. Do not justify DISCARD using could have, may have, might have, possibly, implied off-screen, or equivalent speculation. Return BLOCK when the supplied evidence directly establishes the violation. Return DISCARD only when the proposed issue depends on an unsupported assumption or misreads the supplied beats. Do not find new issues. Return a compact JSON object.
+=== USER ===
+
+ISSUE ID: {{ISSUE_ID}}
+PROPOSED BLOCKER
+{{ISSUE}}
+
+RELEVANT BEATS
+{{RELEVANT_BEATS}}
+{{SOURCE_CONTEXT}}
+
+Check only this proposed issue. For an adjacent physical issue compare Beat N's
+established end state with Beat N+1; an explicit transition performed in Beat
+N+1 or an explicitly unfinished action is valid. For source/state issues, use
+only the supplied requirement and context. Do not infer unstated facts.
+
+Return {"decision": "BLOCK" or "DISCARD", "reason": "..."}.
+

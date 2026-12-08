@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import re
 from typing import Iterable, Sequence
 
+from prompt_loader import render_prompt
 from pipeline_recovery import run_pipeline_stage_with_backstep
 
 
@@ -391,25 +392,13 @@ def build_terminal_messages(story: str, unit: SourceUnit) -> list[dict[str, str]
         {
             "role": "system",
             "content": (
-                "Answer only the requested binary semantic question. "
-                "Return valid JSON only."
+                render_prompt('terminal', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "FULL STORY:\n"
-                f"{str(story or '').strip()}\n\n"
-                "TARGET UNIT:\n"
-                f"{unit.id}. {unit.text}\n\n"
-                "Use FULL STORY only to identify the central conflict/process.\n"
-                "Judge only what TARGET UNIT itself explicitly accomplishes. "
-                "Do not credit TARGET UNIT for a later event elsewhere in the "
-                "story. An ongoing/repeated main-process statement is NO unless "
-                "this unit itself explicitly completes/resolves/ends that process.\n"
-                "Does TARGET UNIT itself decisively end the central conflict/process?\n"
-                "Choose one: YES or NO.\n"
-                "Return JSON with keys decision and reason."
+                render_prompt('terminal', 'user', STORY=f"{str(story or '').strip()}", UNIT=f'{unit.id}', UNIT_2=f'{unit.text}')
             ),
         },
     ]
@@ -425,40 +414,13 @@ def build_hard_reset_messages(
         {
             "role": "system",
             "content": (
-                "Answer only the requested binary semantic question. "
-                "Return valid JSON only."
+                render_prompt('hard_reset', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "PREVIOUS UNIT:\n"
-                f"{previous_unit.text}\n\n"
-                "TARGET UNIT:\n"
-                f"{unit.text}\n\n"
-                "A HARD RESET means a discontinuity explicitly established by "
-                "the source text between actual narrative phases: an explicit time "
-                "jump, explicit scene break, explicitly stated relocation after a "
-                "completed phase, or equivalent textual restart. A duration phrase "
-                "such as 'for most of the night', 'for hours', 'throughout the day', "
-                "or 'repeatedly' describes how long an activity lasts; it is NOT by "
-                "itself a jump from PREVIOUS UNIT. Likewise, ordinary movement into "
-                "a new place (entering a room/building, crossing a doorway, walking "
-                "to another area) is NOT a hard reset unless the source explicitly "
-                "marks a narrative restart around that relocation. Do NOT infer a "
-                "cut, time passage, relocation, montage break, or new phase from "
-                "what a film would typically do, from preparation changing into "
-                "action, from a summary/duration statement, or from a change in "
-                "activity alone. If the discontinuity is not stated or directly "
-                "entailed by the two source units, answer NO. A "
-                "genre/premise/summary sentence is NOT an actual completed phase, "
-                "so moving from framing into the story's first concrete scene is "
-                "NO. Immediate cause-and-effect action in the same continuous "
-                "sequence is NOT a hard reset, even if danger, equipment, or "
-                "physical location changes.\n\n"
-                "Does TARGET UNIT begin after a HARD RESET from PREVIOUS UNIT?\n"
-                "Choose one: YES or NO.\n"
-                "Return JSON with keys decision and reason."
+                render_prompt('hard_reset', 'user', PREVIOUS_UNIT=f'{previous_unit.text}', UNIT=f'{unit.text}')
             ),
         },
     ]
@@ -606,31 +568,13 @@ def build_source_unit_split_messages(
         {
             "role": "system",
             "content": (
-                "Decide only whether this one authoritative source unit crosses "
-                "an internal LARGE H3 chapter phase boundary. Return JSON only."
+                render_prompt('source_unit_split', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "SOURCE UNIT:\n"
-                f"{unit.text}\n\n"
-                "A chapter is a LARGE H3 refresh unit.\n"
-                "Choose SPLIT only in either case:\n"
-                "1. this unit contains an explicit substantial time jump/scene break "
-                "between two narrative phases; or\n"
-                "2. this unit explicitly describes a long/repeated main process "
-                "(for example majority, most, repeatedly, throughout, or equivalent "
-                "duration/repetition wording) followed IN THE SAME SOURCE UNIT by an "
-                "explicit terminal resolution. A long/repeated-process sentence by "
-                "itself is KEEP_TOGETHER. Never split merely at an internal conjunction "
-                "inside the ongoing process, such as 'and attack her'. A one-time "
-                "finite action chain is NOT this case.\n"
-                "Otherwise choose KEEP_TOGETHER. Ordinary movement, danger changes, "
-                "tool/weapon changes, terminal resolution plus immediate closure, "
-                "and continuous work stay together.\n"
-                "Choose one: SPLIT or KEEP_TOGETHER.\n"
-                "Return JSON with keys decision and reason."
+                render_prompt('source_unit_split', 'user', UNIT=f'{unit.text}')
             ),
         },
     ]
@@ -725,25 +669,13 @@ def build_cut_choice_messages(
         {
             "role": "system",
             "content": (
-                "The prior unit gate already returned SPLIT. Choose only the "
-                "best supplied exact cut point. Return JSON only."
+                render_prompt('cut_choice', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "SOURCE UNIT:\n"
-                f"{unit.text}\n\n"
-                + "\n\n".join(candidate_lines)
-                + "\n\n"
-                f"Choose one value from: {allowed}, NONE.\n"
-                "Choose a cut only when the RIGHT side independently states the "
-                "distinct terminal/reset phase. If every candidate merely splits one "
-                "ongoing action/process or leaves a fragment such as 'and attack her', "
-                "choose NONE. Prefer the cut that keeps the ongoing/main process on "
-                "the left and the distinct terminal/reset phase on the right. Do not "
-                "rewrite either side.\n"
-                "Return JSON with keys choice and reason."
+                render_prompt('cut_choice', 'user', UNIT=f'{unit.text}', CANDIDATE_LINES='\n\n'.join(candidate_lines), ALLOWED=f'{allowed}')
             ),
         },
     ]
@@ -943,24 +875,13 @@ def build_visible_responsibility_messages(
         {
             "role": "system",
             "content": (
-                "Decide only whether one authoritative source unit creates a "
-                "concrete visible beat responsibility. Return valid JSON only."
+                render_prompt('visible_responsibility', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "SOURCE UNIT:\n"
-                f"{unit.text}\n\n"
-                "YES = this unit itself requires a concrete on-screen event or "
-                "visible state to happen in the adaptation.\n"
-                "NO = this unit is genre/premise/summary framing or purely internal "
-                "thought. A sentence saying what the film/story is ABOUT remains "
-                "NO even if its premise names an action such as protecting, "
-                "escaping, fighting, or surviving; later concrete source units own "
-                "those actions.\n"
-                "Choose one: YES or NO.\n"
-                "Return JSON with keys decision and reason."
+                render_prompt('visible_responsibility', 'user', UNIT=f'{unit.text}')
             ),
         },
     ]
@@ -1038,39 +959,13 @@ def build_local_relation_messages(
         {
             "role": "system",
             "content": (
-                "Decide only whether two adjacent source responsibilities belong "
-                "to one local beat job. Return valid JSON only."
+                render_prompt('local_relation', 'system')
             ),
         },
         {
             "role": "user",
             "content": (
-                "LEFT:\n"
-                f"{left_unit.text}\n\n"
-                "RIGHT:\n"
-                f"{right_unit.text}\n\n"
-                "Choose MERGE or NEW_TASK. Apply these rules in order:\n"
-                "1. STOPPING POINT: if LEFT explicitly completes a protection, "
-                "victory, repair, shutdown, assembly, delivery, or other objective, "
-                "RIGHT is NEW_TASK when it starts a later distinct action. Testing, "
-                "calibrating, inspecting, transporting, fetching new equipment, "
-                "releasing people, or starting another operation after that completion "
-                "is NEW_TASK.\n"
-                "2. SAME-OBJECT EXCEPTION: MERGE only when RIGHT immediately continues "
-                "handling the exact object/container LEFT just obtained, opened, "
-                "unlocked, or started. The LEFT object itself must be what RIGHT acts "
-                "on. This exception does not apply to an object LEFT finished building, "
-                "assembling, or repairing.\n"
-                "3. NEW-PROBLEM RESPONSE: MERGE when LEFT itself introduces a new "
-                "problem, danger, alarm, or request and RIGHT immediately addresses "
-                "that trigger. A completed protection/solution does not count as a "
-                "new problem.\n"
-                "4. SAME ACTION: MERGE when RIGHT continues the same uninterrupted "
-                "local action as LEFT.\n"
-                "Otherwise choose NEW_TASK. Shared earlier danger, purpose, "
-                "opportunity, access, or readiness is not enough to MERGE.\n"
-                "Judge only the concrete local actions.\n"
-                "Return JSON with the single key relation."
+                render_prompt('local_relation', 'user', LEFT_UNIT=f'{left_unit.text}', RIGHT_UNIT=f'{right_unit.text}')
             ),
         },
     ]

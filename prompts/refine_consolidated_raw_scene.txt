@@ -1,0 +1,7 @@
+=== SYSTEM ===
+
+=== USER ===
+{{ADD_CAMERA_REFINER_SYSTEM}}
+Return one camera instruction STRING per numbered RAW action, in order (empty string for no instruction). Do not include [CAMERA: ] wrappers. Use the timing task's timestamps mentally; never return action prose.
+CURRENT BEAT
+{{CURRENT_BEAT}}
