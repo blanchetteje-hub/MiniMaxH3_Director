@@ -96,25 +96,29 @@ def test_automatic_recovery_does_not_clear_new_run_again(recovery, should_reset)
 def test_new_deletes_sources_before_runtime_imports(tmp_path, arguments):
     from pathlib import Path
     startup = Path(minimax.__file__).read_text().split('import argparse', 1)[0]
+    (tmp_path / "settings.json").write_text(Path(minimax.__file__).with_name("settings.json").read_text())
+    (tmp_path / "data").mkdir()
     for name in ('beats.txt', 'story_arc.json', 'story.txt'):
-        (tmp_path / name).write_text('original')
+        (tmp_path / "data" / name).write_text('original')
     namespace = {'__name__': '__main__', '__file__': str(tmp_path / 'minimax.py')}
     with mock.patch('sys.argv', ['minimax.py', *arguments]):
         exec(compile(startup, 'minimax-startup', 'exec'), namespace)
         exec(compile(startup, 'minimax-startup', 'exec'), namespace)
     for name in ('beats.txt', 'story_arc.json'):
-        assert (tmp_path / name).exists() == ('--new' not in arguments)
-    assert (tmp_path / 'story.txt').read_text() == 'original'
+        assert (tmp_path / 'data' / name).exists() == ('--new' not in arguments)
+    assert (tmp_path / 'data' / 'story.txt').read_text() == 'original'
 
 
 def test_import_does_not_delete_new_run_sources(tmp_path):
     from pathlib import Path
     startup = Path(minimax.__file__).read_text().split('import argparse', 1)[0]
+    (tmp_path / 'settings.json').write_text(Path(minimax.__file__).with_name('settings.json').read_text())
+    (tmp_path / 'data').mkdir()
     for name in ('beats.txt', 'story_arc.json'):
-        (tmp_path / name).write_text('original')
+        (tmp_path / 'data' / name).write_text('original')
     with mock.patch('sys.argv', ['app.py', '--new']):
         exec(compile(startup, 'minimax-startup', 'exec'), {
             '__name__': 'minimax', '__file__': str(tmp_path / 'minimax.py'),
         })
-    assert (tmp_path / 'beats.txt').read_text() == 'original'
-    assert (tmp_path / 'story_arc.json').read_text() == 'original'
+    assert (tmp_path / 'data' / 'beats.txt').read_text() == 'original'
+    assert (tmp_path / 'data' / 'story_arc.json').read_text() == 'original'

@@ -196,7 +196,8 @@ class DesktopBridgeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             script = Path(directory) / "minimax.py"
             script.write_text("", encoding="utf-8")
-            beats = Path(directory) / "beats.txt"
+            beats = Path(directory) / "data" / "beats.txt"
+            beats.parent.mkdir()
             original = "1. One scene\n"
             beats.write_text(original, encoding="utf-8")
             bridge = desktop_app.MiniMaxBridge(script)
@@ -469,7 +470,7 @@ class DesktopBridgeTests(unittest.TestCase):
 
         self.assertEqual(story_arc["label"], "Story arc")
         self.assertFalse(story_arc["editable"])
-        self.assertEqual(Path(story_arc["path"]), desktop_app.PROJECT_DIR / "story_arc.json")
+        self.assertEqual(Path(story_arc["path"]), desktop_app.PROJECT_DIR / "data" / "story_arc.json")
 
     def test_shutdown_stops_an_active_generation(self):
         bridge = self.make_bridge()

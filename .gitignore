@@ -6,6 +6,11 @@ __pycache__/
 # Prompt templates are version-controlled.
 !prompts/
 # Local creative inputs / generated planning
+/data/*
+!/data/.gitkeep
+# Legacy root paths remain ignored during migration
+/append_system_prompt.txt
+/phrase_exclusions.txt
 story.txt
 beats.txt
 additional_states.txt

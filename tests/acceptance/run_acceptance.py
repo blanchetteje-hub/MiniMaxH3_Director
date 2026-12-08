@@ -137,14 +137,16 @@ def _copy_ignore(_directory: str, names: list[str]) -> set[str]:
 
 
 def prepare_workspace(repo_root: Path, workspace: Path, benchmark: dict) -> None:
-    shutil.copytree(repo_root, workspace, ignore=_copy_ignore)
+    # Do not copy the user's persistent data into the isolated benchmark.
+    shutil.copytree(repo_root, workspace, ignore=lambda directory, names: _copy_ignore(directory, names) | {"data"})
+    (workspace / "data").mkdir()
 
-    (workspace / "story.txt").write_text(
+    (workspace / "data" / "story.txt").write_text(
         benchmark["story_text"].rstrip() + "\n",
         encoding="utf-8",
     )
     input_subjects = benchmark.get("input_subjects", [])
-    (workspace / "subjects.txt").write_text(
+    (workspace / "data" / "subjects.txt").write_text(
         "\n".join(str(line).rstrip() for line in input_subjects).rstrip() + "\n",
         encoding="utf-8",
     )
@@ -195,7 +197,7 @@ def read_text(path: Path) -> str | None:
 
 
 def copy_artifact(workspace: Path, output_dir: Path, filename: str) -> str | None:
-    source = workspace / filename
+    source = workspace / "data" / filename
     if not source.exists():
         return None
     destination_dir = output_dir / "generated"
@@ -284,7 +286,7 @@ def build_report(
     planning_only: bool = False,
 ) -> dict:
     generated_prompts = {} if planning_only else parse_h3_prompts(log_text)
-    generation_state = read_json(workspace / "generation_state.json") or {}
+    generation_state = read_json(workspace / "data" / "generation_state.json") or {}
     segment_records = {
         int(record.get("segment_number")): record
         for record in generation_state.get("segments", [])
@@ -342,9 +344,9 @@ def build_report(
         captured_segments = []
         missing_segments = []
         planning_complete = bool(
-            read_json(workspace / "story_arc.json")
-            and (read_text(workspace / "beats.txt") or "").strip()
-            and (read_text(workspace / "expanded_story.txt") or "").strip()
+            read_json(workspace / "data" / "story_arc.json")
+            and (read_text(workspace / "data" / "beats.txt") or "").strip()
+            and (read_text(workspace / "data" / "expanded_story.txt") or "").strip()
         )
     else:
         expected_segments = len(benchmark["beats"])
@@ -382,8 +384,8 @@ def build_report(
                 "segment fuzzily against gold_target."
             ),
         },
-        "generated_story_arc": read_json(workspace / "story_arc.json"),
-        "generated_beats_text": read_text(workspace / "beats.txt"),
+        "generated_story_arc": read_json(workspace / "data" / "story_arc.json"),
+        "generated_beats_text": read_text(workspace / "data" / "beats.txt"),
         "segments": segments,
         "artifacts": artifact_paths,
     }
@@ -507,10 +509,10 @@ def main(argv=None) -> int:
                     raise FileNotFoundError(
                         f"Director plan is missing required file: {source}"
                     )
-                shutil.copy2(source, workspace / filename)
+                shutil.copy2(source, workspace / "data" / filename)
             canon_source = plan_dir / "character_canon.json"
             if canon_source.is_file():
-                shutil.copy2(canon_source, workspace / "character_canon.json")
+                shutil.copy2(canon_source, workspace / "data" / "character_canon.json")
         command, refresh_interval = build_command(
             args.python,
             benchmark,

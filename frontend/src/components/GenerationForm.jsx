@@ -15,7 +15,7 @@ const INITIAL_SETTINGS = {
 const MODES = [
   ['new', 'New', 'Start with story.txt. Rebuild beats and generate the finished video.'],
   ['existing', 'Existing', 'Use your existing beats.txt without rebuilding the story beats.'],
-  ['render_only', 'Render-Only', 'Render generated_prompts.txt through ComfyUI. No LLM is needed.'],
+  ['render_only', 'Render-Only', 'Render data/generated_prompts.txt through ComfyUI. No LLM is needed.'],
 ]
 
 function Field({ label, help, children }) {
@@ -104,7 +104,7 @@ export default function GenerationForm({ disabled, onGenerate, onGenerateStory }
         </details>
         {mode === 'existing' && !limited && <details className="advanced"><summary>Resume & repair</summary><div className="field-grid">{input('resume', 'Resume at segment', 'Continue from this one-based segment. Earlier segments must exist in generation_state.json.', 'number', { min: '1' })}{input('repair', 'Repair segment', 'Rerender only an existing middle segment with clips on both sides. Leave blank for normal generation.', 'number', { min: '2' })}</div></details>}
         {(!limited || !rendering) && <details className="advanced"><summary>Advanced & development</summary>
-          {!limited && rendering && input('use_prompts', 'Saved prompt package', 'Custom prompt package path for Render-Only or Generate Video. Leave blank to use generated_prompts.txt.', 'text', { placeholder: 'generated_prompts.txt' })}
+          {!limited && rendering && input('use_prompts', 'Saved prompt package', 'Custom prompt package path for Render-Only or Generate Video. Leave blank to use data/generated_prompts.txt.', 'text', { placeholder: 'data/generated_prompts.txt' })}
           {!limited && !rendering && <><p className="muted-note">These alternatives replace normal video generation and do not render. Choose at most one.</p>{check('test_prompt_generation', 'Preview prompts in the log', 'Generate and print all prompts without submitting to ComfyUI.')}{mode === 'existing' && check('director_only', 'Director only', 'Use existing story_arc.json and beats.txt; run only the Director prompt pipeline.')}</>}
           {!limited && !rendering && <div className="field-grid">{input('capture_h3_segment', 'Capture rendered segment', 'Development fixture: one-based segment number to capture. Requires a fixture path.', 'number', { min: '1' })}{input('capture_h3_fixture', 'Rendered fixture path', 'Destination for the captured development H3 fixture.', 'text')}{input('capture_h3_validation_segment', 'Capture validation segment', 'One-based segment whose accepted scene and final H3 prompt are saved for replay.', 'number', { min: '1' })}{input('capture_h3_validation_fixture', 'Validation fixture path', 'Destination for the captured final-prompt validation fixture.', 'text')}</div>}
         </details>}

@@ -25,6 +25,14 @@ from pathlib import Path
 from typing import Any
 
 from minimax import (
+    BEATS_FILE,
+    CANONICAL_DATA_FILE,
+    GENERATED_PROMPTS_FILE,
+    GENERATION_STATE_FILE,
+    PHRASE_EXCLUSIONS_FILE,
+    STORY_ARC_FILE,
+    STORY_FILE,
+    SUBJECT_DEFINITIONS_FILE,
     DEFAULT_REFRESH_INTERVAL,
     DEFAULT_VISUAL_STYLE,
     LORA_DIRECTORY,
@@ -77,24 +85,24 @@ DEFAULT_SETTINGS = {
 
 
 FILE_DEFINITIONS = {
-    "story": ("Story", PROJECT_DIR / "story.txt", True),
-    "beats": ("Beats", PROJECT_DIR / "beats.txt", True),
-    "generated_prompts": ("Generated prompts", PROJECT_DIR / "generated_prompts.txt", True),
-    "canonical_data": ("Canonical data", PROJECT_DIR / "canonical_data.txt", True),
-    "subjects": ("Subjects", PROJECT_DIR / "subjects.txt", True),
+    "story": ("Story", Path(STORY_FILE), True),
+    "beats": ("Beats", Path(BEATS_FILE), True),
+    "generated_prompts": ("Generated prompts", Path(GENERATED_PROMPTS_FILE), True),
+    "canonical_data": ("Canonical data", Path(CANONICAL_DATA_FILE), True),
+    "subjects": ("Subjects", Path(SUBJECT_DEFINITIONS_FILE), True),
     "phrase_exclusions": (
         "Phrase exclusions",
-        PROJECT_DIR / "phrase_exclusions.txt",
+        Path(PHRASE_EXCLUSIONS_FILE),
         True,
     ),
     "generation_state": (
         "Generation state",
-        PROJECT_DIR / "generation_state.json",
+        Path(GENERATION_STATE_FILE),
         False,
     ),
     "story_arc": (
         "Story arc",
-        PROJECT_DIR / "story_arc.json",
+        Path(STORY_ARC_FILE),
         False,
     ),
     "initial_workflow": (
@@ -515,7 +523,7 @@ class MiniMaxBridge:
         return command
 
     def _require_source(self, source: str, total_segments: int | None = None) -> None:
-        source_path = self.script_path.parent / (source + ".txt")
+        source_path = self.script_path.parent / self._get_file_definition(source)[1].relative_to(PROJECT_DIR)
         if not source_path.is_file() or not source_path.read_text(encoding="utf-8").strip():
             raise ValueError(f"{source}.txt must contain {'a story' if source == 'story' else 'existing beats'}.")
         if source == "beats" and total_segments is not None:
@@ -576,7 +584,7 @@ class MiniMaxBridge:
                 mode = effective_settings.get("generation_mode", "new")
                 operation = action or effective_settings.get("action", "generate")
                 if mode == "render_only" or operation == "render":
-                    package_name = str(effective_settings.get("use_prompts") or "generated_prompts.txt").strip()
+                    package_name = str(effective_settings.get("use_prompts") or str(Path(GENERATED_PROMPTS_FILE).relative_to(PROJECT_DIR))).strip()
                     package_path = Path(package_name).expanduser()
                     if not package_path.is_absolute():
                         package_path = self.script_path.parent / package_path
@@ -915,6 +923,7 @@ class MiniMaxBridge:
 
         temporary_name = None
         try:
+            path.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile(
                 mode="w",
                 encoding="utf-8",

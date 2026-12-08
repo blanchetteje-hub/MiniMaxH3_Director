@@ -19,9 +19,9 @@ I can continue this project once my other projects reach a certain point.
 
 ## What it does
 
-- Accepts a paragraph, outline, or full story in `story.txt`.
+- Accepts a paragraph, outline, or full story in `data/story.txt`.
 - Optionally turns the story into an ordered beat list and a saved story arc.
-- Uses `subjects.txt` and up to six reference images to keep characters and
+- Uses `data/subjects.txt` and up to six reference images to keep characters and
   visual identity consistent.
 - Asks LLM host for one directed shot at a time and formats it for MiniMax H3.
 - Uses initial, continuation, and optional clean-refresh ComfyUI workflows.
@@ -30,7 +30,7 @@ I can continue this project once my other projects reach a certain point.
 
 Each segment is one directed shot. The generator tracks beat completion,
 subject identity, wardrobe, props, camera state, and other continuity facts in
-`generation_state.json`.
+`data/generation_state.json`.
 
 ## Consolidated LLM pipeline (80B)
 
@@ -92,7 +92,7 @@ You also need:
 
 The application has three cooperating stages:
 
-1. **Writer:** if `beats.txt` is empty, LLM host expands `story.txt` into a
+1. **Writer:** if `data/beats.txt` is empty, LLM host expands `data/story.txt` into a
    macro story arc and then an ordered beat for each requested segment. You can
    also write the beats yourself.
 2. **Director:** for each segment, LLM host turns the active beat and the
@@ -129,11 +129,11 @@ are applied only after the single validator returns `valid: true`.
 Validation progress is checkpointed after each finalized beat, so a resumed run
 continues from the last committed beat without revalidating immutable history.
 
-Beat validation progress is checkpointed in `beat_validation_state.json`,
+Beat validation progress is checkpointed in `data/beat_validation_state.json`,
 including finalized beat text, state-after snapshots, current state,
 required-event progress, and the next window. Resuming after Beat 8 starts at
 Window `8-12` without revalidating Beats 1-8. At completion Python performs only
-deterministic structural checks before writing `beats.txt`; there is no whole-plan
+deterministic structural checks before writing `data/beats.txt`; there is no whole-plan
 semantic audit or whole-plan regeneration.
 
 Phase-ending beats are not finalized until every required-event ID for the phase
@@ -179,8 +179,8 @@ regenerating completed clips.
 
 ## What the pipeline does
 
-1. Reads `story.txt`, `beats.txt`, and optional `subjects.txt` and
-   `phrase_exclusions.txt`.
+1. Reads `data/story.txt`, `data/beats.txt`, and optional `data/subjects.txt` and
+   `data/phrase_exclusions.txt`.
 2. Requests a structured shot description from an LLM host model.
 3. Normalizes and validates that description locally with deterministic Python
    rules, then inserts it into the correct ComfyUI API workflow.
@@ -222,8 +222,8 @@ Complete these once, in order:
 6. Load an LLM in LLM host and start its local API server.
 7. Set filesystem environment variables if their defaults do not match your
    system, then launch `desktop_app.py`.
-8. Use **Files & configuration** in the GUI to create `story.txt`, `beats.txt`,
-   and optionally `subjects.txt` and `phrase_exclusions.txt`.
+8. Use **Files & configuration** in the GUI to create `data/story.txt`, `data/beats.txt`,
+   and optionally `data/subjects.txt` and `data/phrase_exclusions.txt`.
 9. Complete the preflight checks, enter a short test run in **Generation
     settings**, and select **Generate**.
 
@@ -296,7 +296,7 @@ window also stops an active local process. Work already queued on a remote
 ComfyUI server may still need to be cancelled in ComfyUI.
 
 The **Files & configuration** editor lets you edit the story, beats, subjects,
-and phrase-exclusion files. Workflow JSON and `generation_state.json` are
+and phrase-exclusion files. Workflow JSON and `data/generation_state.json` are
 available there as read-only references, and file editing is disabled during
 generation.
 
@@ -480,7 +480,7 @@ undecodable slots. For real identity continuity:
 Numeric ComfyUI node IDs may change when you export. That is safe: the Python
 program finds automation-controlled nodes by title, not by node number.
 
-Each line in `beats.txt` may end with any number of beat-specific LoRA options:
+Each line in `data/beats.txt` may end with any number of beat-specific LoRA options:
 
 ```text
 1. The portal opens --lora my_style.safetensors:0.8 --lora portal_glow.safetensors:0.45
@@ -506,7 +506,7 @@ after the reference images are checked. Every verified LoRA and its strength are
 printed before generation.
 
 To automatically generate beats while applying one LoRA to every generated beat,
-put only a file-level directive in `beats.txt` (comments and blank lines are also
+put only a file-level directive in `data/beats.txt` (comments and blank lines are also
 allowed):
 
 ```text
@@ -617,7 +617,7 @@ For normal use, open **Files & configuration** in the desktop app, choose a
 file in the left column, edit it, and select **Save**. The same files can also
 be edited directly in a text editor when the generator is not running.
 
-### `story.txt` — required
+### `data/story.txt` — required
 
 Write the source story or creative brief. It can include setting, characters,
 tone, dialogue, clothing, and desired camera behavior.
@@ -629,10 +629,10 @@ Python also verifies common explicit constraints such as exact phrase
 placement/count, prohibited words, required phrases, and an exact final
 sentence; failed checks trigger another correction.
 
-### `canonical_data.txt` — optional character information
+### `data/canonical_data.txt` — optional character information
 
-The planning pipeline always calls the LLM to generate `character_canon.json`
-from `story.txt` and `subjects.txt`. This optional file adds explicit character
+The planning pipeline always calls the LLM to generate `data/character_canon.json`
+from `data/story.txt` and `data/subjects.txt`. This optional file adds explicit character
 facts; missing or blank files do not skip canon generation.
 
 Write the character facts directly in this file, for example:
@@ -643,17 +643,17 @@ Will is male and 8-years-old.
 Amber is female and 5-years-old.
 ```
 
-The program converts these statements to `character_canon.json`. Each character
+The program converts these statements to `data/character_canon.json`. Each character
 gets age, clothing, and gender; the model supplies a reasonable value when one
 of those three is missing. Other facts are included only when stated in the file.
 The JSON is regenerated on every planning run, even if an existing file matches
 the inputs. Render-Only uses saved prompts and does not call the LLM. The original file
 text is also included in the first Director prompt for segment 1. Natural
-sentences generated from `character_canon.json` are appended to segment 1’s
+sentences generated from `data/character_canon.json` are appended to segment 1’s
 H3 `subject_definitions` using the same canon-to-prose formatter used for
 character definitions.
 
-### `phrase_exclusions.txt` — optional phrase exclusions
+### `data/phrase_exclusions.txt` — optional phrase exclusions
 
 Put one word or phrase per line. When this file exists, its nonblank entries are
 added to the story-arc, beat-writing, and both Director prompts. They are
@@ -663,7 +663,7 @@ does not reject `cart`. Duplicate entries are ignored. After reference-image
 verification, startup prints that the file was found and reports the number of
 loaded entries.
 
-### `additional_states.txt` — optional continuity fields
+### `data/additional_states.txt` — optional continuity fields
 
 Use this file for extra comma-separated state labels that continuity prompts
 should pay attention to. For example:
@@ -675,7 +675,7 @@ weather, time of day, emotional state, visible damage
 The file is optional and is read from the project directory. The included
 `additional_states_example.txt` shows the intended format.
 
-### `beats.txt` — optional beat tracking
+### `data/beats.txt` — optional beat tracking
 
 Write one required story event per non-empty line, in chronological order.
 Saved beat files number each event as `N. [beat text]`:
@@ -698,7 +698,7 @@ previous-phase final-beat boundary for continuity; recent accepted beats may
 also be supplied as useful context. Responses use globally numbered
 `beat_number`/`beat_text` objects, and Python validates the phase's exact range,
 order, count, uniqueness, and response shape before saving the beat text to
-`beats.txt`. The final generated beat must conclude the story. Semantic beat
+`data/beats.txt`. The final generated beat must conclude the story. Semantic beat
 validity is owned by the single beat validator; Python owns only deterministic
 formatting, checkpoint, and canonical-state integrity.
 
@@ -732,12 +732,12 @@ snapshots. A later response cannot reopen them; only the current provisional
 window may be repaired.
 
 Each valid macro arc returned by LLM host is written as formatted JSON to
-`story_arc.json`, overwriting the previous contents. Its SHA-256 source hash is
-written alongside it in `story_arc.json.sha256`. When beats need to be generated,
-the saved arc is reused only when that sidecar matches the current `story.txt`
+`data/story_arc.json`, overwriting the previous contents. Its SHA-256 source hash is
+written alongside it in `data/story_arc.json.sha256`. When beats need to be generated,
+the saved arc is reused only when that sidecar matches the current `data/story.txt`
 source and the arc validates against the current segment count. During
-`--generate-beats`, an existing non-empty `beats.txt` marks the prior arc as
-eligible for replacement; an empty or missing `beats.txt` preserves a matching
+`--generate-beats`, an existing non-empty `data/beats.txt` marks the prior arc as
+eligible for replacement; an empty or missing `data/beats.txt` preserves a matching
 arc so incomplete beat generation can resume from it. A mismatch between the
 requested beat count and the arc's declared count also triggers a new arc. A
 missing, malformed, or mismatched hash triggers generation of a new arc and
@@ -756,7 +756,7 @@ Beat generation uses `temperature=0.65`, `top_p=0.90`,
 authoritative story plan and prioritizes source-story fidelity and chronological
 cause-and-effect over unsupported invention.
 
-### `subjects.txt` — optional
+### `data/subjects.txt` — optional
 
 Describe persistent subjects and map them to the reference-image tags:
 
@@ -789,7 +789,7 @@ Every new Subject is recorded as `male` or `female` (unknown defaults to
 `female`) and receives a unique speaker ID on that same definition line, even
 if it has not spoken. The complete Subject record and internal definition list,
 including gender, speaker ID, and the same `origin_segment`, are stored in
-`generation_state.json`; `subjects.txt` is never modified. Later segments reuse
+`data/generation_state.json`; `data/subjects.txt` is never modified. Later segments reuse
 the ID and origin, combine the internal entry with the file-backed definitions
 under `subject_definitions`, and use the immediately preceding `<Video 1>` as
 that subject's visual reference. No Picture tag is invented for a video-created
@@ -797,18 +797,18 @@ subject. Internal definitions are excluded from the user-source fingerprint, so
 registering them does not invalidate `--resume` for the active run.
 
 The checkpoint also stores an append-only Subject identity lock. Segment 1's
-Subject IDs and identity metadata are checked against `subjects.txt`; every
+Subject IDs and identity metadata are checked against `data/subjects.txt`; every
 later segment is checked against the lock and its prior segment snapshot.
 Changes to a Subject's ID, name, gender, Picture mapping, speaker ID, or origin
 are rejected before the checkpoint is written or resumed.
 
-When `beats.txt` is generated automatically, parsed subjects are sent to LM
+When `data/beats.txt` is generated automatically, parsed subjects are sent to LM
 Studio as the main characters. Canonical names and available descriptive
 clauses (for example, `the operator is an adult person`) are included in both the
 initial beat request and its compliance review. A subject with no description
 is still included by name. Picture and speaker metadata are omitted.
 
-Every non-comment line in a non-empty `subjects.txt` must parse as exactly one
+Every non-comment line in a non-empty `data/subjects.txt` must parse as exactly one
 unique subject definition. Startup stops with the line number and expected
 format if any definition is malformed, so beat generation cannot silently omit
 a main character. Immediately before each beat-generation or compliance-review
@@ -820,7 +820,7 @@ and `Name (SN) says: <d>[English] ...</d>` for dialogue. Subject definitions
 retain their internal identity IDs, but the final H3 scene description does not
 automatically add `<Subject N>` before names. `<Picture N>` is reserved for
 explicit reference-frame or composition anchors.
-The filename is `subjects.txt`, not `subject_definitions.txt`.
+The filename is `data/subjects.txt`, not `subject_definitions.txt`.
 
 ### Continuity safeguards
 
@@ -867,7 +867,7 @@ Confirm all of the following:
 - `MINIMAX_COMFYUI_OUTPUT` points to the real ComfyUI output directory.
 - `MINIMAX_COMFYUI_INPUT` points to the real ComfyUI input directory when it
   is not `ComfyUI/input`.
-- `story.txt` is non-empty. `beats.txt` either contains ordered beats or is blank
+- `data/story.txt` is non-empty. `data/beats.txt` either contains ordered beats or is blank
   so LLM host can generate one beat per segment before startup continues.
 
 For the first test, use the desktop app's **New** tab with:
@@ -901,14 +901,14 @@ The GUI is the main control surface:
 
 | Source tab | Input and behavior |
 |---|---|
-| **New** | Clear `beats.txt` and regenerate the story arc and beats from `story.txt`, then create prompts and video. |
-| **Existing** | Use the existing non-empty `beats.txt` without replacing its beats. |
-| **Render-Only** | Read `generated_prompts.txt` and render its saved prompts through ComfyUI, without calling the LLM. Timing and render settings come from the saved package. |
+| **New** | Clear `data/beats.txt` and regenerate the story arc and beats from `data/story.txt`, then create prompts and video. |
+| **Existing** | Use the existing non-empty `data/beats.txt` without replacing its beats. |
+| **Render-Only** | Read `data/generated_prompts.txt` and render its saved prompts through ComfyUI, without calling the LLM. Timing and render settings come from the saved package. |
 
 | VRAM mode | Available actions |
 |---|---|
 | **32 GB+** | **Generate** runs the selected tab's pipeline. New and Existing use the LLM and ComfyUI; Render-Only uses ComfyUI. |
-| **16 GB** | **Generate Prompts (LLM)** saves `generated_prompts.txt` without rendering. Then unload the LLM, start ComfyUI, and choose **Generate Video (ComfyUI)** to render that package. Prompt generation applies to New or Existing; Render-Only uses the video action. |
+| **16 GB** | **Generate Prompts (LLM)** saves `data/generated_prompts.txt` without rendering. Then unload the LLM, start ComfyUI, and choose **Generate Video (ComfyUI)** to render that package. Prompt generation applies to New or Existing; Render-Only uses the video action. |
 
 The 16 GB mode separates the services so only one model needs to occupy GPU
 memory at a time. The app does not unload models or manage the servers for you.
@@ -923,7 +923,7 @@ controls apply to an Existing run; diagnostic and fixture controls expose the
 corresponding CLI options without requiring manually assembled arguments.
 
 Resume with the same segment duration, number of segments, and megapixel values as
-the interrupted run. If `story.txt`, `beats.txt`, or `subjects.txt` changed
+the interrupted run. If `data/story.txt`, `data/beats.txt`, or `data/subjects.txt` changed
 after the checkpoint, restore the original inputs or start a new run.
 
 ## Command-line alternative
@@ -952,10 +952,10 @@ frame alignment and stitching trims can affect the final encoded duration.
 | `SEGMENT_LENGTH` | Target seconds generated per segment; must be greater than zero. |
 | `SEGMENT_COUNT` | Number of clips to generate; must be a whole number greater than zero. |
 | `MEGAPIXELS` | Optional initial and refresh resolution target; defaults to `0.5` and must be greater than zero. |
-| `--new` | Delete `beats.txt` and `story_arc.json` immediately at script startup, before runtime imports or argument validation, then regenerate from the story. |
+| `--new` | Delete `data/beats.txt` and `data/story_arc.json` immediately at script startup, before runtime imports or argument validation, then regenerate from the story. |
 | `--existing` | Require and use existing beats, without regenerating them. |
-| `--generate-prompts COUNT` | Save final H3 prompts to `generated_prompts.txt` without contacting ComfyUI; supply timing positionals for custom segment length. |
-| `--generate-from-prompts` | Render `generated_prompts.txt` through ComfyUI without LLM planning. |
+| `--generate-prompts COUNT` | Save final H3 prompts to `data/generated_prompts.txt` without contacting ComfyUI; supply timing positionals for custom segment length. |
+| `--generate-from-prompts` | Render `data/generated_prompts.txt` through ComfyUI without LLM planning. |
 | `--use-prompts PATH` | Render the saved prompt package at PATH without LLM planning. |
 | `--resume SEGMENT` | Continue at this one-based segment number; defaults to `1`. |
 | `--disable-subject-removal` | Keep every previously seen Subject/reference bound in later segments instead of aging inactive Subjects out after the default half-story sliding window. |
@@ -981,7 +981,7 @@ python minimax.py --generate-beats 12 5
 ```
 
 The count is the number of beats to write; the second value is seconds per beat. The generated beats are saved to
-`beats.txt`, and the reusable macro plan is saved to `story_arc.json`.
+`data/beats.txt`, and the reusable macro plan is saved to `data/story_arc.json`.
 
 For example, this applies two global LoRAs to every segment; any LoRAs declared
 on the active beat are added after them:
@@ -1034,8 +1034,8 @@ Resume means segments 1–11 must already have successful checkpoint records.
 The current command-line settings and source files may differ from the original
 run; resume uses the ordered segment records, formatted director
 results, and every prior video path. It restores beat completion, recent
-director context, and the video chain used for final stitching. If `story.txt`,
-`beats.txt`, or `subjects.txt` changed after the checkpoint, restore the
+director context, and the video chain used for final stitching. If `data/story.txt`,
+`data/beats.txt`, or `data/subjects.txt` changed after the checkpoint, restore the
 original inputs or start a new run.
 
 ## Generated files
@@ -1045,8 +1045,8 @@ Acceptance results default to `logs/acceptance/<run>/`; each run collects logs u
 
 | File or folder | Purpose |
 |---|---|
-| `generation_state.json` | Atomic checkpoint and runtime source of truth containing settings, director results, beat state, canonical Subject registry/identity data, committed structured continuity state, per-segment identity snapshots, internal video-created subject definitions, and video paths. |
-| `beats.txt` | Ordered beats and optional beat-specific LoRA directives. |
+| `data/generation_state.json` | Atomic checkpoint and runtime source of truth containing settings, director results, beat state, canonical Subject registry/identity data, committed structured continuity state, per-segment identity snapshots, internal video-created subject definitions, and video paths. |
+| `data/beats.txt` | Ordered beats and optional beat-specific LoRA directives. |
 | `logs/console_logs.txt` | Console output from the Director. |
 | `logs/prompt_history.jsonl` | Machine-readable mirror of the prompt history, one JSON object per line. |
 | `logs/prompt_history.txt` | A human-readable delimiter-separated history of normalized LLM host requests and response metadata. Message content is written in raw blocks so embedded newlines remain visible. |
@@ -1093,12 +1093,12 @@ workflow, preserve these titles or update the matching constants in
   filtering, wardrobe, and Subject conditioning. Internal field labels and
   unknown `N/A` values are omitted from H3 text.
 - While ComfyUI renders the current segment, the completed next-segment
-  director prefetch is immediately checkpointed in `generation_state.json` as
+  director prefetch is immediately checkpointed in `data/generation_state.json` as
   `prefetched_next_prompt` with its segment number, input-state fingerprint,
   and structured LLM result.
 - Prompt authority is ordered: BEAT STATE controls plot progression;
   AUTHORITATIVE OPENING STATE controls current physical continuity; the
-  canonical Subject registry stored in `generation_state.json` controls
+  canonical Subject registry stored in `data/generation_state.json` controls
   identity and Picture mappings; recent generated segments are secondary
   context; and the source story supplies creative intent.
 - The director sees the active beat and a configurable/dynamically bounded
@@ -1118,7 +1118,7 @@ workflow, preserve these titles or update the matching constants in
 - Continuity updates are candidates while a segment renders. They are committed
   only after the render succeeds; failed renders discard the candidate and keep
   the last successful segment's opening state.
-- Beat completion is accepted only as a contiguous prefix of `beats.txt`, so a
+- Beat completion is accepted only as a contiguous prefix of `data/beats.txt`, so a
   model cannot silently skip a required event.
 
 Outgoing LLM host requests are appended to `logs/prompt_history.txt` as
@@ -1187,7 +1187,7 @@ the failed segment.
 
 - Resume settings and source files may differ from the original run.
 - Do not move or rename completed segment files.
-- Check `generation_state.json` for the first missing or moved segment video.
+- Check `data/generation_state.json` for the first missing or moved segment video.
 
 ### Out of VRAM
 
@@ -1222,6 +1222,16 @@ MINIMAX_DEBUG=1 python minimax.py 5 2 0.2
 
 ## Repository files
 
+Authored project inputs and persistent planning/render checkpoints live in `data/`.
+The folder is intentionally git-ignored except for its placeholder. Configuration,
+workflow templates, example inputs, and referenced media retain their existing locations.
+
+**Upgrading an existing checkout:** stop the Director, pull the update, then run
+`python tools/migrate_data.py` once from the repository root. It moves known legacy
+root-level data files and checkpoints into `data/`, refusing to overwrite any
+existing destination. Resolve any reported conflicts before running it again.
+
+
 | File | Purpose |
 |---|---|
 | `desktop_app.py` | Recommended pywebview desktop launcher and Python bridge. |
@@ -1234,19 +1244,19 @@ MINIMAX_DEBUG=1 python minimax.py 5 2 0.2
 | `Minimax_auto_API.json` | Initial reference-to-video API workflow. |
 | `Minimax_auto_append_API.json` | Video-continuation API workflow. |
 | `Minimax_auto_refresh_API.json` | Auto-refresh reference-to-video workflow used by `--refresh`. |
-| `story.txt` | Source story or creative brief. |
-| `canonical_data.txt` | Optional character facts used to build canonical JSON and enrich segment 1. |
-| `character_canon.json` | Cached structured character facts derived from `canonical_data.txt`. |
-| `story_arc.json` | Persisted macro story arc reused by automatic beat generation when valid. |
-| `story_arc.json.sha256` | SHA-256 of the `story.txt` source associated with the persisted arc. |
-| `beat_validation_state.json` | Resumable forward-only beat-validation checkpoint. |
-| `beats.txt` | Ordered story events; blank triggers automatic beat generation. |
-| `phrase_exclusions.txt` | Optional newline-delimited words and phrases supplied to story-arc, beat, and Director prompts and prohibited in beats. |
-| `additional_states.txt` | Optional comma-separated continuity fields. |
-| `subjects.txt` | Optional subject/reference definitions. |
+| `data/story.txt` | Source story or creative brief. |
+| `data/canonical_data.txt` | Optional character facts used to build canonical JSON and enrich segment 1. |
+| `data/character_canon.json` | Cached structured character facts derived from `data/canonical_data.txt`. |
+| `data/story_arc.json` | Persisted macro story arc reused by automatic beat generation when valid. |
+| `data/story_arc.json.sha256` | SHA-256 of the `data/story.txt` source associated with the persisted arc. |
+| `data/beat_validation_state.json` | Resumable forward-only beat-validation checkpoint. |
+| `data/beats.txt` | Ordered story events; blank triggers automatic beat generation. |
+| `data/phrase_exclusions.txt` | Optional newline-delimited words and phrases supplied to story-arc, beat, and Director prompts and prohibited in beats. |
+| `data/additional_states.txt` | Optional comma-separated continuity fields. |
+| `data/subjects.txt` | Optional subject/reference definitions. |
 | `story_example.txt`, `subjects_example.txt`, `additional_states_example.txt` | Example input formats. |
 | `stitch.bat` | Optional Windows-only FFmpeg concat helper. |
 | `requirements.txt` | Python package requirements. |
 
-Finalized prompts are saved automatically to `generated_prompts.txt` during
+Finalized prompts are saved automatically to `data/generated_prompts.txt` during
 normal generation and prompt-only runs. No save flag is needed.

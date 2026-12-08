@@ -39,9 +39,9 @@ class AcceptanceRunnerTests(unittest.TestCase):
                     "beats.txt",
                     "expanded_story.txt",
                 ):
-                    self.assertTrue((workspace / filename).is_file())
+                    self.assertTrue((workspace / "data" / filename).is_file())
                 self.assertEqual(
-                    (workspace / "expanded_story.txt").read_text(
+                    (workspace / "data" / "expanded_story.txt").read_text(
                         encoding="utf-8"
                     ),
                     expanded_story,
@@ -243,6 +243,8 @@ detailed_description: world
             for name in ("minimax.py", "mistral_formatter.py", "qwen_formatter.py"):
                 (source / name).write_text("# fixture\n", encoding="utf-8")
             (source / "generation_state.json").write_text("{}", encoding="utf-8")
+            (source / "data").mkdir()
+            (source / "data" / "generation_state.json").write_text("{}", encoding="utf-8")
             (source / "logs").mkdir()
             (source / "logs" / "prompt_history.jsonl").write_text("stale", encoding="utf-8")
             destination = Path(temporary) / "work"
@@ -250,14 +252,15 @@ detailed_description: world
             run_acceptance.prepare_workspace(source, destination, benchmark)
 
             self.assertEqual(
-                (destination / "story.txt").read_text(encoding="utf-8").strip(),
+                (destination / "data" / "story.txt").read_text(encoding="utf-8").strip(),
                 benchmark["story_text"].strip(),
             )
             self.assertIn(
                 "<Subject 1> is Amy",
-                (destination / "subjects.txt").read_text(encoding="utf-8"),
+                (destination / "data" / "subjects.txt").read_text(encoding="utf-8"),
             )
             self.assertFalse((destination / "generation_state.json").exists())
+            self.assertFalse((destination / "data" / "generation_state.json").exists())
             self.assertFalse((destination / "logs").exists())
 
 
