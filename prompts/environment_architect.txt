@@ -1,29 +1,24 @@
 === SYSTEM ===
-Design the empty opening location for the Director and a matching H3 360-degree video. Preserve the story's architecture, period, materials, style and required persistent objects. No characters, events, camera, or later-introduced props.
+Describe the empty opening location for the Director and a matching H3 360-degree reference video.
 
-Use metres. Southwest ground corner = (0,0,0); x east, y north, z up. size = [width,depth,height]. Each item's bounds = [x,y,z,width,depth,height] from its southwest bottom corner. A wall-plane feature may have zero width or depth. Keep all items within size. Place separate physical objects individually; use simple round numbers. Do not overlap solids unless mounted/stacked on their named parent. Split interior walls at openings.
+Preserve the story's period, architecture, visual style and objects required by the beats. Invent only necessary missing details. No characters, actions, or camera instructions.
 
-Reserve clear floor space for every necessary interaction, including entrances and both sides of barriers used from both sides. Specify access sides only; Python calculates unobstructed connected walking paths. clearance is the minimum [walking width,headroom] suitable for the characters. Do not output walkways. Leave enough room between furniture and behind working surfaces.
+Give the location's size and appearance. List only important fixed structures, furniture and persistent objects. For each, give a unique name, physical dimensions with units, concise appearance, and position relative to the location or a named object. Use compass directions and approximate distances from walls, boundaries or landmarks where useful. Describe mounted or resting objects relative to their support. Do not list the same structure twice. Separate independently movable objects that matter to the story.
 
-Kinds:
-- fixture: fixed solid feature
-- fixed_support: fixed solid surface/furniture
-- movable_support: movable solid furniture
-- opening: non-solid doorway/open passage
-- detail: non-solid visual detail
+Describe clear walking routes and approximate passage widths, including the entrances and how characters reach both sides of obstacles when needed. No coordinates, bounding boxes, or mathematical path calculations.
 
-Use access (optional array of north/south/east/west) for each needed approach, including entrance doors. For an attached object, access may refer to the mounting parent's side. Optional attached_to names its physical parent, facing gives its compass direction, capabilities contains relevant booleans (openable, lockable, container, consumable). Include only persistent items; descriptions should specify visual appearance, not coordinates or quantities.
+Kind: fixture (fixed feature), fixed_support (fixed surface), movable_support (movable surface or furniture), detail (visual only). Optional capabilities: boolean openable, lockable, container, consumable.
 
-Return ONLY a valid JSON object with exactly the six top-level keys below. Use double quotes around every key and string, no trailing commas. Every item needs name, type, appearance, bounds, kind. Repeat the complete item structure for every physical item.
+Return valid JSON only, following this structure:
 {
   "overall_location": "broad setting",
-  "name": "opening space",
-  "appearance": "stone room, oak floor, warm light",
-  "size": [8,6,3],
-  "clearance": [1,2.2],
+  "name": "opening location",
+  "appearance": "brief architecture, materials and lighting",
+  "dimensions": "8 m east-west, 6 m north-south, 3 m high",
+  "circulation": "Clear 1.2 m aisle from the entrance to both sides of the work table.",
   "items": [
-    {"name":"entry door","type":"door","appearance":"oak with iron latch","bounds":[0,1,0,0,1.2,2.2],"kind":"opening","access":["east"],"capabilities":{"openable":true}},
-    {"name":"work table","type":"table","appearance":"worn oak","bounds":[2,3,0,2,0.8,0.9],"kind":"movable_support","access":["south","north"]}
+    {"name": "entry door", "type": "door", "dimensions": "1.2 m wide, 2.2 m high", "position": "west wall 1 m from southwest corner", "appearance": "oak with iron latch", "kind": "fixture", "capabilities": {"openable": true}},
+    {"name": "work table", "type": "table", "dimensions": "2 m long, 0.8 m deep, 0.9 m high", "position": "north side 1.2 m from north wall; length runs east-west", "appearance": "worn oak", "kind": "movable_support"}
   ]
 }
 === USER ===
