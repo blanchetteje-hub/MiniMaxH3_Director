@@ -4,7 +4,7 @@
     "DEFAULT_GENERATED_PROMPT_MEGAPIXELS": 0.5
   },
   "paths": {
-    "CONSOLE_LOG_FILE": "console_logs.txt",
+    "CONSOLE_LOG_FILE": "logs/console_logs.txt",
     "INITIAL_WORKFLOW_FILE": "Minimax_auto_API.json",
     "APPEND_WORKFLOW_FILE": "Minimax_auto_append_API.json",
     "REFRESH_WORKFLOW_FILE": "Minimax_auto_refresh_API.json",
@@ -19,7 +19,7 @@
     "CANONICAL_DATA_FILE": "canonical_data.txt",
     "CHARACTER_CANON_FILE": "character_canon.json",
     "GENERATION_STATE_FILE": "generation_state.json",
-    "PROMPT_HISTORY_FILE": "prompt_history.txt",
+    "PROMPT_HISTORY_FILE": "logs/prompt_history.txt",
     "GENERATED_PROMPTS_FILE": "generated_prompts.txt",
     "EXPANDED_STORY_FILE": "expanded_story.txt",
     "LORA_DIRECTORY": "/mnt/h/StableDiffusion/loras",

@@ -117,6 +117,7 @@ CONSOLE_LOG_LOCK = threading.Lock()
 def reset_console_logs():
     """Start a fresh console log for a new run, retaining logs across retries."""
     with CONSOLE_LOG_LOCK:
+        os.makedirs(os.path.dirname(os.path.abspath(CONSOLE_LOG_FILE)), exist_ok=True)
         with open(CONSOLE_LOG_FILE, "w", encoding="utf-8"):
             pass
 
@@ -127,6 +128,7 @@ def console_log(*values, sep=" ", end="\n", file=None, flush=False):
     builtins.print(*values, sep=sep, end=end, file=buffer)
     message = buffer.getvalue()
     with CONSOLE_LOG_LOCK:
+        os.makedirs(os.path.dirname(os.path.abspath(CONSOLE_LOG_FILE)), exist_ok=True)
         with open(CONSOLE_LOG_FILE, "a", encoding="utf-8") as handle:
             handle.write(message)
         builtins.print(message, end="", file=file, flush=flush)
@@ -10542,6 +10544,9 @@ def append_prompt_history(messages, path=PROMPT_HISTORY_FILE, metadata=None):
                 history_file.flush()
                 os.fsync(history_file.fileno())
             os.replace(temporary_path, path)
+            # JSONL is a machine-readable mirror, not a runtime input.
+            with open(os.path.splitext(path)[0] + ".jsonl", "a", encoding="utf-8") as jsonl:
+                jsonl.write(json.dumps(records[-1], ensure_ascii=False) + "\n")
         finally:
             if os.path.exists(temporary_path):
                 os.remove(temporary_path)
@@ -10555,6 +10560,8 @@ def reset_prompt_history(path=PROMPT_HISTORY_FILE):
     with PROMPT_HISTORY_LOCK:
         with open(path, "w", encoding="utf-8") as history_file:
             history_file.write("[]\n")
+        with open(os.path.splitext(path)[0] + ".jsonl", "w", encoding="utf-8"):
+            pass
 
 
 def require_json_system_response(messages, response_format=None, *, text_response=False):

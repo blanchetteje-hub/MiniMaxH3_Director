@@ -29,6 +29,10 @@ beats.txt.planning.json
 beat_plan_test.json
 generation_state.json
 
+# Runtime logs (keep the directory in fresh checkouts)
+/logs/*
+!/logs/.gitkeep
+
 # Runtime state / LLM traces
 generation_state.json
 beat_validation_state.json

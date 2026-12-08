@@ -60,11 +60,11 @@ class ChatGPTLlamaBridgeDeveloperLogTests(unittest.TestCase):
             self.assertTrue(fake_process.terminated)
             self.assertEqual(
                 Path(artifacts["developer_log.jsonl"]),
-                Path("files") / "developer_log.jsonl",
+                Path("files") / "logs" / "developer_log.jsonl",
             )
             self.assertEqual(
                 Path(artifacts["developer_log.stderr.log"]),
-                Path("files") / "developer_log.stderr.log",
+                Path("files") / "logs" / "developer_log.stderr.log",
             )
 
     @mock.patch.object(bridge.shutil, "which", return_value=None)
@@ -132,6 +132,8 @@ class ChatGPTLlamaBridgeDeveloperLogTests(unittest.TestCase):
             artifacts = bridge.copy_acceptance_artifacts(
                 repo, result_dir, benchmark_stem="sample"
             )
+            self.assertEqual(Path(artifacts["run.log"]), Path("files") / "logs" / "run.log")
+            self.assertEqual(Path(artifacts["prompt_history.txt"]), Path("files") / "logs" / "prompt_history.txt")
             result_dir.mkdir(parents=True, exist_ok=True)
             (result_dir / "result.json").write_text(
                 json.dumps({"process": {"artifacts": artifacts}}) + "\n",
@@ -171,6 +173,20 @@ class ChatGPTLlamaBridgeDeveloperLogTests(unittest.TestCase):
                 committed_paths,
             )
 
+
+    def test_new_acceptance_layout_collects_all_logs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            log_dir = repo / "logs" / "acceptance" / "sample-run" / "logs"
+            log_dir.mkdir(parents=True)
+            names = ("run.log", "console_logs.txt", "prompt_history.txt", "prompt_history.jsonl")
+            for filename in names:
+                (log_dir / filename).write_text(filename, encoding="utf-8")
+            result = repo / "result"
+            artifacts = bridge.copy_acceptance_artifacts(repo, result, benchmark_stem="sample")
+            for filename in names:
+                self.assertEqual(Path(artifacts[filename]), Path("files") / "logs" / filename)
+                self.assertEqual((result / artifacts[filename]).read_text(encoding="utf-8"), filename)
 
     def test_acceptance_rejects_unsupported_model(self):
         with tempfile.TemporaryDirectory() as temp:

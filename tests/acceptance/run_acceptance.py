@@ -27,7 +27,7 @@ import time
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BENCHMARK = Path(__file__).with_name("gold") / "amy_zombie_house.json"
-RESULTS_ROOT = Path(__file__).with_name("results")
+RESULTS_ROOT = REPO_ROOT / "logs" / "acceptance"
 
 GENERATED_FILES = (
     "story_arc.json",
@@ -38,8 +38,11 @@ GENERATED_FILES = (
     "beats.txt.planning.json",
     "generation_state.json",
     "beat_validation_state.json",
-    "prompt_history.txt",
+    "prompt_history.txt",  # legacy root-level log
+    "prompt_history.jsonl",
+    "console_logs.txt",
 )
+LOG_FILES = ("console_logs.txt", "prompt_history.txt", "prompt_history.jsonl")
 GENERATED_DIRS = ()  # prompts/ now contains version-controlled templates.
 
 MODE_TO_PIPELINE = {
@@ -128,6 +131,7 @@ def _copy_ignore(_directory: str, names: list[str]) -> set[str]:
         "__pycache__",
         ".pytest_cache",
         "results",
+        "logs",
     }
     return {name for name in names if name in ignored}
 
@@ -318,13 +322,20 @@ def build_report(
         "expanded_story.txt",
         "character_canon.json",
         "generation_state.json",
-        "prompt_history.txt",
         "subjects.txt",
         "story.txt",
     ):
         copied = copy_artifact(workspace, output_dir, filename)
         if copied:
             artifact_paths[filename] = copied
+
+    for filename in LOG_FILES:
+        source = workspace / "logs" / filename
+        if source.is_file():
+            destination = output_dir / "logs" / filename
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+            artifact_paths[filename] = str(destination.relative_to(output_dir))
 
     if planning_only:
         expected_segments = 0
@@ -401,7 +412,7 @@ def parse_args(argv=None):
         "--output-dir",
         type=Path,
         default=None,
-        help="result directory; defaults under tests/acceptance/results/",
+        help="result directory; defaults under logs/acceptance/",
     )
     parser.add_argument("--model", default="gpt")
     parser.add_argument("--megapixels", type=float, default=0.5)
@@ -532,7 +543,8 @@ def main(argv=None) -> int:
             print("Dry run complete; local LLM was not contacted.")
             return 0
 
-        log_path = output_dir / "run.log"
+        log_path = output_dir / "logs" / "run.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
         with log_path.open("w", encoding="utf-8") as log_handle:
             process = subprocess.Popen(
                 command,
@@ -585,17 +597,17 @@ def main(argv=None) -> int:
         if args.planning_only:
             print(
                 "Planning-only capture is incomplete; story_arc.json, beats.txt, "
-                "and/or expanded_story.txt was not produced. Include run.log "
+                "and/or expanded_story.txt was not produced. Include logs/run.log "
                 "for diagnosis."
             )
         else:
             missing = report["capture_status"]["missing_segments"]
             print(
                 "Acceptance capture is structurally incomplete; missing H3 prompt "
-                f"segment(s): {missing}. Include run.log for diagnosis."
+                f"segment(s): {missing}. Include logs/run.log for diagnosis."
             )
     if exit_code != 0:
-        print(f"MiniMax exited with code {exit_code}; include run.log for diagnosis.")
+        print(f"MiniMax exited with code {exit_code}; include logs/run.log for diagnosis.")
     if exit_code != 0:
         return exit_code
     return 0 if capture_complete else 2

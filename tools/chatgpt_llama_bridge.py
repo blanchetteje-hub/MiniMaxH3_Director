@@ -385,13 +385,19 @@ def copy_acceptance_artifacts(
 ) -> dict:
     """Copy the newest acceptance report/log for the requested benchmark."""
 
-    results_root = exec_root / "tests" / "acceptance" / "results"
+    # Older allowlisted branches still produce the legacy result layout.
+    results_roots = (
+        exec_root / "logs" / "acceptance",
+        exec_root / "tests" / "acceptance" / "results",
+    )
     candidates = sorted(
         (
-            path for path in results_root.glob(f"{benchmark_stem}-*")
+            path for root in results_roots
+            for path in root.glob(f"{benchmark_stem}-*")
             if path.is_dir()
             and (
                 (path / "acceptance_run.json").is_file()
+                or (path / "logs" / "run.log").is_file()
                 or (path / "run.log").is_file()
             )
         ),
@@ -407,7 +413,7 @@ def copy_acceptance_artifacts(
     artifacts_dir = result_dir / "files"
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     copied = {}
-    for filename in ("acceptance_run.json", "run.log"):
+    for filename in ("acceptance_run.json",):
         source = latest / filename
         if source.is_file():
             target = artifacts_dir / filename
@@ -420,13 +426,21 @@ def copy_acceptance_artifacts(
         "expanded_story.txt",
         "character_canon.json",
         "generation_state.json",
-        "prompt_history.txt",
         "subjects.txt",
         "story.txt",
     ):
         source = generated_dir / filename
         if source.is_file():
             target = artifacts_dir / filename
+            shutil.copy2(source, target)
+            copied[filename] = str(target.relative_to(result_dir))
+    for filename in ("run.log", "console_logs.txt", "prompt_history.txt", "prompt_history.jsonl"):
+        source = latest / "logs" / filename
+        if not source.is_file():
+            source = latest / filename if filename == "run.log" else generated_dir / filename
+        if source.is_file():
+            target = artifacts_dir / "logs" / filename
+            target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
             copied[filename] = str(target.relative_to(result_dir))
     copied["source_result_dir"] = str(latest.relative_to(exec_root))
@@ -708,7 +722,7 @@ def _find_lms_cli() -> str | None:
 def start_lmstudio_developer_log(result_dir: Path) -> dict:
     """Capture LM Studio model input/output + stats for one bridge run."""
 
-    artifacts_dir = result_dir / "files"
+    artifacts_dir = result_dir / "files" / "logs"
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     log_path = artifacts_dir / "developer_log.jsonl"
     stderr_path = artifacts_dir / "developer_log.stderr.log"

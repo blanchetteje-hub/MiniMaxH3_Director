@@ -52,8 +52,9 @@ def test_tavern_six_segment_live_pipeline(tmp_path):
 
     files_to_dump = [
         output_dir / "acceptance_run.json",
-        output_dir / "run.log",
-        output_dir / "generated" / "prompt_history.txt",
+        output_dir / "logs" / "run.log",
+        output_dir / "logs" / "prompt_history.txt",
+        output_dir / "logs" / "prompt_history.jsonl",
         output_dir / "generated" / "generation_state.json",
         output_dir / "generated" / "character_canon.json",
         output_dir / "generated" / "beats.txt",

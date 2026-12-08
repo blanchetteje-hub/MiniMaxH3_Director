@@ -46,6 +46,10 @@ class AcceptanceRunnerTests(unittest.TestCase):
                     ),
                     expanded_story,
                 )
+                log_dir = workspace / "logs"
+                log_dir.mkdir(exist_ok=True)
+                for filename in run_acceptance.LOG_FILES:
+                    (log_dir / filename).write_text(filename, encoding="utf-8")
                 self.assertIn("--director-only", command)
                 self.assertNotIn("--generate-beats", command)
                 self.assertNotIn("--generate-prompts", command)
@@ -86,6 +90,10 @@ class AcceptanceRunnerTests(unittest.TestCase):
             )
             artifact = output_dir / report["artifacts"]["expanded_story.txt"]
             self.assertEqual(artifact.read_text(encoding="utf-8"), expanded_story)
+            self.assertTrue((output_dir / "logs" / "run.log").is_file())
+            for filename in run_acceptance.LOG_FILES:
+                self.assertEqual(report["artifacts"][filename], str(Path("logs") / filename))
+                self.assertEqual((output_dir / "logs" / filename).read_text(encoding="utf-8"), filename)
 
     def test_locked_amy_benchmark_loads(self):
         benchmark = run_acceptance.load_benchmark(
@@ -235,6 +243,8 @@ detailed_description: world
             for name in ("minimax.py", "mistral_formatter.py", "qwen_formatter.py"):
                 (source / name).write_text("# fixture\n", encoding="utf-8")
             (source / "generation_state.json").write_text("{}", encoding="utf-8")
+            (source / "logs").mkdir()
+            (source / "logs" / "prompt_history.jsonl").write_text("stale", encoding="utf-8")
             destination = Path(temporary) / "work"
 
             run_acceptance.prepare_workspace(source, destination, benchmark)
@@ -248,6 +258,7 @@ detailed_description: world
                 (destination / "subjects.txt").read_text(encoding="utf-8"),
             )
             self.assertFalse((destination / "generation_state.json").exists())
+            self.assertFalse((destination / "logs").exists())
 
 
 if __name__ == "__main__":

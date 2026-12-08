@@ -14,7 +14,7 @@ from types import MappingProxyType
 SCRIPT_DIR = os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 )
-PROMPT_HISTORY_FILE = os.path.join(SCRIPT_DIR, "prompt_history.txt")
+PROMPT_HISTORY_FILE = os.path.join(SCRIPT_DIR, "logs", "prompt_history.txt")
 PROMPT_HISTORY_LOCK = threading.Lock()
 _PROMPT_HISTORY_RESET = False
 
@@ -256,6 +256,8 @@ def _reset_prompt_history(path=PROMPT_HISTORY_FILE):
     os.makedirs(directory, exist_ok=True)
     with open(path, "w", encoding="utf-8") as history_file:
         history_file.write("[]\n")
+    with open(os.path.splitext(path)[0] + ".jsonl", "w", encoding="utf-8"):
+        pass
 
 
 def _append_prompt_history(messages, path=PROMPT_HISTORY_FILE, metadata=None):
@@ -263,6 +265,10 @@ def _append_prompt_history(messages, path=PROMPT_HISTORY_FILE, metadata=None):
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)
     with PROMPT_HISTORY_LOCK:
+        record_metadata = {
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            **(metadata or {}),
+        }
         descriptor, temporary_path = tempfile.mkstemp(
             prefix=".prompt_history_",
             suffix=".tmp",
@@ -279,16 +285,15 @@ def _append_prompt_history(messages, path=PROMPT_HISTORY_FILE, metadata=None):
                 _write_prompt_history_record(
                     history_file,
                     messages,
-                    {
-                        "timestamp": time.strftime(
-                            "%Y-%m-%dT%H:%M:%SZ", time.gmtime()
-                        ),
-                        **(metadata or {}),
-                    },
+                    record_metadata,
                 )
                 history_file.flush()
                 os.fsync(history_file.fileno())
             os.replace(temporary_path, path)
+            with open(os.path.splitext(path)[0] + ".jsonl", "a", encoding="utf-8") as jsonl:
+                jsonl.write(json.dumps({
+                    "metadata": record_metadata, "messages": messages,
+                }, ensure_ascii=False) + "\n")
         finally:
             if os.path.exists(temporary_path):
                 os.remove(temporary_path)

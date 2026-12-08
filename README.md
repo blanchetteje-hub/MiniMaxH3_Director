@@ -522,7 +522,7 @@ beat. This file-level form requires an explicit strength.
 Every LLM host chat-completions request includes a randomly generated positive
 31-bit `seed`. Transport retries receive a new seed, while the structured-output
 fallback for the same attempt keeps that attempt's seed. The seed is also stored
-in `prompt_history.txt` metadata so a request can be reproduced.
+in `logs/prompt_history.txt` metadata so a request can be reproduced.
 
 1. Install and open [LLM host](https://lmstudio.ai/).
 2. Download and load the current tested local model (Mistral Small 3.2 24B, or
@@ -1040,11 +1040,16 @@ original inputs or start a new run.
 
 ## Generated files
 
+Runtime logs are written under `logs/` (git-ignored), which is created as needed.
+Acceptance results default to `logs/acceptance/<run>/`; each run collects logs under its own `logs/` subdirectory. Bridge result bundles collect logs in `files/logs/`. Existing root-level logs from older versions are not deleted.
+
 | File or folder | Purpose |
 |---|---|
 | `generation_state.json` | Atomic checkpoint and runtime source of truth containing settings, director results, beat state, canonical Subject registry/identity data, committed structured continuity state, per-segment identity snapshots, internal video-created subject definitions, and video paths. |
 | `beats.txt` | Ordered beats and optional beat-specific LoRA directives. |
-| `prompt_history.txt` | A human-readable delimiter-separated history of normalized LLM host requests and response metadata. Message content is written in raw blocks so embedded newlines remain visible. |
+| `logs/console_logs.txt` | Console output from the Director. |
+| `logs/prompt_history.jsonl` | Machine-readable mirror of the prompt history, one JSON object per line. |
+| `logs/prompt_history.txt` | A human-readable delimiter-separated history of normalized LLM host requests and response metadata. Message content is written in raw blocks so embedded newlines remain visible. |
 | Configured video output/`segment_*.mp4` | Individual generated clips. |
 | Configured video output/`continuation_frames/` | Continuation-frame videos used by the append workflow. |
 | Configured video output/`vision_frames/` | Extracted frames used by optional vision continuity checks. |
@@ -1116,7 +1121,7 @@ workflow, preserve these titles or update the matching constants in
 - Beat completion is accepted only as a contiguous prefix of `beats.txt`, so a
   model cannot silently skip a required event.
 
-Outgoing LLM host requests are appended to `prompt_history.txt` as
+Outgoing LLM host requests are appended to `logs/prompt_history.txt` as
 delimiter-separated records. The metadata and message structure are formatted
 as JSON, while each string message body is written in a raw content block so
 embedded newlines and quotes remain directly visible. Older JSON-array and
