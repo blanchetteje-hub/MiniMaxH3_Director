@@ -91,6 +91,13 @@ class EnvironmentInitializationTests(unittest.TestCase):
         self.assertEqual(props["Stool"]["mobility"], "movable")
         self.assertTrue(props["Oak entrance door"]["capabilities"]["openable"])
 
+    def test_prompt_freezes_opening_environment(self):
+        system, user = env.build_messages(STORY, EXPANDED, BEATS, SUBJECTS)
+        self.assertIn("immediately before Beat 1 begins", system["content"])
+        self.assertIn("Use beats only to identify characters", system["content"])
+        self.assertIn("Never use later events to add, move, damage or change objects", system["content"])
+        self.assertIn(BEATS[3], user["content"])
+
     def test_checkpoint_reuse_and_invalidation(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "environment_canon.json"
