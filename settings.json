@@ -129,9 +129,9 @@
       }
     },
     "purposes": {
-      "story_expansion": {"profile": "SMART_CREATIVE_LLM_SETTINGS", "max_tokens": 12000, "context_token_budget": 16384, "thinking_budget_tokens": 2048},
-      "story_to_beats": {"profile": "SMART_EXTRACTOR_LLM_SETTINGS", "max_tokens": 8192, "context_token_budget": 16384, "thinking_budget_tokens": 4096},
-      "character_initialization": {"profile": "SMART_CREATIVE_LLM_SETTINGS", "max_tokens": 8192, "context_token_budget": 60000, "thinking_budget_tokens": 2048},
+      "story_expansion": {"profile": "SMART_CREATIVE_LLM_SETTINGS", "max_tokens": 12000, "context_token_budget": 16384, "thinking_budget_tokens": 4096},
+      "story_to_beats": {"profile": "SMART_EXTRACTOR_LLM_SETTINGS", "max_tokens": 8192, "context_token_budget": 16384, "thinking_budget_tokens": 8192},
+      "character_initialization": {"profile": "SMART_CREATIVE_LLM_SETTINGS", "max_tokens": 8192, "context_token_budget": 60000, "thinking_budget_tokens": 4096},
       "environment_architect": {"profile": "SMART_CREATIVE_LLM_SETTINGS", "max_tokens": 8192, "context_token_budget": 32768},
       "segment_preparation": {"profile": "SMART_EXTRACTOR_LLM_SETTINGS", "max_tokens": 8192, "context_token_budget": 32768},
       "director_raw_scene_creative": {"profile": "SMART_CREATIVE_LLM_SETTINGS", "max_tokens": 8192},
