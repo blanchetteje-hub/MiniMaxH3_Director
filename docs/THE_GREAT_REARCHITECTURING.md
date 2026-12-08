@@ -246,6 +246,8 @@ Timing and camera direction are required capabilities, not necessarily a distinc
 
 This is the proposed main pre-render semantic boundary. Verify the actual directed scene against its assigned source and opening WorldState; extract only durable, relevant changes. Python validates exact IDs, state invariants, and dry-runs state actions transactionally. A scene audit is not permission to change the narrative.
 
+**Proposed one-call prompt:** `prompts/director_h3_validation.txt` returns exactly `valid`, `issues` and `state_actions`. Issues contain a category, concrete evidence and a required correction; rejected scenes return no actions. The input includes the immutable assembled H3 prompt, active/next beat, canonical identities/references, opening state, spatial environment and the existing Python-generated StateAction vocabulary/operation shapes. An opening-state conflict identifies an upstream error rather than asking D1 to undo committed state. An unrepresentable durable change is explicit rather than silently lost. The accepted actions must subsequently pass the existing reducer dry-run before any state is committed. This is a prompt-only proposal, not yet wired into the production pipeline or standalone D3 runner.
+
 - [ ] Enumerate the physical and semantic checks that are backed by real failures.
 - [ ] Remove checks that duplicate the beat-plan review or deterministic validation.
 - [ ] Decide the smallest scene-review and state-action contract; split responsibilities only where isolation is demonstrably beneficial.
