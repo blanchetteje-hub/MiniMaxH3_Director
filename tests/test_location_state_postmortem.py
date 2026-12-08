@@ -57,9 +57,9 @@ class LocationStatePostmortemTests(unittest.TestCase):
         )
         self.assertIn("film-ready", text)
         self.assertIn("physically unambiguous", text)
-        self.assertIn("Describe physical actions literally", text)
+        self.assertIn("literal action", text)
         self.assertIn(
-            "Avoid poetic or figurative wording when it could change how an action or object is visualized.",
+            "Make movements, interactions, and their physical results clear.",
             text,
         )
         self.assertNotIn("You are a novelist", text)

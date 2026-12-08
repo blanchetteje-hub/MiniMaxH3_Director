@@ -682,9 +682,8 @@ class PostmortemRegressionTests(unittest.TestCase):
             1,
         )
         prompt = "\n".join(message["content"] for message in messages)
-        self.assertIn("Preserve explicit source enumerations", prompt)
-        self.assertIn("do not replace a stated list with", prompt)
-        self.assertIn("instead of collapsing them into a", prompt)
+        self.assertIn("Retain each item in an explicit enumeration", prompt)
+        self.assertIn("distinct participants, recipients, targets or objects", prompt)
 
         validator = minimax.build_beat_story_validation_messages(
             previous_final_beat="",

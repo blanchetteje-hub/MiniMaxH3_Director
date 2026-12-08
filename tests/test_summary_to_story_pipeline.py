@@ -31,27 +31,14 @@ class SummaryToStoryPipelineTests(unittest.TestCase):
             64,
             total_segments=8,
         )
-        self.assertIn("film-ready story", messages[0]["content"])
-        self.assertIn("physically unambiguous prose", messages[0]["content"])
-        self.assertIn("A ranger crosses a flooded valley.", messages[1]["content"])
-        self.assertIn("64-second timeframe", messages[1]["content"])
-        self.assertIn("Preserve every explicit event and outcome", messages[1]["content"])
-        self.assertIn("must happen visibly", messages[1]["content"])
-        normalized = " ".join(messages[1]["content"].split())
-        self.assertIn(
-            "Do not compress, imply, or skip an explicit transition",
-            normalized,
-        )
-        self.assertIn("location is unambiguous", normalized)
-        self.assertIn("support 8 distinct film beats", normalized)
-        self.assertIn(
-            "The source's final explicit event must also be the expanded story's final event.",
-            normalized,
-        )
-        self.assertIn(
-            "Do not continue past it with a new destination, containment, escape, surviving threat, resolution, or aftermath.",
-            normalized,
-        )
+        system, user = [message["content"] for message in messages]
+        self.assertIn("film-ready story", system)
+        self.assertIn("physically unambiguous prose", system)
+        self.assertIn('"story"', system)
+        self.assertIn("author's final event", system)
+        self.assertIn("A ranger crosses a flooded valley.", user)
+        self.assertIn("TOTAL FILM DURATION: 64 seconds", user)
+        self.assertIn("REQUESTED CLIPS: 8", user)
 
     def test_story_location_extractor_uses_expanded_story_only(self):
         expanded = (
@@ -128,28 +115,14 @@ class SummaryToStoryPipelineTests(unittest.TestCase):
             "Mara leaves the tower. Mara crosses the bridge.",
             8,
         )
-        prompt = messages[0]["content"] + "\n" + messages[1]["content"]
-        self.assertTrue(
-            messages[0]["content"].startswith(
-                "You are a screenplay writer that converts stories into films using a summary as a final guide."
-            )
-        )
-        self.assertIn("convert it into 8 distinct, concise film beats", prompt)
-        self.assertIn("No teleporting", prompt)
-        self.assertIn(
-            "SUMMARY\nMara must leave the tower and cross the bridge.",
-            messages[1]["content"],
-        )
-        self.assertIn(
-            "STORY\nMara leaves the tower. Mara crosses the bridge.",
-            messages[1]["content"],
-        )
-        self.assertIn("exactly 8 sequential beats", prompt)
-        self.assertIn("A terminal result belongs to one beat only", prompt)
-        self.assertIn("current beat must stop before it", prompt)
-        self.assertIn("Subject identity is resolved later", prompt)
-        self.assertNotIn("@Guard1", prompt)
-        self.assertNotIn("stable marked functional label", prompt)
+        system, user = [message["content"] for message in messages]
+        self.assertIn("complete chronological film plan", system)
+        self.assertIn("each individual action and terminal result", system)
+        self.assertIn("unnamed participants by their natural story roles", system)
+        self.assertIn('"beat_number"', system)
+        self.assertIn("REQUIRED CLIPS: 8", user)
+        self.assertIn("Mara must leave the tower and cross the bridge.", user)
+        self.assertIn("Mara leaves the tower. Mara crosses the bridge.", user)
 
     def test_timestamp_cleanup_removes_story_clock_times_only(self):
         cases = {
@@ -193,127 +166,27 @@ class SummaryToStoryPipelineTests(unittest.TestCase):
         ))
         self.assertEqual(phase["characters_introduced"], [])
 
-    def test_two_pass_generation_feeds_timestamp_cleaned_beats_to_validator(self):
-        expanded_story = (
-            "Mara opens the gate, crosses the bridge, and closes the gate "
-            "behind her."
-        )
-        raw_beats = {
-            "beats": [
-                {
-                    "beat_number": 1,
-                    "beat_text": "At 00:00 Mara opens the gate.",
-                },
-                {
-                    "beat_number": 2,
-                    "beat_text": "At 00:08 Mara crosses the bridge.",
-                },
-                {
-                    "beat_number": 3,
-                    "beat_text": "By 00:16 Mara closes the gate behind her.",
-                },
-            ]
-        }
+    def test_two_pass_generation_saves_beats_without_semantic_audit(self):
+        expanded_story = "Mara opens the gate, crosses the bridge, and closes it."
+        texts = ["Mara opens the gate.", "Mara crosses the bridge.", "Mara closes the gate."]
+        raw_beats = {"beats": [{"beat_number": i, "beat_text": t} for i, t in enumerate(texts, 1)]}
         calls = []
-
         def llm_request(messages, **kwargs):
-            purpose = kwargs.get("history_metadata", {}).get("purpose")
-            calls.append((purpose, kwargs))
-            if purpose == "story_expansion":
-                return expanded_story
-            if purpose == "story_to_beats":
-                return raw_beats
-            raise AssertionError(f"Unexpected LLM purpose: {purpose}")
-
-        with tempfile.TemporaryDirectory() as directory:
-            beat_path = str(Path(directory) / "beats.txt")
-            arc_path = str(Path(directory) / "story_arc.json")
-            expanded_path = str(Path(directory) / "expanded_story.txt")
-            with patch.object(
-                minimax,
-                "_run_forward_beat_validation",
-                return_value=["validated"],
-            ) as forward:
-                result = minimax.generate_beats_via_story_expansion(
-                    "Mara must open a gate, cross a bridge, and close it.",
-                    3,
-                    path=beat_path,
-                    story_arc_path=arc_path,
-                    expanded_story_path=expanded_path,
-                    llm_request=llm_request,
-                    duration_seconds=24,
-                )
-
-            self.assertEqual(result, ["validated"])
-            framework_factory = forward.call_args.args[0]
-            self.assertEqual(
-                framework_factory(),
-                [
-                    "Mara opens the gate.",
-                    "Mara crosses the bridge.",
-                    "Mara closes the gate behind her.",
-                ],
-            )
-            self.assertEqual(Path(expanded_path).read_text().strip(), expanded_story)
-            self.assertEqual(
-                [purpose for purpose, _kwargs in calls],
-                ["story_expansion", "story_to_beats"],
-            )
-            for _purpose, kwargs in calls:
-                self.assertNotIn("context_token_budget", kwargs)
-                self.assertNotIn("max_tokens", kwargs)
-
-    def test_exhausted_story_to_beats_regenerates_expanded_story_then_retries(self):
-        expansion_values = [
-            "Mara opens the first gate and crosses its bridge.",
-            "Mara opens the second gate and crosses its bridge.",
-        ]
-        state = {"expansion": "", "beat_attempts": 0}
-        invalid_beats = {"beats": [{"beat_number": 1, "beat_text": "Only one."}]}
-        valid_beats = {
-            "beats": [
-                {"beat_number": 1, "beat_text": "Mara opens the gate."},
-                {"beat_number": 2, "beat_text": "Mara crosses the bridge."},
-            ]
-        }
-        calls = []
-
-        def llm_request(messages, **kwargs):
-            purpose = kwargs.get("history_metadata", {}).get("purpose")
-            calls.append((purpose, messages))
-            if purpose == "story_expansion":
-                state["expansion"] = expansion_values.pop(0)
-                return state["expansion"]
-            if purpose == "story_to_beats":
-                state["beat_attempts"] += 1
-                return invalid_beats if state["beat_attempts"] <= 2 else valid_beats
-            raise AssertionError(f"Unexpected LLM purpose: {purpose}")
-
-        with tempfile.TemporaryDirectory() as directory, \
-             patch.object(minimax, "SUMMARY_CONTENT_ATTEMPTS", 2), \
-             patch.object(minimax, "BEAT_RETRY_ATTEMPTS", 2), \
-             patch.object(minimax, "_run_forward_beat_validation", return_value=["accepted"]):
+            purpose = kwargs["history_metadata"]["purpose"]
+            calls.append(purpose)
+            return {"story": expanded_story} if purpose == "story_expansion" else raw_beats
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+            minimax, "_run_forward_beat_validation", side_effect=AssertionError("legacy audit")
+        ):
             result = minimax.generate_beats_via_story_expansion(
-                "Mara opens a gate and crosses a bridge.",
-                2,
-                path=str(Path(directory) / "beats.txt"),
+                expanded_story, 3, path=str(Path(directory) / "beats.txt"),
                 story_arc_path=str(Path(directory) / "story_arc.json"),
                 expanded_story_path=str(Path(directory) / "expanded_story.txt"),
-                llm_request=llm_request,
-                duration_seconds=16,
+                llm_request=llm_request, duration_seconds=24,
             )
-
-        self.assertEqual(result, ["accepted"])
-        purposes = [purpose for purpose, _messages in calls]
-        self.assertEqual(
-            purposes,
-            ["story_expansion", "story_to_beats", "story_to_beats",
-             "story_expansion", "story_to_beats"],
-        )
-        beat_inputs = [messages[-1]["content"] for purpose, messages in calls
-                       if purpose == "story_to_beats"]
-        self.assertIn("first gate", beat_inputs[0])
-        self.assertIn("second gate", beat_inputs[-1])
+            self.assertEqual(result, texts)
+            self.assertEqual((Path(directory) / "expanded_story.txt").read_text().strip(), expanded_story)
+        self.assertEqual(calls, ["story_expansion", "story_to_beats"])
 
 
 if __name__ == "__main__":

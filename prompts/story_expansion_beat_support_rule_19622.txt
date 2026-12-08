@@ -1,4 +1,0 @@
-=== SYSTEM ===
-
-=== USER ===
-Write enough concrete sequential action to support {{TOTAL_SEGMENTS}} distinct film beats.

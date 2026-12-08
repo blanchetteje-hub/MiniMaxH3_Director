@@ -54,6 +54,8 @@ from mistral_formatter import MistralFormatter
 from qwen_formatter import QwenFormatter
 from prompt_loader import render_prompt
 from character_initialization import CharacterInitializationError, initialize as initialize_characters
+import narrative_planning as planning
+from narrative_planning import PlanningError
 from pipeline_recovery import PipelineStageRetryError, run_pipeline_stage_with_backstep
 from story_planner import StoryPlan, build_story_plan
 from world_state import (
@@ -1942,6 +1944,10 @@ def parse_args(arguments=None):
     source_mode.add_argument(
         "--existing", dest="existing_beats", action="store_true",
         help="use beats.txt exactly as saved; never regenerate or replace its beats",
+    )
+    parser.add_argument(
+        "--skip-story-expansion", action="store_true",
+        help="treat story.txt as the final working prose and proceed directly to beat creation",
     )
     parser.add_argument(
         "--resume",
@@ -10687,6 +10693,7 @@ def ask_llm(
         "continuity_combined_reduced_state",
         "continuity_phase_2_h3_opening",
         "character_canon", "beat_audit", "character_details", "character_initialization", "environment_architect",
+        "story_expansion", "story_to_beats",
         "segment_preparation", "director_technical_refinement",
         "director_scene_audit", "director_audio",
     }
@@ -18560,30 +18567,9 @@ def strip_story_beat_timestamps(text):
 
 
 def build_story_expansion_messages(summary, duration_seconds, total_segments=None):
-    """Build the film-ready prose pass that expands story.txt into continuous prose."""
-    duration_seconds = float(duration_seconds)
-    beat_support_rule = (
-        render_prompt('story_expansion_beat_support_rule_19622', 'user', TOTAL_SEGMENTS=f'{int(total_segments)}')
-        if total_segments is not None
-        else render_prompt('story_expansion_beat_support_rule_19622_alt', 'user')
-    )
-    duration_text = (
-        str(int(duration_seconds))
-        if duration_seconds.is_integer()
-        else f"{duration_seconds:g}"
-    )
-    return [
-        {
-            "role": "system",
-            "content": (
-                render_prompt('story_expansion', 'system')
-            ),
-        },
-        {
-            "role": "user",
-            "content": render_prompt('story_expansion', 'user', SUMMARY=f"{str(summary or '').strip()}", DURATION_TEXT=f'{duration_text}', BEAT_SUPPORT_RULE=f'{beat_support_rule}').strip(),
-        },
-    ]
+    """Compatibility entry point for inspecting the new P1 prompt."""
+    count = total_segments if total_segments is not None else max(1, math.ceil(float(duration_seconds) / DEFAULT_GENERATED_PROMPT_SEGMENT_LENGTH))
+    return planning.build_expansion_messages(summary, duration_seconds, count)
 
 
 def _parse_expanded_story(raw_result):
@@ -19464,34 +19450,13 @@ def format_story_starting_location(starting_location):
     return f"The scene starts in {location}."
 
 
-def build_story_to_beats_messages(
-    summary_text,
-    story_text,
-    total_segments,
-    *,
-    beat_instructions="",
-    phrase_exclusions=(),
-):
-    """Build the screenplay-adaptation pass over the complete working story."""
-    extras = []
-    if str(beat_instructions or "").strip():
-        extras.append("EXTRA BEAT RULES\n" + str(beat_instructions).strip())
-    exclusions = format_phrase_exclusions_section(phrase_exclusions)
-    if exclusions:
-        extras.append(exclusions.strip())
-    extra_text = "\n\n" + "\n\n".join(extras) if extras else ""
-    return [
-        {
-            "role": "system",
-            "content": (
-                render_prompt('story_to_beats', 'system', TOTAL_SEGMENTS=f'{int(total_segments)}')
-            ),
-        },
-        {
-            "role": "user",
-            "content": render_prompt('story_to_beats', 'user', SUMMARY_TEXT=f"{str(summary_text or '').strip()}", STORY_TEXT=f"{str(story_text or '').strip()}", TOTAL_SEGMENTS=f'{int(total_segments)}', EXTRA_TEXT=f'{extra_text}').strip(),
-        },
-    ]
+def build_story_to_beats_messages(summary_text, story_text, total_segments, *,
+                                  beat_instructions="", phrase_exclusions=()):
+    """Compatibility entry point for inspecting the new P2 prompt."""
+    return planning.build_beats_messages(
+        summary_text, story_text, total_segments * DEFAULT_GENERATED_PROMPT_SEGMENT_LENGTH,
+        total_segments, beat_instructions=beat_instructions, phrase_exclusions=phrase_exclusions,
+    )
 
 
 def build_story_to_beats_response_format(total_segments):
@@ -19669,230 +19634,57 @@ def parse_story_beat_repair_result(raw_result, beat_number, llm_request=None):
 
 
 def generate_beats_via_story_expansion(
-    story,
-    total_segments,
-    path=BEATS_FILE,
-    llm_request=None,
-    history_metadata=None,
-    beat_instructions="",
-    subject_information="",
-    lora_directive="",
-    story_arc_path=None,
-    story_arc_source=None,
-    phrase_exclusions=(),
-    reset_validation_state=False,
-    capture_accepted_state=False,
-    duration_seconds=None,
-    expanded_story_path=EXPANDED_STORY_FILE,
+    story, total_segments, path=BEATS_FILE, llm_request=None,
+    history_metadata=None, beat_instructions="", subject_information="",
+    lora_directive="", story_arc_path=None, story_arc_source=None,
+    phrase_exclusions=(), reset_validation_state=False, capture_accepted_state=False,
+    duration_seconds=None, expanded_story_path=EXPANDED_STORY_FILE,
+    canonical_data="", skip_story_expansion=False, reuse_beats=False, authored_subjects=None,
 ):
-    """Generate Beats via continuous prose, then reuse downstream validation/state."""
-    if llm_request is None:
-        llm_request = ask_llm
-    if not str(story or "").strip():
-        raise ValueError("Story expansion requires non-empty story.txt content.")
-    total_segments = int(total_segments)
-    if total_segments <= 0:
-        raise ValueError("Story expansion requires at least one Beat.")
+    """Run P1 then P2. Persist a deterministic arc only for current Director consumers."""
+    del reset_validation_state, capture_accepted_state
+    request = llm_request or ask_llm
+    subjects = subject_information if authored_subjects is None else authored_subjects
     if duration_seconds is None:
-        duration_seconds = (
-            float(total_segments) * DEFAULT_GENERATED_PROMPT_SEGMENT_LENGTH
-        )
-    duration_seconds = float(duration_seconds)
-    if not math.isfinite(duration_seconds) or duration_seconds <= 0:
-        raise ValueError("Story expansion duration must be positive.")
-
-    story_arc_path = get_story_arc_path(path, story_arc_path)
-    if story_arc_source is None:
-        story_arc_source = story
-
-    expanded_story = None
-
-    def generate_expanded_story():
-        last_error = None
-        candidate_story = None
-        for attempt in range(1, SUMMARY_CONTENT_ATTEMPTS + 1):
-            try:
-                raw_story = llm_request(
-                    build_story_expansion_messages(
-                        story,
-                        duration_seconds,
-                        total_segments=total_segments,
-                    ),
-                    response_format=None,
-                    parse_json_response=False,
-                    history_metadata={
-                        **(history_metadata or {}),
-                        "purpose": "story_expansion",
-                        "attempt": attempt,
-                        "total_segments": total_segments,
-                        "duration_seconds": duration_seconds,
-                    },
-                )
-                candidate_story = _parse_expanded_story(raw_story)
-                break
-            except LLMConnectionError:
-                raise
-            except (TypeError, ValueError) as error:
-                last_error = error
-        if candidate_story is None:
-            raise ValueError(
-                "Could not produce a usable continuous story: "
-                + str(last_error or "unknown story-expansion error")
-            )
-        save_expanded_story(candidate_story, expanded_story_path)
-        console_log(f"Expanded story saved to {expanded_story_path}.", flush=True)
-        console_log("Expanded story:\n" + candidate_story, flush=True)
-        return candidate_story
-
-    expanded_story = run_pipeline_stage_with_backstep(
-        "story_expansion",
-        generate_expanded_story,
-        fatal_exceptions=(LLMConnectionError, ComfyUIConnectionError, KeyboardInterrupt),
-        log=console_log,
-    )
-
-    def regenerate_expanded_story_for_beats():
-        nonlocal expanded_story
-        expanded_story = run_pipeline_stage_with_backstep(
-            "story_expansion",
-            generate_expanded_story,
-            fatal_exceptions=(LLMConnectionError, ComfyUIConnectionError, KeyboardInterrupt),
-            log=console_log,
-        )
-
-    def extract_beats_from_expanded_story():
-        nonlocal expanded_story
-        last_error = None
-        candidate_beats = None
-        for attempt in range(1, BEAT_RETRY_ATTEMPTS + 1):
-            try:
-                raw_beats = llm_request(
-                    build_story_to_beats_messages(
-                        story,
-                        expanded_story,
-                        total_segments,
-                        beat_instructions=beat_instructions,
-                        phrase_exclusions=phrase_exclusions,
-                    ),
-                    response_format=build_story_to_beats_response_format(
-                        total_segments
-                    ),
-                    parse_json_response=False,
-                    history_metadata={
-                        **(history_metadata or {}),
-                        "purpose": "story_to_beats",
-                        "attempt": attempt,
-                        "total_segments": total_segments,
-                    },
-                )
-                candidate_beats = _normalize_story_derived_beats(
-                    raw_beats,
-                    total_segments,
-                    phrase_exclusions=phrase_exclusions,
-                    llm_request=llm_request,
-                )
-                break
-            except LLMConnectionError:
-                raise
-            except (TypeError, ValueError) as error:
-                last_error = error
-                console_log(
-                    "Story-to-Beats response was invalid; requesting the complete "
-                    f"Beat set again: {error}",
-                    flush=True,
-                )
-        if candidate_beats is None:
-            raise ValueError(
-                "Could not convert the expanded story into Beats: "
-                + str(last_error or "unknown Beat-extraction error")
-            )
-        return candidate_beats
-
-    extracted_beats = run_pipeline_stage_with_backstep(
-        "story_to_beats",
-        extract_beats_from_expanded_story,
-        previous_stage=lambda _error: regenerate_expanded_story_for_beats(),
-        fatal_exceptions=(LLMConnectionError, ComfyUIConnectionError, KeyboardInterrupt),
-        log=console_log,
-    )
-
-    macro_arc = _story_derived_macro_arc(extracted_beats)
-    save_story_arc(macro_arc, story_arc_source, story_arc_path)
-    _preflight_required_event_state_effects(
-        macro_arc,
-        subject_information=subject_information,
-    )
-    console_log(
-        f"Story-derived Beat framework created with {len(extracted_beats)} beats.",
-        flush=True,
-    )
-    for beat_number, beat_text in enumerate(extracted_beats, start=1):
-        console_log(f"Beat {beat_number} created: {beat_text}", flush=True)
-
-    def repair_candidate(
-        *,
-        beat_number,
-        previous_finalized_beats,
-        correction,
-        current_phase,
-        next_beat_job,
-        rejected_candidate,
-    ):
-        del current_phase
-        next_beat = (
-            extracted_beats[beat_number]
-            if beat_number < len(extracted_beats)
-            else next_beat_job
-        )
-        raw_repair = llm_request(
-            build_story_beat_repair_messages(
-                expanded_story,
-                beat_number,
-                total_segments,
-                rejected_candidate,
-                correction,
-                previous_finalized_beats,
-                next_beat,
-            ),
-            response_format=build_story_beat_repair_response_format(
-                beat_number
-            ),
-            parse_json_response=False,
-            single_content_attempt=True,
-            history_metadata={
-                **(history_metadata or {}),
-                "purpose": "story_to_beats_repair",
-                "beat_number": beat_number,
-                "total_segments": total_segments,
-                "repair": True,
-            },
-        )
-        repaired = parse_story_beat_repair_result(
-            raw_repair,
-            beat_number,
-            llm_request=llm_request,
-        )
-        extracted_beats[beat_number - 1] = repaired
-        return repaired
-
-    return _run_forward_beat_validation(
-        lambda: list(extracted_beats),
-        expanded_story,
-        total_segments,
-        macro_arc,
-        path,
-        llm_request,
+        duration_seconds = total_segments * DEFAULT_GENERATED_PROMPT_SEGMENT_LENGTH
+    expanded = planning.expand_story(
+        story, duration_seconds, total_segments, llm_request=request,
+        path=expanded_story_path, subjects=subjects, canonical_data=canonical_data,
+        beat_instructions=beat_instructions, bypass=skip_story_expansion,
         history_metadata=history_metadata,
-        beat_instructions=beat_instructions,
-        subject_information=subject_information,
-        phrase_exclusions=phrase_exclusions,
-        lora_directive=lora_directive,
-        state_path=get_beat_validation_state_path(path),
-        reset_state=reset_validation_state,
-        candidate_factory=repair_candidate,
-        capture_accepted_state=capture_accepted_state,
-        consolidated=True,
     )
+    try:
+        messages = planning.build_beats_messages(
+            story, expanded, duration_seconds, total_segments, subjects=subjects,
+            canonical_data=canonical_data, beat_instructions=beat_instructions,
+            phrase_exclusions=phrase_exclusions,
+        )
+        fingerprint = planning.input_hash(messages)
+        accepted = planning.read_accepted(path, fingerprint) if reuse_beats else None
+        if accepted is not None:
+            beats, _ = parse_beats_content(accepted)
+            if len(beats) != total_segments:
+                raise ValueError("Accepted beat plan count mismatch.")
+            # The arc is a deterministic projection, not a second planning authority.
+            arc_path = get_story_arc_path(path, story_arc_path)
+            save_story_arc(_story_derived_macro_arc(beats), story if story_arc_source is None else story_arc_source, arc_path)
+            return beats
+        beats = planning.create_beats(messages, total_segments, llm_request=request, history_metadata=history_metadata)
+        issues = validate_generated_beat_instructions(beats, beat_instructions)
+        issues += validate_generated_beat_exclusions(beats, phrase_exclusions)
+        if issues:
+            raise ValueError("; ".join(issues))
+        arc = _story_derived_macro_arc(beats)
+        arc_path = get_story_arc_path(path, story_arc_path)
+        save_story_arc(arc, story if story_arc_source is None else story_arc_source, arc_path)
+        save_generated_beats(beats, path, lora_directive=lora_directive, macro_arc=arc)
+        planning.save_checkpoint(path, fingerprint)
+        console_log(f"Accepted {len(beats)} beats in one P2 call.", flush=True)
+        return load_beats(path)
+    except PlanningError:
+        raise
+    except Exception as error:
+        raise PlanningError(f"Beat creation (P2) failed: {error}") from error
 
 
 # Generate beats from story.
@@ -20955,82 +20747,39 @@ def generate_beats_from_story(
             continue
 
 def load_or_generate_beats(
-    path,
-    story,
-    total_segments,
-    llm_request=None,
-    history_metadata=None,
-    beat_instructions="",
-    subject_information="",
-    story_arc_path=None,
-    story_arc_source=None,
-    phrase_exclusions=(),
-    force_generate=False,
-    capture_accepted_state=False,
-    story_duration_seconds=None,
+    path, story, total_segments, llm_request=None, history_metadata=None,
+    beat_instructions="", subject_information="", story_arc_path=None,
+    story_arc_source=None, phrase_exclusions=(), force_generate=False,
+    capture_accepted_state=False, story_duration_seconds=None, canonical_data="",
+    skip_story_expansion=False, expanded_story_path=None, authored_subjects=None,
 ):
+    """Reuse accepted generated plans, preserve existing manual beats, or run P1/P2 once."""
     try:
-        raw = load_text_file(path, required=not force_generate)
-    except (OSError, ValueError) as error:
-        console_log(
-            f"Could not read {path} ({error}); regenerating the beat plan.",
-            flush=True,
-        )
-        raw = ""
-        force_generate = True
-    try:
+        raw = load_text_file(path, required=False)
         beats, lora_directive = parse_beats_content(raw)
-    except ValueError as error:
+    except (OSError, ValueError) as error:
         if not force_generate:
-            console_log(
-                f"Existing beats could not be parsed ({error}); regenerating "
-                "the beat plan.",
-                flush=True,
-            )
-            beats, lora_directive = [], ""
-            force_generate = True
-        else:
-            beats, lora_directive = [], ""
-    if beats and not force_generate:
-        exclusion_issues = validate_generated_beat_exclusions(
-            beats,
-            phrase_exclusions,
-        )
-        if exclusion_issues:
-            console_log(
-                f"{path} violates phrase_exclusions.txt; regenerating the "
-                "beat plan: " + " ".join(exclusion_issues),
-                flush=True,
-            )
-            beats, lora_directive = [], ""
-            force_generate = True
-        else:
-            return beats
-    if force_generate:
-        console_log(
-            f"Asking LLM host to replace {path} with {total_segments} creative "
-            "story beats."
-        )
-    else:
-        console_log(
-            f"{path} is empty; asking LLM host to create {total_segments} "
-            "creative story beats before generation starts."
-        )
+            raise PlanningError(f"Unable to read existing beat plan: {error}") from error
+        beats, lora_directive = [], ""
+    generated = planning.checkpoint_path(path).is_file()
+    if beats and not force_generate and not generated:
+        # Legacy/manual files keep the existing explicit-use behavior.
+        if len(beats) != total_segments:
+            raise PlanningError(f"Expected exactly {total_segments} existing beats, found {len(beats)}.")
+        issues = validate_generated_beat_exclusions(beats, phrase_exclusions)
+        if issues:
+            raise PlanningError("; ".join(issues))
+        return beats
     return generate_beats_via_story_expansion(
-        story,
-        total_segments,
-        path=path,
-        llm_request=llm_request,
-        history_metadata=history_metadata,
-        beat_instructions=beat_instructions,
-        subject_information=subject_information,
-        lora_directive=lora_directive,
-        story_arc_path=story_arc_path,
-        story_arc_source=story_arc_source,
-        phrase_exclusions=phrase_exclusions,
-        reset_validation_state=force_generate,
-        capture_accepted_state=capture_accepted_state,
-        duration_seconds=story_duration_seconds,
+        story, total_segments, path=path, llm_request=llm_request,
+        history_metadata=history_metadata, beat_instructions=beat_instructions,
+        subject_information=subject_information, lora_directive=lora_directive,
+        story_arc_path=story_arc_path, story_arc_source=story_arc_source,
+        phrase_exclusions=phrase_exclusions, reset_validation_state=force_generate,
+        capture_accepted_state=capture_accepted_state, duration_seconds=story_duration_seconds,
+        expanded_story_path=expanded_story_path or EXPANDED_STORY_FILE,
+        canonical_data=canonical_data, skip_story_expansion=skip_story_expansion,
+        reuse_beats=not force_generate, authored_subjects=authored_subjects,
     )
 
 
@@ -38209,6 +37958,9 @@ def prepare_new_generation():
     # Source files and rendered media are inputs/history, and remain available.
     for path in (
         BEATS_FILE,
+        EXPANDED_STORY_FILE,
+        planning.checkpoint_path(EXPANDED_STORY_FILE),
+        planning.checkpoint_path(BEATS_FILE),
         STORY_ARC_FILE,
         get_story_arc_hash_path(STORY_ARC_FILE),
         get_beat_validation_state_path(BEATS_FILE),
@@ -38581,11 +38333,10 @@ def _run_main(
                 story_arc_path=STORY_ARC_FILE,
                 story_arc_source=story_source,
                 phrase_exclusions=phrase_exclusions,
-                force_generate=(
-                    generate_beats_only
-                    or (generate_prompts_only and resume_segment == 1
-                        and recovery_resume_segment is None)
-                ),
+                force_generate=generate_beats_only,
+                canonical_data=canonical_data,
+                authored_subjects=base_subject_definitions,
+                skip_story_expansion=getattr(args, "skip_story_expansion", False),
                 capture_accepted_state=True,
                 story_duration_seconds=(
                     float(total_length)
@@ -38596,10 +38347,10 @@ def _run_main(
                     )
                 ),
             )
-        except LLMConnectionError:
+        except (LLMConnectionError, PlanningError):
             raise
         except Exception as error:
-            raise BeatGenerationError(
+            raise PlanningError(
                 f"Beat generation failed before the video workflow could start: {error}"
             ) from error
     if beats and len(beats) != total_segments:
@@ -40803,8 +40554,8 @@ def main():
                             render_executor,
                             recovery_resume_segment=recovery_resume_segment,
                         )
-        except (LLMConnectionError, ComfyUIConnectionError, CharacterInitializationError):
-            # P4 failures also stop for explicit diagnosis rather than restarting.
+        except (LLMConnectionError, ComfyUIConnectionError, CharacterInitializationError, PlanningError):
+            # P1/P2/P4 failures stop for explicit diagnosis rather than restarting.
             # The legacy automatic fatal conditions: required external runtime is
             # unreachable. Prompt-only mode never enters the ComfyUI path.
             raise
@@ -40862,7 +40613,7 @@ if __name__ == "__main__":
             file=sys.stderr,
         )
         raise SystemExit(1) from None
-    except CharacterInitializationError as error:
+    except (CharacterInitializationError, PlanningError) as error:
         console_log(f"\nFATAL: {error}", file=sys.stderr)
         raise SystemExit(1) from None
     except ComfyUIConnectionError as error:

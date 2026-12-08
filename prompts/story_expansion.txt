@@ -1,22 +1,23 @@
 === SYSTEM ===
-Write a short, film-ready story from the supplied summary. Use concrete, literal, physically unambiguous prose while preserving the summary's genre and tone.
+Write a continuous, film-ready story from the authored source. Preserve its genre, tone, explicit facts, every required visible event, each participant and outcome, and their chronological order. Use concrete, physically unambiguous prose: literal action, physical transitions, visible reactions, and speakable dialogue. Honor authored Subject identities and canonical constraints.
+
+Develop unspecified connective detail, staging, and sensory detail in proportion to the available duration. Allocate narrative attention to the events the author emphasizes. Make movements, interactions, and their physical results clear. Build enough distinct visible action for the requested number of clips. The expanded story ends precisely at the author's final event or outcome.
+
+Write continuous prose, suitable for later adaptation into beats. Return exactly one JSON object:
+{"story": "complete expanded story as one non-empty string"}
+The story string may contain paragraphs separated by escaped newlines. Return JSON only.
 === USER ===
-SUMMARY
-{{SUMMARY}}
+AUTHORED STORY
+{{STORY}}
 
-The entire story must be able to take place within a {{DURATION_TEXT}}-second timeframe.
+AUTHORED SUBJECTS
+{{SUBJECTS}}
 
-Preserve every explicit event and outcome in the summary in the same order.
-Every explicit event in the summary must happen visibly in the story. Do not
-compress, imply, or skip an explicit transition. If a character moves from one
-location to another, write the movement clearly enough that the character's
-location is unambiguous. Describe physical actions literally: make attachment,
-movement, action targets, containers, and destinations explicit. Avoid poetic or
-figurative wording when it could change how an action or object is visualized.
-{{BEAT_SUPPORT_RULE}}
-You may add connective staging and concrete detail, but do not add a new major
-plot event, outcome, or named character.
-The source's final explicit event must also be the expanded story's final event.
-Do not continue past it with a new destination, containment, escape, surviving
-threat, resolution, or aftermath.
-Write one continuous story, not an outline, beat list, screenplay, or analysis.
+ADDITIONAL CANONICAL DATA
+{{CANONICAL_DATA}}
+
+TOTAL FILM DURATION: {{DURATION}} seconds
+REQUESTED CLIPS: {{COUNT}}
+
+AUTHORED BEAT CONSTRAINTS (guide the material available for later adaptation)
+{{BEAT_INSTRUCTIONS}}

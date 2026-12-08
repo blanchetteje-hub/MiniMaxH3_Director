@@ -34,6 +34,8 @@ GENERATED_FILES = (
     "story_arc.json.sha256",
     "beats.txt",
     "expanded_story.txt",
+    "expanded_story.txt.planning.json",
+    "beats.txt.planning.json",
     "generation_state.json",
     "beat_validation_state.json",
     "prompt_history.txt",

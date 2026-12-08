@@ -24,6 +24,9 @@ gui_settings.json
 console_logs.txt
 subjects.txt
 expanded_story.txt
+expanded_story.txt.planning.json
+beats.txt.planning.json
+beat_plan_test.json
 generation_state.json
 
 # Runtime state / LLM traces

@@ -173,25 +173,21 @@ def test_environment_architect_returns_existing_location_contract():
     assert len(calls) == 1
 
 
-def test_story_planning_has_one_audit_per_beat(tmp_path):
+def test_story_planning_has_two_calls_total(tmp_path):
     story = "Amy opens the gate. Amy crosses the bridge."
     model, calls = fake_model([
-        ("story_expansion", story),
+        ("story_expansion", {"story": story}),
         ("story_to_beats", {"beats": [
             {"beat_number": 1, "beat_text": "Amy opens the gate."},
             {"beat_number": 2, "beat_text": "Amy crosses the bridge."},
         ]}),
-        ("beat_audit", {"story": VALID, "state": VALID, "coherence": VALID,
-            "endpoint": {"status": "COMPLETE"}, "persistent_state": {"state_patch": {}}}),
-        ("beat_audit", {"story": VALID, "state": VALID, "coherence": VALID,
-            "endpoint": {"status": "COMPLETE"}, "persistent_state": {"state_patch": {}}}),
     ])
     result = minimax.generate_beats_via_story_expansion(story, 2,
         path=str(tmp_path / "beats.txt"), story_arc_path=str(tmp_path / "story_arc.json"),
         expanded_story_path=str(tmp_path / "expanded_story.txt"),
         llm_request=model, capture_accepted_state=True, duration_seconds=16)
     assert len(result) == 2
-    assert calls == ["story_expansion", "story_to_beats", "beat_audit", "beat_audit"]
+    assert calls == ["story_expansion", "story_to_beats"]
 
 
 def test_preparation_registers_new_identity_before_held_prop():

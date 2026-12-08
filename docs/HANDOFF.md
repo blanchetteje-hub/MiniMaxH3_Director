@@ -1,5 +1,13 @@
 # MiniMax H3 — Development Handoff
 
+## 2026-12-08 — P1 and P2: story expansion and complete beat plan
+
+- The active planning path now dispatches P1 `story_expansion` and P2 `story_to_beats` once each, using the complete prompts in the named text files. No per-beat audit, beat repair, predicted planning state, predecessor regeneration, or runtime restart on P1/P2 failure. P3 remains deferred.
+- P1 returns `{"story":"..."}`; P2 returns the exact count of consecutive numbered executable beats. Deterministic validation also checks literal user constraints and exclusions. The existing arc artifact is a projection of accepted beats for downstream compatibility, not an LLM call.
+- Source/prompt and output hash sidecars bind accepted prose and beat files to their inputs. An invalid P2 result leaves P1 accepted and does not save rejected beats. A new run is explicit: use `--new` to discard accepted planning artifacts; omit it after a P2 failure. Use `--skip-story-expansion` when story.txt is already expanded.
+- Test through P4 without ComfyUI using `python minimax.py --generate-beats 6 8 --new`; preview or run either stage independently with `python narrative_planning.py --help`.
+- Focused contract/cache/transport and integration suite: 76 passed, 16 subtests passed, five pre-existing profile-identity/startup-fixture failures excluded. Additional source-mode and prompt checks passed apart from previously stale settings fixtures and profile-identity assertions. Mocked planning-mode integration dispatched exactly P1, P2 and P4; live semantic acceptance pending.
+
 ## 2026-12-08 — Phase I P4: character initialization
 
 - Normal startup now executes one `character_initialization` call after accepted beats, replacing the pre-planning canon call and later batched wardrobe/presence call. The complete SYSTEM/USER contract is in `prompts/character_initialization.txt`; the stage lives in `character_initialization.py`.

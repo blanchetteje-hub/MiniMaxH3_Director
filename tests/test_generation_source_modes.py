@@ -34,21 +34,23 @@ def test_invalid_source_and_diagnostic_combinations_are_rejected(arguments):
 def test_new_run_resets_planning_outputs_and_preserves_sources_and_media(tmp_path):
     names = ['beats.txt', 'story_arc.json', 'story_arc.json.sha256',
              'beat_validation_state.json', 'generation_state.json', 'generated_prompts.txt',
+             'expanded_story.txt', 'expanded_story.txt.planning.json', 'beats.txt.planning.json',
              'story.txt', 'subjects.txt', 'canonical_data.txt', 'old_video.mp4']
     for name in names:
         (tmp_path / name).write_text('original', encoding='utf-8')
     with mock.patch.multiple(minimax,
         BEATS_FILE=str(tmp_path / 'beats.txt'),
         STORY_ARC_FILE=str(tmp_path / 'story_arc.json'),
+        EXPANDED_STORY_FILE=str(tmp_path / 'expanded_story.txt'),
         GENERATION_STATE_FILE=str(tmp_path / 'generation_state.json'),
         GENERATED_PROMPTS_FILE=str(tmp_path / 'generated_prompts.txt'),
     ):
         minimax.prepare_new_generation()
         minimax.prepare_new_generation()  # Missing generated artifacts are fine.
     assert not (tmp_path / 'beats.txt').exists()
-    for name in names[1:6]:
+    for name in names[1:9]:
         assert not (tmp_path / name).exists()
-    for name in names[6:]:
+    for name in names[9:]:
         assert (tmp_path / name).read_text() == 'original'
 
 

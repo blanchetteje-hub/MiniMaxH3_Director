@@ -114,41 +114,50 @@ The sequence below is the **proposed** Phase I stage list. Review the contracts 
 
 ### 3.1 Project planning — once per project
 
-#### P1 — Story expansion (keep; independently runnable)
+#### P1 — Story expansion (implemented; calibration pending)
 
 - Input: authored story/summary, authored subject/canon constraints, total duration, and segment-count intent.
 - Output: film-ready continuous prose that preserves explicit source events and outcomes; invent plausible connective detail only where the author leaves room.
 - Consumer: beat planning and later world initialization.
 - No character extraction, beat segmentation, physical-state simulation, or camera formatting in this pass.
+- **Implemented 2026-12-08:** `narrative_planning.py` emits exactly one request from `prompts/story_expansion.txt`, with the JSON contract `{"story": "..."}` in the system message. Authored Subjects, canonical data, duration/count and beat constraints are explicit inputs. Accepted `expanded_story.txt` is source/prompt-hash bound; P2 failure does not invalidate it. `--skip-story-expansion` explicitly treats the authored story as final prose.
 
 Checklist:
 - [ ] Define what makes a story expansion correct, including explicit ending, event ordering, and permissible inventions.
-- [ ] Decide how to distinguish summary input from supplied expanded story; support an explicit bypass without silently regenerating the user's prose.
-- [ ] Agree on the exact input/output contract and user-owned prompt.
+- [x] Explicit bypass: `--skip-story-expansion` uses the authored story as final prose.
+- [x] Implement initial input/output contract and single-file prompt; local semantic acceptance remains pending.
 - [ ] Calibrate in isolation against short/sparse and detailed stories, including the original tavern fixture.
-- [ ] Save and reuse an accepted expanded story; no later-stage failure may silently replace it.
+- [x] Save and reuse an accepted expanded story; verified P2 failure does not repeat P1.
 - [ ] Approve P1 before proceeding.
 
-#### P2 — Beat planning (keep; simplify)
+#### P2 — Beat planning (implemented; calibration pending)
 
 - Input: authoritative source, working story, durations/count, authored beat constraints.
 - Output: ordered beat records, with stable IDs, source responsibilities and a clear endpoint/boundary for each clip.
 - Consumer: narrative review and Director.
 - Python owns count, indexing, allocation arithmetic and source-span integrity where possible. The LLM owns interpreting the story and arranging meaningful visible events.
 - A beat is a narrative assignment, not a fully directed scene or a simulated world-state transaction.
+- **Implemented 2026-12-08:** one `story_to_beats` request using accepted prose and authored constraints, returning exactly `{"beats":[{"beat_number":1,"beat_text":"..."}]}`. The beat text owns its assignment and endpoint; separate generated source-span data and predicted state were not justified for the current runtime. Python checks the count, exact schema and ordering, single-line text, literal beat constraints/exclusions. No per-beat audits or repairs. The accepted `beats.txt` has a hash sidecar for reuse; the old arc is only a deterministic compatibility projection, with no second semantic authority. Explicit existing-beat mode remains available.
 
 Checklist:
-- [ ] Specify minimum beat record fields and how to represent exact source assignments.
+- [x] Specify initial minimum beat record fields: consecutive integer ID and executable beat text; separate source spans deferred.
 - [ ] Ensure the final beat owns the original story's ending; preserve individual participants, event order and distinct outcomes.
-- [ ] Require exactly the requested beats, with deterministic ordering and structural checks.
+- [x] Require exactly the requested beats, with deterministic ordering and structural checks.
 - [ ] Decide how to ingest manually supplied beats and source assignments.
 - [ ] Approve contract/prompt and demonstrate first-pass beat-plan quality independently.
-- [ ] Remove the duplicated macro-arc requirement if source assignment and progress can be represented in the plan itself.
+- [x] Eliminate LLM-generated macro-arc and per-beat validation/state extraction from the active path; retain a deterministic arc adapter until downstream cutover.
 - [ ] Approve P2.
+
+Independent testing (using the existing project input files):
+- Preview P1: `python narrative_planning.py p1 --count 6 --clip-seconds 8`
+- Execute P1 with `--output expanded_story.txt` (or an explicit test path).
+- Preview P2: `python narrative_planning.py p2 --count 6 --clip-seconds 8`
+- Execute P2 independently with `--output beat_plan_test.json` (optional `--expanded-story PATH`).
+- Test P1 → P2 → P4 without ComfyUI: `python minimax.py --generate-beats 6 8 --new`. After a failed P2 response, rerun without `--new` to reuse P1. Normal prompt generation also reuses both accepted planning artifacts.
 
 #### P3 — Narrative review (redesign; earn its place)
 
-The current beat audit performs narrative and physical reasoning and builds a second predicted state system. Proposed replacement: review the complete narrative plan, or a bounded meaningful portion for long stories. Evaluate actual source fidelity, omitted or duplicated events, misleading transitions, and beat-boundary feasibility. Do not validate every possible physical interpretation of a one-sentence assignment.
+The legacy beat audit performed narrative and physical reasoning and built a second predicted state system. It is now disconnected from the normal P2 path. P3 remains deferred until local-model P2 evidence establishes a need. Proposed replacement: review the complete narrative plan, or a bounded meaningful portion for long stories. Evaluate actual source fidelity, omitted or duplicated events, misleading transitions, and beat-boundary feasibility. Do not validate every possible physical interpretation of a one-sentence assignment.
 
 Checklist:
 - [ ] Establish which genuine narrative failures P2 still produces after calibration.
@@ -614,4 +623,4 @@ Update this section as decisions are made. A checked architecture principle is n
 - [ ] What explicit local transport retry budget, if any, is justified?
 - [ ] How should completed legacy projects/checkpoints be handled at cutover (support, migrate, or require a new run)?
 
-**Next action:** calibrate the implemented P4 operation in isolation on the intended local model and review its output before approving another operation. The remaining P1–P3 and P5 work is unchanged.
+**Next action:** run P1 → P2 → P4 on the intended local model; inspect each accepted artifact and failed response. P3 remains deferred unless actual P2 defects establish a need; then review P5.
