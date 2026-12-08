@@ -218,6 +218,8 @@ Prefer resolving characters, locations, wardrobes, props and references using th
 
 This is the creative heart of the application. Convert the current beat, localized source context and committed opening state into concrete visible actions and dialogue. Focus the request on the intended cinematic performance and the smallest useful context.
 
+**Independent calibration implementation:** `director_h3.py` and `prompts/director_h3.txt` issue one request returning the five H3 sections (subject definitions, retention analysis, detailed description, soundscape, music). Python verifies the schema, timestamps, duration and supplied reference identifiers, then formats the prompt without a second inference. Preview using `python director_h3.py --beat 1 --duration 8`; execute with `--output data/director_test.txt` and optional `--characters PATH` for a standalone P4 checkpoint. D0 is not a separate request in this test. The existing live segment pipeline is unchanged pending D1 calibration and D3 state/audit integration.
+
 **Pixel Alchemy comparison:** its H3 generation operation already produces a complete timed scene with camera direction, dialogue, soundscape and music. Before locking in separate D1, D2 and D4 requests, calibrate a complete-scene operation using representative Director segment inputs and compare it with the split approach. Multi-segment continuity, timing/overlap, immutable source responsibilities and state changes are the additional Director requirements. Retain the responsibilities, not necessarily separate LLM calls.
 
 - [ ] Define the smallest sufficient context, including the current assignment, required characters/props, opening state, and next boundary where useful.
@@ -625,4 +627,4 @@ Update this section as decisions are made. A checked architecture principle is n
 - [ ] What explicit local transport retry budget, if any, is justified?
 - [ ] How should completed legacy projects/checkpoints be handled at cutover (support, migrate, or require a new run)?
 
-**Next action:** run P1 → P2 → P4 on the intended local model; inspect each accepted artifact and failed response. P3 remains deferred unless actual P2 defects establish a need; then review P5.
+**Next action:** P5 accepted as-is; calibrate the one-call D1 H3 output on the local model, then integrate D3 and replace the legacy segment pipeline. P3 remains deferred.
