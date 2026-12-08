@@ -94,7 +94,7 @@
         "frequency_penalty": 0,
         "repeat_penalty": 1.15,
         "seed": null,
-        "thinking_budget_tokens": 512
+        "thinking_budget_tokens": 2048
       },
       "SMART_CREATIVE_LLM_SETTINGS": {
         "temperature": 0.6,
@@ -105,7 +105,7 @@
         "frequency_penalty": 0,
         "repeat_penalty": 1.15,
         "seed": null,
-        "thinking_budget_tokens": 2048
+        "thinking_budget_tokens": 4096
       },
       "EXTRACTOR_LLM_SETTINGS": {
         "temperature": 0,
@@ -115,7 +115,7 @@
         "presence_penalty": null,
         "frequency_penalty": null,
         "repeat_penalty": 1.15,
-        "thinking_budget_tokens": 512
+        "thinking_budget_tokens": 1024
       },
       "SMART_EXTRACTOR_LLM_SETTINGS": {
         "temperature": 0,
