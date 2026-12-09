@@ -6,19 +6,11 @@ from pathlib import Path
 
 from narrative_planning import PlanningError, _atomic_text, _unique_object
 from prompt_loader import render_prompt
-from world_state import CAPABILITY_FIELDS, empty_world_state, seed_canonical_static_location_state
 
 PURPOSE = "environment_architect"
-VERSION = 4
-_KINDS = {
-    "fixture": ("anchors", "fixture", "fixed"),
-    "fixed_support": ("anchors", "fixture_support", "fixed"),
-    "movable_support": ("objects", "support", "movable"),
-    "detail": ("objects", "untracked", "fixed"),
-}
-_KIND_FROM_STATE = {v: k for k, v in _KINDS.items()}
+VERSION = 5
 _LOCATION_KEYS = {"name", "appearance", "dimensions", "circulation"}
-_ITEM_KEYS = {"name", "type", "position", "dimensions", "appearance", "kind"}
+_ITEM_KEYS = {"name", "type", "position", "dimensions", "appearance"}
 _DIMENSION = re.compile(r"\d+(?:\.\d+)?\s*(?:mm|cm|m|km|ft|in|yd|mi|millimet(?:er|re)s?|centimet(?:er|re)s?|met(?:er|re)s?|kilomet(?:er|re)s?|feet|foot|inches|inch|yards?|miles?)\b", re.I)
 _PLACEHOLDERS = {"unknown", "n/a", "none", "unspecified", "null", "tbd"}
 
@@ -59,7 +51,7 @@ def describe_location(state):
     """H3 and the Director receive the same human-readable spatial facts."""
     loc = state["location"]
     lines = [f"{loc['name']}: {loc['appearance'].rstrip('.')}. Dimensions: {loc['dimensions'].rstrip('.')}."]
-    for label, entries in (("Fixed landmarks", state["anchors"]), ("Persistent objects", state["objects"])):
+    for label, entries in (("Environmental landmarks and objects", state["anchors"] + state["objects"]),):
         if entries:
             lines.append(label + ":")
             for item in entries:
@@ -88,12 +80,7 @@ def _saved_to_wire(raw):
         for item in state[group]:
             if not isinstance(item, dict):
                 raise ValueError("Invalid canonical item")
-            row = dict(item)
-            key = (group, row.pop("world_state_role", None), row.pop("mobility", None))
-            if key not in _KIND_FROM_STATE:
-                raise ValueError("Invalid canonical item classification")
-            row["kind"] = _KIND_FROM_STATE[key]
-            items.append(row)
+            items.append(dict(item))
     return {"overall_location": raw["overall_location"], **loc, "items": items}
 
 
@@ -114,8 +101,8 @@ def parse_result(raw, *, saved=False):
         raise ValueError("items must be an array")
     names = set()
     for item in raw["items"]:
-        if not isinstance(item, dict) or not _ITEM_KEYS <= set(item) or set(item) - _ITEM_KEYS - {"capabilities"}:
-            raise ValueError(f"Item requires {sorted(_ITEM_KEYS)} and optional capabilities")
+        if not isinstance(item, dict) or not _ITEM_KEYS <= set(item) or set(item) - _ITEM_KEYS - {"kind", "capabilities"}:
+            raise ValueError(f"Item requires {sorted(_ITEM_KEYS)}")
         row = {key: _text(item[key], f"item.{key}") for key in (
             "name", "type", "position", "dimensions", "appearance")}
         row["dimensions"] = _dimensions(row["dimensions"], f"{row['name']}.dimensions")
@@ -123,18 +110,10 @@ def parse_result(raw, *, saved=False):
         if name_key in names:
             raise ValueError(f"Duplicate mapped item: {row['name']}")
         names.add(name_key)
-        kind = item["kind"]
-        if not isinstance(kind, str) or kind not in _KINDS:
-            raise ValueError(f"Invalid kind for {row['name']}: {kind}")
-        group, role, mobility = _KINDS[kind]
-        row.update(world_state_role=role, mobility=mobility)
-        if "capabilities" in item:
-            caps = item["capabilities"]
-            if not isinstance(caps, dict) or set(caps) - CAPABILITY_FIELDS or any(type(v) is not bool for v in caps.values()):
-                raise ValueError(f"Invalid capabilities for {row['name']}")
-            row["capabilities"] = dict(caps)
-        result[group].append(row)
-    seed_canonical_static_location_state(empty_world_state(), result)
+        # Visual facts only. Ignore obsolete simulator metadata if emitted.
+        # Keep the historical location/anchors/objects envelope for consumers;
+        # unclassified objects must not be registered as fixed anchors.
+        result["objects"].append(row)
     return {
         "overall_location": overall,
         "starting_location": result["location"]["name"],
