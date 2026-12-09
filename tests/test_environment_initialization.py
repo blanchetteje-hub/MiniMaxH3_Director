@@ -1,4 +1,4 @@
-"""P5 contract, WorldState and 360-reference integration without a live model."""
+"""P5 visual map and 360-reference integration without a live model."""
 import copy
 import json
 from pathlib import Path
@@ -21,7 +21,7 @@ BEATS = ["Amy lines up mugs behind the bar.", "A faun enters; Amy pours a drink.
 def fixture():
     def item(name, kind, dimensions, pos, appearance, role, **extra):
         return {"name": name, "type": kind, "dimensions": dimensions, "position": pos,
-                "appearance": appearance, "kind": role, **extra}
+                "appearance": appearance}
     return {
         "overall_location": "Medieval fantasy tavern",
         "name": "Medieval fantasy tavern interior",
@@ -86,10 +86,9 @@ class EnvironmentInitializationTests(unittest.TestCase):
         second, second_id = seed_canonical_static_location_state(empty_world_state(), result["location_state"])
         self.assertEqual(first, second)
         self.assertEqual(location_id, second_id)
-        props = {p["name"]: p for p in first["props"].values()}
-        self.assertEqual(props["Bar"]["mobility"], "fixed")
-        self.assertEqual(props["Stool"]["mobility"], "movable")
-        self.assertTrue(props["Oak entrance door"]["capabilities"]["openable"])
+        self.assertEqual(first["props"], {})
+        self.assertEqual(len(result["location_state"]["objects"]), len(fixture()["items"]))
+        self.assertEqual(result["location_state"]["anchors"], [])
 
     def test_prompt_freezes_opening_environment(self):
         system, user = env.build_messages(STORY, EXPANDED, BEATS, SUBJECTS)
@@ -118,7 +117,7 @@ class EnvironmentInitializationTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), original)
 
     def test_invalid_map_and_duplicate_keys_rejected(self):
-        for change in ("duplicate", "missing_dimensions", "vague_dimensions", "unsupported_kind", "bad_capability", "missing_position"):
+        for change in ("duplicate", "missing_dimensions", "vague_dimensions", "extra_field", "missing_position"):
             value = fixture()
             items = value["items"]
             if change == "duplicate":
@@ -129,10 +128,8 @@ class EnvironmentInitializationTests(unittest.TestCase):
                 items[0]["dimensions"] = "fairly large"
             elif change == "missing_position":
                 del items[0]["position"]
-            elif change == "unsupported_kind":
-                items[0]["kind"] = "chair"
-            else:
-                items[0]["capabilities"]["openable"] = "yes"
+            elif change == "extra_field":
+                items[0]["unexpected"] = "yes"
             with self.subTest(change=change), self.assertRaises(ValueError):
                 env.parse_result(value)
         with self.assertRaisesRegex(ValueError, "Duplicate JSON key"):
@@ -150,8 +147,17 @@ class EnvironmentInitializationTests(unittest.TestCase):
         self.assertEqual(state["location"]["dimensions"], "10 m east-west, 7 m north-south, 3 m high")
         self.assertNotIn("bounds", json.dumps(state))
         self.assertNotIn("walkways", state)
-        self.assertEqual(state["anchors"][1]["position"], fixture()["items"][1]["position"])
+        self.assertEqual(state["objects"][1]["position"], fixture()["items"][1]["position"])
         self.assertEqual(env.parse_result({k: result[k] for k in ("overall_location", "location_state")}, saved=True), result)
+
+    def test_obsolete_simulator_metadata_is_ignored(self):
+        raw = fixture()
+        expected = env.parse_result(raw)
+        raw["items"][0]["kind"] = "container"
+        raw["items"][0]["capabilities"] = {"not_a_real_capability": "anything"}
+        self.assertEqual(env.parse_result(raw), expected)
+        self.assertNotIn("world_state_role", json.dumps(expected))
+        self.assertNotIn("capabilities", json.dumps(expected))
 
     def test_open_space_without_furniture_is_valid(self):
         raw = {"overall_location": "desert", "name": "desert plain", "appearance": "Flat sand beneath sunlight",

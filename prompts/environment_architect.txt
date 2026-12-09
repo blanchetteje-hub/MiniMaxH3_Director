@@ -7,8 +7,6 @@ Give the location's size and appearance. List only important fixed structures, f
 
 Describe clear walking routes and approximate passage widths, including entrances and the passage connecting both sides of obstacles when needed. No coordinates, bounding boxes, or mathematical path calculations.
 
-Kind: fixture (fixed feature), fixed_support (fixed surface), movable_support (movable surface or furniture), detail (visual only). Optional capabilities: boolean openable, lockable, container, consumable.
-
 Return valid JSON only, following this structure:
 {
   "overall_location": "broad setting",
@@ -17,10 +15,11 @@ Return valid JSON only, following this structure:
   "dimensions": "8 m east-west, 6 m north-south, 3 m high",
   "circulation": "Clear 1.2 m aisle from the entrance to both sides of the work table.",
   "items": [
-    {"name": "entry door", "type": "door", "dimensions": "1.2 m wide, 2.2 m high", "position": "west wall 1 m from southwest corner", "appearance": "oak with iron latch", "kind": "fixture", "capabilities": {"openable": true}},
-    {"name": "work table", "type": "table", "dimensions": "2 m long, 0.8 m deep, 0.9 m high", "position": "north side 1.2 m from north wall; length runs east-west", "appearance": "worn oak", "kind": "movable_support"}
+    {"name": "entry door", "type": "door", "dimensions": "1.2 m wide, 2.2 m high", "position": "west wall 1 m from southwest corner", "appearance": "oak with iron latch"},
+    {"name": "work table", "type": "table", "dimensions": "2 m long, 0.8 m deep, 0.9 m high", "position": "north side 1.2 m from north wall; length runs east-west", "appearance": "worn oak"}
   ]
 }
+Each item must contain exactly name, type, dimensions, position, and appearance, all strings. Type is a plain-language description of the object, not a category from a fixed list. Describe relevant physical properties in appearance or position. Do not return kind, capabilities, mobility, or any extra fields.
 === USER ===
 AUTHORED STORY
 {{STORY}}

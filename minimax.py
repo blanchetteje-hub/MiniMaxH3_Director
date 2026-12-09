@@ -37447,7 +37447,79 @@ def _log_consolidated_scene_diagnostics(raw_scene, bundle, segment_number):
             console_log(f"  WARNING: {issue}", flush=True)
 
 
+def request_simplified_segment_llm(bundle, beats, run_id, run_config):
+    """D1/D3 produce an accepted cinematic, with advisory visual continuity."""
+    from director_h3 import direct, format_h3, DirectorH3Error
+    from director_h3_validation import validate
+
+    segment = int(bundle["segment"])
+    beat = str(bundle["current_beat_text"])
+    next_beat = str(beats[segment]) if segment < len(beats) else ""
+    opening = bundle["simple_continuity"]
+    cast = bundle["director_characters"]
+    references = bundle["subject_definitions"]
+    environment = bundle["static_setting_description"]
+    duration = float(bundle["current_duration"])
+    mode = bundle["conditioning_mode"]
+    feedback = ""
+    for attempt in range(1, 4):
+        try:
+            result = direct(
+                beat, duration, cast, opening, environment, references,
+                llm_request=ask_llm, beat_number=segment,
+                visual_style=run_config.get("visual_style", DEFAULT_VISUAL_STYLE),
+                no_music=run_config.get("no_music", False), feedback=feedback,
+                history_metadata={"run_id": run_id, "segment": segment, "attempt": attempt},
+            )
+        except DirectorH3Error as error:
+            if isinstance(error.__cause__, LLMConnectionError):
+                raise error.__cause__
+            feedback = str(error)
+            console_log(feedback, flush=True)
+            continue
+        candidate = format_h3(result)
+        console_log(f"D1 candidate for segment {segment}:\n{candidate}", flush=True)
+        try:
+            report = validate(
+                beat, next_beat, cast, references, opening, environment,
+                candidate, llm_request=ask_llm, beat_number=segment,
+            )
+        except ValueError as error:
+            # A missing cinematic verdict is not grounds to regenerate D1.
+            raise PlanningError(f"Segment {segment}: D3 verdict unavailable: {error}") from error
+        if not report["valid"]:
+            feedback = json.dumps(report["issues"], ensure_ascii=False)
+            console_log(f"D3 rejection: {feedback}", flush=True)
+            if any(issue["type"] == "opening_state_conflict" for issue in report["issues"]):
+                raise PlanningError(f"Segment {segment}: opening continuity conflict: {feedback}")
+            continue
+        for warning in report["warnings"]:
+            console_log(f"Continuity warning, segment {segment}: {warning}", flush=True)
+        raw = sanitize_h3_prompt_component(result["detailed_description"])
+        if mode == "continuation":
+            raw = _shift_continuation_timestamps_for_guide(raw)
+        llm_result = {**result, "detailed_description": raw,
+                      "reference_alignment": "", "subject_genders": {},
+                      "_director_end_state": json.dumps(report["closing_state"], ensure_ascii=False)}
+        return {**bundle, "raw_scene": raw, "llm_result": llm_result,
+                "request1_result": {"raw_scene": raw, "beat_complete": True},
+                "scene_audit": {"raw_scene": raw, "raw_subject_names": [],
+                                "resolved_subject_names": []},
+                "h3_mode": "I2VA" if mode == "clean_refresh" else "T2VA",
+                "h3_opening_summary": json.dumps(opening, ensure_ascii=False),
+                "authoritative_opening_state": json.dumps(opening, ensure_ascii=False),
+                "simple_continuity_closing": report["closing_state"],
+                "director_validation": report}
+    raise PlanningError(f"Segment {segment}: D1/D3 retries exhausted: {feedback}")
+
+
 def request_segment_llm(bundle, beats, run_id, run_config):
+    if "simple_continuity" in bundle:
+        return request_simplified_segment_llm(bundle, beats, run_id, run_config or {})
+    return request_legacy_segment_llm(bundle, beats, run_id, run_config)
+
+
+def request_legacy_segment_llm(bundle, beats, run_id, run_config):
     """Run independent creative RAW, technical refinement, scene audit and audio."""
     del beats
     try:
@@ -38825,6 +38897,24 @@ def _run_main(
             )
             generation_state.pop("additional_subject_definitions", None)
 
+    # Normal beat-driven runs use D1/D3. Captured legacy replay and
+    # beatless compatibility runs retain their original request contract.
+    use_simple_director = bool(beats) and pre_director_replay is None
+    if use_simple_director:
+        from director_h3_validation import seed_calibration_state
+        prior_records = generation_state.get("segments", [])
+        if prior_records and isinstance(prior_records[-1].get("simple_continuity"), dict):
+            generation_state["simple_continuity"] = copy.deepcopy(
+                prior_records[-1]["simple_continuity"])
+        elif resume_segment > 1:
+            generation_state["simple_continuity"] = {
+                "characters": {row["name"]: {} for row in character_canon["characters"]},
+                "objects": {}, "environment_changes": {}}
+            console_log("WARNING: no simplified continuity in old checkpoint; starting with unknown facts.")
+        else:
+            generation_state["simple_continuity"] = seed_calibration_state(
+                character_canon, story_location_metadata)
+
     # Legacy prop ledgers are not inputs to Director or H3 state. Registered
     # props and their placements live only in WorldState.
     prop_ledger = {}
@@ -39024,7 +39114,7 @@ def _run_main(
         )
     )
     console_log(f"Vision continuity:    {visual_continuity_label}")
-    console_log("Director prompting:    2-stage raw scene -> H3 formatter")
+    console_log("Director prompting:    " + ("D1 H3 -> D3 cinematic validation" if use_simple_director else "legacy RAW -> H3 formatter"))
     if beats:
         console_log(f"Story beats:          {len(beats)}")
         console_log("Persistent state:     generation_state.json")
@@ -39168,7 +39258,7 @@ def _run_main(
         """Register beat-established identities/props before Request 1."""
         nonlocal subject_definitions, additional_subject_definitions
         segment_number = int(segment_number)
-        if segment_number in prepared_world_state_segments:
+        if use_simple_director or segment_number in prepared_world_state_segments:
             return
         world_state = generation_state.get("world_state")
         if not isinstance(world_state, dict):
@@ -39231,6 +39321,26 @@ def _run_main(
             refresh_interval,
             macro_arc=macro_arc,
         )
+        if use_simple_director:
+            simple = copy.deepcopy(generation_state["simple_continuity"])
+            opening_text = json.dumps(simple, ensure_ascii=False)
+            return {
+                "segment": segment_number, "current_duration": current_duration,
+                "active_beat_id": active_beat_id, "current_beat_text": str(beats[segment_number - 1]),
+                "conditioning_mode": conditioning_mode, "is_final_story_segment": segment_number == total_segments,
+                "loras": beat_loras(beats, active_beat_id, global_loras),
+                "subject_definitions": subject_definitions,
+                "director_characters": copy.deepcopy(character_canon["characters"]),
+                "simple_continuity": simple, "static_setting_description": location_setting_description,
+                "opening_state": opening_text, "opening_summary": opening_text,
+                "h3_opening_summary": opening_text, "continuity_source": "prompt",
+                "world_state_opening": copy.deepcopy(generation_state["world_state"]),
+                "excluded_picture_ids": sorted(get_conditioning_excluded_picture_ids(opening_state, conditioning_mode)) if conditioning_mode != "initial" else [],
+                "current_phase": copy.deepcopy(current_phase or {}),
+                "assigned_source": director_assigned_source(current_phase, active_beat_id),
+                "estimated_tokens": len(opening_text) // 4, "recent_count": 0,
+                "fingerprint": json.dumps([segment_number, simple, subject_definitions], sort_keys=True),
+            }
         segment_director_rules = build_director_rules(
             total_length,
             current_duration,
@@ -39538,36 +39648,37 @@ def _run_main(
         request1_result = payload["request1_result"]
         loras = payload["loras"]
         opening_world_state = segment_bundle.get("world_state_opening")
-        state_action_result = audit["state_action_result"]
-        if state_action_result["opening_state_sha256"] != world_state_sha256(opening_world_state):
-            raise WorldStateEventExtractionError(
-                f"Segment {segment}: audited events do not match the current opening WorldState.")
-        if beats and request1_result.get("beat_complete") is not True:
-            raise BeatGenerationError(f"Segment {segment}: audited RAW did not complete its beat.")
-        state_action_raw_scene = _director_strip_camera_instructions(
-            resolved_raw_scene
-        )
-        payload["raw_scene"] = resolved_raw_scene
-        request1_result["raw_scene"] = resolved_raw_scene
-        llm_result["detailed_description"] = inject_persistent_state_into_description(
-            _raw_scene_timed_description(resolved_raw_scene),
-        )
-        payload["llm_result"] = llm_result
-        _assert_event_raw_unchanged(
-            state_action_raw_scene,
-            state_action_result,
-            segment,
-        )
-        request1_result["state_actions"] = copy.deepcopy(
-            state_action_result["state_actions"]
-        )
-        request1_result["state_actions_dry_run_accepted"] = True
-        console_log(
-            f"Director StateActions accepted for Segment {segment}: "
-            f"{len(request1_result['state_actions'])} action(s), opening "
-            f"WorldState {state_action_result['opening_state_sha256']}.",
-            flush=True,
-        )
+        if not use_simple_director:
+            state_action_result = audit["state_action_result"]
+            if state_action_result["opening_state_sha256"] != world_state_sha256(opening_world_state):
+                raise WorldStateEventExtractionError(
+                    f"Segment {segment}: audited events do not match the current opening WorldState.")
+            if beats and request1_result.get("beat_complete") is not True:
+                raise BeatGenerationError(f"Segment {segment}: audited RAW did not complete its beat.")
+            state_action_raw_scene = _director_strip_camera_instructions(
+                resolved_raw_scene
+            )
+            payload["raw_scene"] = resolved_raw_scene
+            request1_result["raw_scene"] = resolved_raw_scene
+            llm_result["detailed_description"] = inject_persistent_state_into_description(
+                _raw_scene_timed_description(resolved_raw_scene),
+            )
+            payload["llm_result"] = llm_result
+            _assert_event_raw_unchanged(
+                state_action_raw_scene,
+                state_action_result,
+                segment,
+            )
+            request1_result["state_actions"] = copy.deepcopy(
+                state_action_result["state_actions"]
+            )
+            request1_result["state_actions_dry_run_accepted"] = True
+            console_log(
+                f"Director StateActions accepted for Segment {segment}: "
+                f"{len(request1_result['state_actions'])} action(s), opening "
+                f"WorldState {state_action_result['opening_state_sha256']}.",
+                flush=True,
+            )
         reported_beat_ids = (
             [int(payload.get("active_beat_id"))]
             if beats and payload.get("active_beat_id") is not None
@@ -39822,8 +39933,19 @@ def _run_main(
                 segment_reference_binding_snapshot.get("active_subject_ids", []),
             ),
             visual_style=visual_style,
-            world_state=segment_bundle.get("world_state_opening"),
+            world_state=None if use_simple_director else segment_bundle.get("world_state_opening"),
         )
+        if use_simple_director:
+            # Keep D1 retention, without bypassing established media binding
+            # and continuation formatting in build_h3_prompt.
+            retention_text = sanitize_h3_prompt_component(llm_result["retention_analysis"])
+            if retention_text:
+                retention_text = _replace_excluded_picture_tags_for_h3(
+                    retention_text, segment_bundle["conditioning_mode"], segment_excluded_picture_ids)
+                h3_prompt = h3_prompt.replace(
+                    "detailed_description:", "retention_analysis: " + retention_text + "\n\ndetailed_description:", 1)
+                h3_prompt = _assert_h3_subject_identity(
+                    h3_prompt, h3_subject_definitions, continuity_state=continuity_state)
         if (
             location_setting_description
             and (location_reference_video_path or test_prompt_generation)
@@ -39910,7 +40032,7 @@ def _run_main(
             continuity_phase_beat,
         ) or segment_bundle.get("current_phase", {})
         console_log(
-            f"Segment {segment} continuity context is sourced from WorldState; "
+            f"Segment {segment} continuity context is sourced from " + ("D3 visual continuity; " if use_simple_director else "WorldState; ") +
             "legacy continuity extraction is disabled."
         )
 
@@ -40032,10 +40154,7 @@ def _run_main(
         continuity_summary = ""
         continuity_source = "world_state"
         if segment < total_segments:
-            console_log(
-                f"Segment {segment} ending state will come from the accepted "
-                "WorldState reducer actions."
-            )
+            console_log(f"Segment {segment} ending state: " + ("D3 visual continuity." if use_simple_director else "accepted WorldState reducer actions."))
 
         # Dynamic identities still come from explicit Director text and stay in
         # the internal registry only. They are not synthesized from continuity
@@ -40146,12 +40265,15 @@ def _run_main(
             continuity_state = new_continuity_state()
             continuity_source = "world_state"
             with generation_state_lock:
-                commit_accepted_director_world_state(
-                    generation_state,
-                    segment_bundle["world_state_opening"],
-                    payload.get("request1_result"),
-                    segment,
-                )
+                if use_simple_director:
+                    generation_state["simple_continuity"] = copy.deepcopy(payload["simple_continuity_closing"])
+                else:
+                    commit_accepted_director_world_state(
+                        generation_state,
+                        segment_bundle["world_state_opening"],
+                        payload.get("request1_result"),
+                        segment,
+                    )
                 completed_record = record_completed_segment(
                     generation_state,
                     segment,
@@ -40167,6 +40289,9 @@ def _run_main(
                 completed_record["continuity_prompt_state"] = copy.deepcopy(
                     {}
                 )
+                if use_simple_director:
+                    completed_record["simple_continuity"] = copy.deepcopy(generation_state["simple_continuity"])
+                    completed_record["director_validation"] = copy.deepcopy(payload["director_validation"])
                 completed_record["continuity_source"] = continuity_source
                 completed_record["h3_prompt"] = h3_prompt
                 completed_record["subject_definitions"] = h3_subject_definitions
@@ -40263,7 +40388,7 @@ def _run_main(
             console_log(
                 f"Skipping rendered-frame vision continuity for segment {segment} "
                 f"(cadence={getattr(args, 'vision_continuity', 1)}); "
-                "WorldState remains the physical authority."
+                + ("D3 visual continuity remains advisory." if use_simple_director else "WorldState remains the physical authority.")
             )
             continuity_source = "world_state"
 
@@ -40290,12 +40415,15 @@ def _run_main(
         # Commit the reducer candidate and completed render record under the
         # same lock, then save them as one resumable checkpoint.
         with generation_state_lock:
-            commit_accepted_director_world_state(
-                generation_state,
-                segment_bundle["world_state_opening"],
-                payload.get("request1_result"),
-                segment,
-            )
+            if use_simple_director:
+                generation_state["simple_continuity"] = copy.deepcopy(payload["simple_continuity_closing"])
+            else:
+                commit_accepted_director_world_state(
+                    generation_state,
+                    segment_bundle["world_state_opening"],
+                    payload.get("request1_result"),
+                    segment,
+                )
             completed_record = record_completed_segment(
                 generation_state,
                 segment,
@@ -40311,6 +40439,9 @@ def _run_main(
             completed_record["continuity_prompt_state"] = copy.deepcopy(
                 prompt_reduced_continuity_state
             )
+            if use_simple_director:
+                completed_record["simple_continuity"] = copy.deepcopy(generation_state["simple_continuity"])
+                completed_record["director_validation"] = copy.deepcopy(payload["director_validation"])
             completed_record["continuity_source"] = continuity_source
             completed_record["subject_definitions"] = h3_subject_definitions
             completed_record["character_reference_images"] = copy.deepcopy(
