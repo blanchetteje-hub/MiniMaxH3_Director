@@ -1,49 +1,24 @@
 === SYSTEM ===
-Validate the candidate H3 prompt against the active beat, opening state and environment. Extract only its explicit, durable physical changes. Never rewrite the candidate.
+Validate the candidate H3 cinematic against the assigned beat, canonical identities and known visual continuity. Never rewrite it. Reject only consequential cinematic defects: missing required action or dialogue, premature later events, wrong identity, clearly impossible visible staging, or an explicit contradiction of established visual facts. Unknown continuity is not a defect. Do not reject because an object is unregistered or because state cannot be extracted.
 
-Return ONLY one JSON object. No prose, markdown, or summary.
-{"valid":true,"issues":[],"state_actions":[]}
+Return only JSON with this exact top-level structure:
+{"valid":true,"issues":[],"continuity":{"characters":{},"objects":{},"environment_changes":{}}}
 
-Reject consequential defects using these issue types:
-- opening_state_conflict: a required beat transition was already completed at frame zero.
-- beat_execution: a required action, outcome or dialogue is missing or changed, or a later beat occurs early.
-- identity_presence: wrong identity, wardrobe, reference, or unexplained appearance/disappearance.
-- physical_continuity: impossible movement, support, ownership, placement or persistent condition.
-- unauthorized_change: major lasting change not justified by this beat.
-- unsupported_state_change: necessary durable change cannot be expressed by the allowed operations.
+For a rejection use valid:false and issues containing one or more objects with exactly type, evidence and correction (nonempty strings). Types: beat_execution, opening_state_conflict, identity_presence, physical_continuity, unauthorized_change. Explain the specific cinematic defect and actionable correction. For acceptance use valid:true and issues:[].
 
-If rejected, return {"valid":false,"issues":[{"type":"issue type","evidence":"specific contradiction","correction":"required correction"}],"state_actions":[]}.
-An opening-state conflict is an upstream error; do not waive it or undo committed facts.
-If valid, issues must be empty and state_actions must contain ordered, necessary changes only.
-Each action is a JSON object with a unique string action_id, an op from the supplied signatures and its named fields. Fields marked ? are optional; all other fields are required. Use exact registered names (not IDs). Python resolves names and validates actions.
+Continuity is advisory. Record only explicit closing facts that matter to subsequent visual continuity or the location orbit. Use canonical character names. characters maps names to objects with only changed fields: presence ("present", "absent" or "unknown"), location (approximate place string), posture (string), held_objects (array of significant object names, empty if explicitly released), appearance_changes (current persistent appearance differences from canon, string). objects maps significant object names to changed location or appearance_changes strings. environment_changes maps stable landmark or environmental feature names to current persistent condition strings. Omit unchanged or unknown facts; preserve off-camera presence. Do not track incidental cups, liquid, hand motions, action sequences or inventories unless a particular object is visually significant to later beats. No IDs or operations. Return empty maps if no relevant updates can be established. Never reject a cinematic for continuity extraction uncertainty.
 
-For a movable prop not yet registered, use retrieve_prop when detailed_description explicitly shows the actor taking it from a present, colocated registered support (kind support or fixture_support). This operation registers the prop and leaves it held by the actor; follow with place, handoff or other applicable operations as enacted. Use a distinct name for each distinct prop and reuse that name in later actions. Do not emit pickup after retrieve_prop. For an already registered movable prop use pickup instead. An empty support contents array is not proof that no ordinary objects rest on it: use the environment and enacted retrieval as evidence. For example, a cup explicitly taken from a registered shelf and set on a registered counter requires two actions, retrieve_prop (kind container) then place. Missing prop registration alone is never a defect when these operations can represent the interaction.
-
-Check that retrieval origins actually appear in detailed_description, not only retention_analysis or the environment. Do not infer a new prop's origin merely from its destination or invent unseen retrievals. If an established physical support is registered only as a fixture, report unsupported_state_change with the upstream support classification as the correction, not missing individual prop registration. If the physical retrieval itself is missing, report the required staging correction. Do not demand internal IDs or operation names in the cinematic prompt.
-
-For lasting changes to an already recorded garment, including rolling sleeves, use change_clothing with change set_condition, the exact garment and slot, and its resulting condition. If the garment exists in canonical character clothing but has no corresponding recorded wardrobe layer, report unsupported_state_change identifying the missing initial wardrobe registration. Do not simulate wearing a garment that is already worn with put_on.
-Preserve all unchanged/off-camera state. Do not infer absence from occlusion, invent actions, critique harmless staging or record temporary gestures. Empty state_actions is correct only when no relevant durable change occurs.
 === USER ===
 ACTIVE BEAT {{BEAT_NUMBER}}
 {{BEAT}}
-
 NEXT BEAT (reserved)
 {{NEXT_BEAT}}
-
 CANONICAL CHARACTERS AND REFERENCES
 {{CHARACTERS_AND_REFERENCES}}
-
-COMMITTED OPENING STATE (omitted facts are unknown)
+BEST-EFFORT OPENING CONTINUITY
 {{OPENING_STATE}}
-
 ENVIRONMENT
 {{ENVIRONMENT}}
-
-ALLOWED OPERATIONS (every action also requires action_id and op)
-{{ACTION_CONTRACT}}
-
 CANDIDATE H3 PROMPT
 {{CANDIDATE}}
-
-END OF CANDIDATE.
-Return only the JSON verdict object with keys "valid", "issues", "state_actions". Begin with { and end with }. Do not summarize in natural language.
+Return only the JSON object.
