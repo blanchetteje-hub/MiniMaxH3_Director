@@ -1,5 +1,6 @@
 """D3: validate a saved H3 prompt without rerunning the Director or committing state."""
 import json
+from copy import deepcopy
 from dataclasses import asdict
 from pathlib import Path
 import re
@@ -19,6 +20,40 @@ ISSUE_TYPES = {
 }
 
 
+def _calibration_location(location):
+    """Recognize unambiguous physical support nouns in canonical fixture names."""
+    location = deepcopy(location)
+    for entry in location.get("anchors", []) + location.get("objects", []):
+        if entry.get("world_state_role") != "fixture":
+            continue
+        if re.search(r"\b(?:shelf|shelves|counter|countertop|table|ledge|rack|workbench)\s*$",
+                     entry.get("name", ""), re.I):
+            entry["world_state_role"] = "fixture_support"
+    return location
+
+
+def _calibration_wardrobe(clothing):
+    """Project explicit comma-separated P4 garment descriptions without inventing attire."""
+    if not isinstance(clothing, str) or not clothing.strip():
+        return {}
+    if clothing.strip().casefold() == "n/a":
+        return {}
+    slots = {}
+    patterns = (
+        ("footwear", r"\b(?:boots?|shoes?|sandals?|slippers?|footwear)\b"),
+        ("lower", r"\b(?:trousers|pants|jeans|skirts?|shorts|leggings|breeches)\b"),
+        ("upper", r"\b(?:tunics?|shirts?|blouses?|chemises?|bodices?|coats?|jackets?|dresses|dress|overdress|robes?|sweaters?|aprons?|vests?|wraps?|cloaks?)\b"),
+    )
+    for part in clothing.split(","):
+        garment = part.strip()
+        if not garment:
+            continue
+        slot = next((slot for slot, pattern in patterns if re.search(pattern, garment, re.I)), "other")
+        condition = "unrolled sleeves" if re.search(r"\blong[- ]sleeved\b", garment, re.I) else UNKNOWN
+        slots.setdefault(slot, []).append({"garment": garment, "condition": condition})
+    return slots
+
+
 def seed_calibration_state(characters, environment):
     """Seed the isolated Beat 1 test from explicit P4/P5 facts only."""
     state = new_world_state({"source_sha256": characters.get("source_sha256")})
@@ -26,8 +61,13 @@ def seed_calibration_state(characters, environment):
         state, [{"name": row["name"], "gender": row["gender"]}
                 for row in characters["characters"]], identity_authority="character_canon")
     state, location_id = seed_canonical_static_location_state(
-        state, environment["location_state"], location_name=environment["starting_location"])
+        state, _calibration_location(environment["location_state"]), location_name=environment["starting_location"])
     subjects = {subject["name"]: subject for subject in state["subjects"].values()}
+    for row in characters["characters"]:
+        subject = subjects[row["name"]]
+        for slot, layers in _calibration_wardrobe(row.get("clothing")).items():
+            subject["wardrobe"][slot] = layers
+            subject["provenance"][f"wardrobe.{slot}"] = {"authority": "character_canon"}
     seen = set()
     for row in characters["opening_presence"]:
         name, status = row["name"], row["status"]
@@ -37,7 +77,7 @@ def seed_calibration_state(characters, environment):
         subject = subjects[name]
         subject["presence"] = status
         subject["location_id"] = location_id if status == "present" else UNKNOWN
-        # Preserve exact P4 prose rather than inferring support, posture or wardrobe slots.
+        # Preserve exact P4 opening prose without inferring support or posture.
         subject["provenance"]["presence"] = {
             "authority": "character_initialization", "initial_state": row["initial_state"],
         }
