@@ -134,7 +134,7 @@
       "character_initialization": {"profile": "SMART_CREATIVE_LLM_SETTINGS", "max_tokens": 8192, "context_token_budget": 60000, "thinking_budget_tokens": 4096},
       "environment_architect": {"profile": "SMART_CREATIVE_LLM_SETTINGS", "max_tokens": 8192, "context_token_budget": 32768},
       "director_h3":{"profile": "SMART_EXTRACTOR_LLM_SETTINGS", "max_tokens": 8192, "thinking_budget_tokens": 4096},
-
+      "director_h3_validation": {"profile": "SMART_EXTRACTOR_LLM_SETTINGS", "max_tokens": 12000, "context_token_budget": 32768, "thinking_budget_tokens": 4096},
 
 
       "segment_preparation": {"profile": "SMART_EXTRACTOR_LLM_SETTINGS", "max_tokens": 8192, "context_token_budget": 32768},
