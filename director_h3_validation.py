@@ -215,7 +215,7 @@ def validate(beat, next_beat, characters, references, opening_state, environment
         dry_run = parse_and_dry_run_state_actions(
             opening_state, {"state_actions": report["state_actions"]},
             segment_number=beat_number, name_resolution=contract["name_resolution"],
-            raw_scene=detail[1].strip())
+            semantic_validated=True)
     except ValueError as error:
         return {**report, "dry_run": {"accepted": False, "error": str(error)}}
     return {**report, "dry_run": {
