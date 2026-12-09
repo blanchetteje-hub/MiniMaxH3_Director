@@ -2329,6 +2329,7 @@ def _resolve_and_dry_run_state_actions(
     segment_number: int,
     name_resolution: dict[str, dict[str, list[str]]],
     raw_scene: str | None = None,
+    semantic_validated: bool = False,
 ) -> dict[str, Any]:
     if not isinstance(name_resolution, dict):
         raise ValueError("StateAction response has no request vocabulary for name resolution.")
@@ -2399,7 +2400,7 @@ def _resolve_and_dry_run_state_actions(
                 raise ValueError(
                     "retrieve_prop origin support must have a registered location."
                 )
-            if raw_scene is not None:
+            if not semantic_validated and raw_scene is not None:
                 prop_names = [
                     str(item.get("name") or "")
                     for item in world_state["props"].values()
@@ -2450,7 +2451,7 @@ def _resolve_and_dry_run_state_actions(
             # Keep duplicate IDs visible to the reducer's normal rejection path.
             staged_actions.append(action)
             continue
-        if operation == "set_support":
+        if not semantic_validated and operation == "set_support":
             subject_id = action.get("subject_id")
             support_id = action.get("support_id")
             if support_id is None:
@@ -2476,7 +2477,7 @@ def _resolve_and_dry_run_state_actions(
                     "reason": "validated RAW does not explicitly establish this support change",
                 })
                 continue
-        elif operation == "move" and "support_id" in action:
+        elif not semantic_validated and operation == "move" and "support_id" in action:
             support_id = action.get("support_id")
             subject_id = action.get("subject_id")
             if support_id is None:
@@ -2613,6 +2614,7 @@ def parse_and_dry_run_state_actions(
     segment_number: int,
     name_resolution: dict[str, dict[str, list[str]]],
     raw_scene: str | None = None,
+    semantic_validated: bool = False,
 ) -> dict[str, Any]:
     """Parse an action-only response and dry-run it with the shared reducer."""
     if isinstance(raw_result, str):
@@ -2630,4 +2632,5 @@ def parse_and_dry_run_state_actions(
         segment_number=segment_number,
         name_resolution=name_resolution,
         raw_scene=raw_scene,
+        semantic_validated=semantic_validated,
     )
