@@ -37495,7 +37495,7 @@ def request_simplified_segment_llm(bundle, beats, run_id, run_config):
             continue
         for warning in report["warnings"]:
             console_log(f"Continuity warning, segment {segment}: {warning}", flush=True)
-        raw = _canonicalize_director_timestamps(result["detailed_description"])
+        raw = sanitize_h3_prompt_component(result["detailed_description"])
         if mode == "continuation":
             raw = _shift_continuation_timestamps_for_guide(raw)
         llm_result = {**result, "detailed_description": raw,
@@ -40388,7 +40388,7 @@ def _run_main(
             console_log(
                 f"Skipping rendered-frame vision continuity for segment {segment} "
                 f"(cadence={getattr(args, 'vision_continuity', 1)}); "
-                "WorldState remains the physical authority."
+                + ("D3 visual continuity remains advisory." if use_simple_director else "WorldState remains the physical authority.")
             )
             continuity_source = "world_state"
 
