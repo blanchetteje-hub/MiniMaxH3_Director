@@ -218,7 +218,7 @@ Prefer resolving characters, locations, wardrobes, props and references using th
 
 This is the creative heart of the application. Convert the current beat, localized source context and committed opening state into concrete visible actions and dialogue. Focus the request on the intended cinematic performance and the smallest useful context.
 
-**Independent calibration implementation:** `director_h3.py` and `prompts/director_h3.txt` issue one request returning the four creative H3 sections (retention analysis, detailed description, soundscape, music). Python verifies the schema, timestamps, duration and supplied reference identifiers, constructs subject definitions from the canonical cast and reference registry using visible names in the shot description, then formats the five-section prompt without a second inference. Preview using `python director_h3.py --beat 1 --duration 8`; execute with `--output data/director_test.txt` and optional `--characters PATH` for a standalone P4 checkpoint. D0 is not a separate request in this test. The existing live segment pipeline is unchanged pending D1 calibration and D3 state/audit integration.
+**Independent calibration implementation:** `director_h3.py` and `prompts/director_h3.txt` issue one request returning the four creative H3 sections (retention analysis, detailed description, soundscape, music). Python verifies the schema, timestamps, duration and supplied reference identifiers, constructs subject definitions from the canonical cast and reference registry using visible names in the shot description, then formats the five-section prompt without a second inference. Preview using `python director_h3.py --beat 1 --duration 8`; execute with `--output data/director_test.txt` and optional `--characters PATH` for a standalone P4 checkpoint. D0 is not a separate request in this test. The independent sequential D1/D3 calibration runner is implemented (see D3); the existing live segment pipeline remains separate pending acceptance and cutover.
 
 **Pixel Alchemy comparison:** its H3 generation operation already produces a complete timed scene with camera direction, dialogue, soundscape and music. Before locking in separate D1, D2 and D4 requests, calibrate a complete-scene operation using representative Director segment inputs and compare it with the split approach. Multi-segment continuity, timing/overlap, immutable source responsibilities and state changes are the additional Director requirements. Retain the responsibilities, not necessarily separate LLM calls.
 
@@ -242,21 +242,23 @@ Timing and camera direction are required capabilities, not necessarily a distinc
 - [ ] Demonstrate that technical direction does not rewrite dialogue or actions.
 - [ ] Approve D2 as a separate operation or record its absorption into D1.
 
-#### D3 — Scene validation and state actions (redesign)
+#### D3 — Cinematic validation and advisory visual continuity (current calibration)
 
-This is the proposed main pre-render semantic boundary. Verify the actual directed scene against its assigned source and opening WorldState; extract only durable, relevant changes. Python validates exact IDs, state invariants, and dry-runs state actions transactionally. A scene audit is not permission to change the narrative.
+The earlier proposal to simulate physical StateActions and dry-run them through the canonical WorldState reducer was implemented experimentally and superseded for the D1/D3 calibration path on 2026-12-09. The current operation evaluates the immutable H3 scene against the assigned beat and opening facts, and extracts advisory closing-state continuity rather than simulating every physical interaction. The legacy reducer remains a separate production subsystem; production cutover is not yet established.
 
-**Proposed one-call prompt:** `prompts/director_h3_validation.txt` returns exactly `valid`, `issues` and `state_actions`. Issues contain a category, concrete evidence and a required correction; rejected scenes return no actions. The input includes the immutable assembled H3 prompt, active/next beat, canonical identities/references, opening state, spatial environment and the existing Python-generated StateAction vocabulary/operation shapes. An opening-state conflict identifies an upstream error rather than asking D1 to undo committed state. An unrepresentable durable change is explicit rather than silently lost. The accepted actions must subsequently pass the existing reducer dry-run before any state is committed. Independent calibration: `python director_h3_validation.py --beat 1 --prompt data/director_test.txt --characters character_initialization_test.json --output data/director_validation_test.json` runs only D3, using P4/P5 to seed a temporary opening snapshot for Beat 1. Later beats require `--opening-state` with a committed WorldState JSON. `--preview` prints the request without inference. The report preserves the model verdict and shows the reducer verdict separately; no state is committed. Production execution remains unchanged.
+**Current one-call contract:** `prompts/director_h3_validation.txt` and `director_h3_validation.py` use `valid`, `issues` and `continuity`. Rejections require actionable issue types, evidence and corrections. Accepted continuity facts are merged into the simple calibration snapshot (characters, objects, environment_changes); malformed facts generate warnings and preserve prior facts rather than invalidate the scene. The standalone CLI retains `--preview`, `--prompt`, and `--opening-state` (required after Beat 1), and writes a report without committing production state.
+
+**Sequential calibration:** `python director_sequence.py --duration 8 --output-dir data/director_sequence_simple` consumes accepted P4/P5 artifacts and beats; it saves accepted H3 prompts, validation reports, closing snapshots and an input-fingerprinted resume checkpoint. The current default is three attempts per beat, with explicit corrective feedback for D1 failures or cinematic rejections. An opening-state conflict or unavailable D3 verdict stops rather than regenerating the scene. Advisory continuity warnings alone do not cause retries. This runner does not render or replace the production segment pipeline.
 
 - [ ] Enumerate the physical and semantic checks that are backed by real failures.
 - [ ] Remove checks that duplicate the beat-plan review or deterministic validation.
-- [ ] Decide the smallest scene-review and state-action contract; split responsibilities only where isolation is demonstrably beneficial.
+- [ ] Evaluate the smallest scene-review and advisory continuity contract; split responsibilities only where isolation is demonstrably beneficial.
 - [ ] Verify identity, presence, location/support, wardrobe and relevant prop ownership/transfer where applicable; do not simulate incidental actions unnecessarily.
 - [ ] Return actionable evidence, not a vague invalid verdict.
 - [ ] Evaluate Pixel Alchemy's severity/repair findings contract for semantic review; distinguish hard Python invariants and consequential defects from advisory, unobservable or harmless findings. Approve the relevant categories and handling before implementation.
 - [ ] Keep accepted RAW immutable; no validator rewriting the scene in place.
 - [ ] Prove a rejected candidate cannot mutate committed state.
-- [ ] Prove valid state actions dry-run against the exact opening snapshot and preserve off-camera persistence.
+- [ ] Verify accepted continuity updates preserve unchanged facts and off-camera persistence; keep the legacy reducer proposal separate from this calibration contract.
 - [ ] Approve D3.
 
 #### D4 — Audio direction (required capability; separate call only if justified)
@@ -616,6 +618,9 @@ Update this section as decisions are made. A checked architecture principle is n
 | 2026-12-07 | Static baseline review at c240555; happy-path calls mapped | Reviewed; actual retry-amplified run costs still unmeasured |
 | 2026-12-07 | Proposed Stage P1–P5 and D0–D5, module layout and RenderJob boundary | Pending individual review and approval |
 
+| 2026-12-09 | Sequential D1/D3 calibration implemented; physical StateAction simulation replaced with advisory continuity in this path | Code reviewed at bf162dd5; full local acceptance pending |
+| 2026-12-09 | P5 local run stopped on incomplete JSON despite host finish_reason=stop | Runtime blocker; cause unverified; see HANDOFF.md |
+
 ### Open decisions (resolve within the relevant stage, not all upfront)
 
 - [ ] What is the target production model/profile and required first-pass acceptance rate?
@@ -629,4 +634,4 @@ Update this section as decisions are made. A checked architecture principle is n
 - [ ] What explicit local transport retry budget, if any, is justified?
 - [ ] How should completed legacy projects/checkpoints be handled at cutover (support, migrate, or require a new run)?
 
-**Next action:** P5 accepted as-is; calibrate the one-call D1 H3 output on the local model, then integrate D3 and replace the legacy segment pipeline. P3 remains deferred.
+**Next action (2026-12-09):** P5's design remains accepted as-is, but the latest local run returned incomplete JSON. Diagnose the P5 failure using the exact request and host response (see HANDOFF.md), obtain an accepted environment artifact, then resume the implemented sequential D1/D3 calibration. Production segment cutover remains pending; P3 remains deferred.
