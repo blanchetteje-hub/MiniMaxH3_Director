@@ -107,7 +107,7 @@ def parse_result(raw, authored_names=()):
                 fields.append(field)
         status = row["status"]
         initial_state = _text(row["initial_state"], "initial_state", empty=True)
-        reason = _text(row["reason"], "reason")
+        reason = _text(row["reason"], "reason", empty=True)
         if status not in ("present", "absent", "unknown"):
             raise ValueError(f"Invalid opening status for {name}")
         if (status == "present") != bool(initial_state):

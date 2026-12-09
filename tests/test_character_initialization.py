@@ -104,7 +104,7 @@ class CharacterInitializationTests(unittest.TestCase):
             {**base, "status": "absent"},
             {**base, "status": "maybe"},
             {**base, "other_facts": {"age": "30"}},
-            {**base, "reason": ""},
+            {**base, "reason": None},
         ):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 parse_result({"characters": [invalid]})
@@ -116,6 +116,13 @@ class CharacterInitializationTests(unittest.TestCase):
             parse_result('{"characters": [], "characters": []}')
         with self.assertRaises(ValueError):
             parse_result("Here is the JSON: {\"characters\": []}")
+
+    def test_empty_diagnostic_reason_is_valid(self):
+        row = {**character(), "reason": ""}
+        result = parse_result({"characters": [row]})
+        self.assertEqual(result["opening_presence"][0]["reason"], "")
+        self.assertEqual(result["opening_presence"][0]["status"], "present")
+        self.assertEqual(result["opening_presence"][0]["initial_state"], "At the counter")
 
     def test_dictionary_preserves_fields_and_rejects_duplicate_keys(self):
         base = {**character(), "other_facts": {"hair color": "black", "species": "human"}}
