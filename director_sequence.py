@@ -61,7 +61,7 @@ def run(beats, characters, environment, references, duration, directory, *,
             print(f"Beat {n}/{len(beats)}, attempt {attempt}/{attempts}", flush=True)
             if n == 1 and attempt == 1 and first_prompt is not None:
                 candidate = first_prompt
-                report = parse_result({k: first_report[k] for k in ("valid", "issues", "state_actions")})
+                report = parse_result({k: first_report[k] for k in ("valid", "issues", "continuity")})
                 if not report["valid"]:
                     raise ValueError("Saved Beat 1 report was rejected by D3")
                 state_update, warnings = apply_continuity(state, report["continuity"])
