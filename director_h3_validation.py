@@ -7,7 +7,7 @@ import re
 from narrative_planning import _atomic_text, _unique_object
 from prompt_loader import render_prompt
 from world_state import (
-    UNKNOWN, build_state_action_only_contract, new_world_state,
+    UNKNOWN, ACTION_CONTRACT, build_state_action_only_contract, new_world_state,
     parse_and_dry_run_state_actions, seed_canonical_static_location_state,
     seed_current_segment_subject_identities, validate_world_state,
 )
@@ -47,20 +47,94 @@ def seed_calibration_state(characters, environment):
     return state
 
 
+def _compact_json(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _opening_facts(state, *, beat_number):
+    """Name-based projection of committed facts, not a second copy of internal IDs."""
+    def name(category, identifier):
+        return state[category].get(identifier, {}).get("name", identifier)
+
+    def known(mapping):
+        return {key: value for key, value in mapping.items()
+                if value != UNKNOWN and value != {}}
+
+    subjects = []
+    for subject in state["subjects"].values():
+        row = known({
+            "name": subject["name"], "presence": subject["presence"],
+            "location": name("locations", subject["location_id"]),
+            "support": name("props", subject["support_id"]),
+            "posture": subject["posture"], "wardrobe": known(subject["wardrobe"]),
+            "condition": subject["persistent_condition"], "status": subject["status"],
+        })
+        if beat_number == 1:
+            initial = subject.get("provenance", {}).get("presence", {}).get("initial_state")
+            if initial and initial != UNKNOWN:
+                row["initial_state"] = initial
+        subjects.append(row)
+    props = []
+    for prop in state["props"].values():
+        placement = prop["placement"]
+        if placement["kind"] == "held":
+            position = {"held_by": name("subjects", placement["subject_id"])}
+        elif placement["kind"] == "located":
+            position = {"location": name("locations", placement["location_id"])}
+            if placement.get("support_id"):
+                position["support"] = name("props", placement["support_id"])
+        else:
+            position = {}
+        props.append(known({
+            "name": prop["name"], "kind": prop["kind"], "mobility": prop["mobility"],
+            "status": prop["status"], **position, "contents": prop["contents"],
+            "capabilities": known(prop["capabilities"]),
+            "mechanism_state": prop["mechanism_state"], "condition": prop["condition"],
+        }))
+    return "\n".join([
+        "Locations: " + _compact_json([r["name"] for r in state["locations"].values()]),
+        "Subjects (one per line):", *map(_compact_json, subjects),
+        "Registered props (one per line):", *map(_compact_json, props),
+    ])
+
+
+def _compact_actions(contract):
+    """Show operation shapes derived from Python; names already appear in opening facts."""
+    lines = []
+    for shape in contract["prompt_operation_shapes"]:
+        op = shape["op"]
+        fields = ACTION_CONTRACT[op]["fields"]
+        required = ACTION_CONTRACT[op]["required"]
+        parts = []
+        for key, value in shape.items():
+            if key in ("action_id", "op"):
+                continue
+            field = fields[key]
+            ref = field.get("ref")
+            if ref:
+                value = ref + " name" + (" or null" if field.get("nullable") else "")
+            elif "enum" in field:
+                value = "|".join(field["enum"])
+            else:
+                value = "text or null" if "null" in field.get("type", []) else "text"
+            parts.append(f"{key}{'' if key in required else '?'}: {value}")
+        lines.append(op + "(" + ", ".join(parts) + ")")
+    return "\n".join(lines)
+
+
 def build_messages(beat, next_beat, characters, references, opening_state, environment,
                    candidate, *, beat_number=1):
     if not beat.strip() or not candidate.strip():
         raise ValueError("A beat and saved H3 prompt are required")
     contract = build_state_action_only_contract(opening_state)
-    encode = lambda value: json.dumps(value, ensure_ascii=False, indent=2)
     messages = [
         {"role": "system", "content": render_prompt(PURPOSE, "system")},
         {"role": "user", "content": render_prompt(
             PURPOSE, "user", BEAT_NUMBER=str(beat_number), BEAT=beat,
             NEXT_BEAT=next_beat or "None.",
-            CHARACTERS_AND_REFERENCES=encode({"characters": characters, "references": references}),
-            OPENING_STATE=encode(opening_state), ENVIRONMENT=environment,
-            ACTION_CONTRACT=encode({k: contract[k] for k in ("vocabulary", "prompt_operation_shapes")}),
+            CHARACTERS_AND_REFERENCES="\n".join([*map(_compact_json, characters), references]),
+            OPENING_STATE=_opening_facts(opening_state, beat_number=beat_number),
+            ENVIRONMENT=environment, ACTION_CONTRACT=_compact_actions(contract),
             CANDIDATE=candidate)},
     ]
     return messages, contract
@@ -148,8 +222,14 @@ def main():
         messages, _ = build_messages(*inputs, beat_number=args.beat)
         print(json.dumps(messages, indent=2, ensure_ascii=False))
         return 0
-    with redirect_stdout(sys.stderr):
-        report = validate(*inputs, llm_request=minimax.ask_llm, beat_number=args.beat)
+    try:
+        with redirect_stdout(sys.stderr):
+            report = validate(*inputs, llm_request=minimax.ask_llm, beat_number=args.beat)
+    except ValueError as error:
+        # A malformed response is not a negative semantic verdict. Do not retry,
+        # reinterpret prose, or fabricate state actions. The raw reply is logged.
+        report = {"valid": None, "issues": [], "state_actions": [], "dry_run": None,
+                  "error": f"D3 response or input rejected: {error}"}
     output = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
     if args.output:
         _atomic_text(args.output, output)

@@ -65,6 +65,22 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(subjects["Guest"]["presence"], "absent")
         self.assertEqual(subjects["Amy"]["provenance"]["presence"]["initial_state"], "Behind the bar.")
 
+    def test_compact_prompt_keeps_state_and_output_contract(self):
+        messages, contract = d3.build_messages("Amy stands.", "Guest enters.", CHARACTERS["characters"],
+                                                "Amy: Picture 1", self.state, "A tavern.", CANDIDATE)
+        request = messages[1]["content"]
+        self.assertIn('"initial_state":"Behind the bar."', request)
+        self.assertIn('"presence":"absent"', request)
+        self.assertIn("retrieve_prop(", request)
+        self.assertNotIn("provenance", request)
+        self.assertNotIn("schema_version", request)
+        self.assertTrue(request.endswith("Do not summarize in natural language."))
+        self.assertIn("counter", contract["name_resolution"]["support"])
+
+    def test_prose_response_rejected(self):
+        with self.assertRaises(ValueError):
+            d3.parse_result("Valid — no consequential defects.")
+
     def test_invalid_response(self):
         for result in ({**VALID, "issues": REJECT["issues"]}, {**REJECT, "state_actions": [{}]},
                        {**VALID, "valid": "true"}, {**VALID, "extra": 1}):
