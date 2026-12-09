@@ -4,6 +4,18 @@
 
 **How to read:** `purpose` selects one of four immutable sampling/reasoning profiles. Context budgets and output-token limits are maintained separately per purpose. Unknown text purposes use `EXTRACTOR_LLM_SETTINGS` plus the standard context/output defaults. `visual_end_state` uses a separate multimodal vision request. A listed purpose does not guarantee execution on every run; some calls are conditional, diagnostic, compatibility, or legacy paths.
 
+## Current rewrite calibration operations (2026-12-09)
+
+Verified against main at bf162dd5. The older catalog below includes legacy operations; inclusion does not imply that an operation executes in the replacement calibration path.
+
+| Purpose | Settings profile | Input | Output |
+|---|---|---|---|
+| `environment_architect` (P5) | `SMART_CREATIVE_LLM_SETTINGS` | Authored and expanded story, Subjects, canon, beats, visual style | Opening environment JSON: location, dimensions, appearance, important objects and circulation |
+| `director_h3` (D1) | `SMART_EXTRACTOR_LLM_SETTINGS` | Assigned beat, duration, cast, opening continuity, environment, references, visual style, corrective feedback where applicable | Creative H3 sections: retention analysis, detailed description, soundscape and music; Python assembles subject definitions |
+| `director_h3_validation` (D3) | `SMART_EXTRACTOR_LLM_SETTINGS` | Current/next beat, cast and references, opening continuity, environment, immutable candidate H3 prompt | `valid`, `issues`, `continuity`; Python merges independently valid advisory continuity facts and records warnings |
+
+D1 and D3 are exercised together by the prompt-only `director_sequence.py` runner. D3 does not return physical StateActions in this path. See HANDOFF.md for retry and checkpoint behavior, and THE_GREAT_REARCHITECTURING.md for the current architecture. This supplement is not a complete re-audit of the legacy catalog.
+
 ## Call catalog
 
 | `purpose` identifier | Settings constant | Purpose | Passed in (summary) | Returns (summary) |
