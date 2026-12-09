@@ -124,6 +124,24 @@ class CharacterInitializationTests(unittest.TestCase):
         self.assertEqual(result["opening_presence"][0]["status"], "present")
         self.assertEqual(result["opening_presence"][0]["initial_state"], "At the counter")
 
+    def test_fact_arrays_normalize_and_round_trip_checkpoint(self):
+        row = character("Lee", "absent", "")
+        row["other_facts"]["distinguishing_features"] = ["scar across knuckle", "flour-dusted cuffs"]
+        (canon, *_), request = self.run_stage({"characters": [row]})
+        request.assert_called_once()
+        self.assertEqual(canon["characters"][0]["distinguishing_features"],
+                         "scar across knuckle; flour-dusted cuffs")
+        (reused, *_), second = self.run_stage(None)
+        second.assert_not_called()
+        self.assertEqual(reused, canon)
+
+    def test_invalid_fact_arrays_are_rejected(self):
+        for value in ([], [""], [1], [None], [["nested"]], [{"feature": "scar"}]):
+            row = character()
+            row["other_facts"]["distinguishing_features"] = value
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                parse_result({"characters": [row]})
+
     def test_dictionary_preserves_fields_and_rejects_duplicate_keys(self):
         base = {**character(), "other_facts": {"hair color": "black", "species": "human"}}
         parsed = parse_result({"characters": [base]})
