@@ -102,7 +102,12 @@ def parse_result(raw, authored_names=()):
             field = re.sub(r"[^a-z0-9]+", "_", _text(raw_field, "field").casefold()).strip("_")
             if not field or not field[0].isalpha() or field in _KEYS or field in record:
                 raise ValueError(f"Invalid or duplicate additional fact for {name}: {field!r}")
-            record[field] = _specific_text(value, "value", allow_none=True)
+            if isinstance(value, list):
+                if not value:
+                    raise ValueError(f"{name}.{field} must not be an empty array")
+                value = "; ".join(_specific_text(item, f"{name}.{field}", allow_none=True)
+                                  for item in value)
+            record[field] = _specific_text(value, f"{name}.{field}", allow_none=True)
             if field not in fields:
                 fields.append(field)
         status = row["status"]
