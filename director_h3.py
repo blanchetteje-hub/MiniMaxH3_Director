@@ -20,7 +20,7 @@ class DirectorH3Error(PlanningError):
 
 
 def build_messages(beat, duration, characters, opening_state, environment, references,
-                   *, beat_number=1, visual_style="Live-action cinematic", no_music=False):
+                   *, beat_number=1, visual_style="Live-action cinematic", no_music=False, feedback=""):
     if not isinstance(beat, str) or not beat.strip():
         raise ValueError("A beat is required")
     if type(duration) not in (int, float) or not math.isfinite(duration) or duration <= 0:
@@ -35,7 +35,7 @@ def build_messages(beat, duration, characters, opening_state, environment, refer
             PURPOSE, "user", BEAT_NUMBER=str(beat_number), BEAT=beat, DURATION=f"{duration:g}",
             VISUAL_STYLE=visual_style, MUSIC="Disabled" if no_music else "Allowed if appropriate",
             CHARACTERS=encode(characters), OPENING_STATE=encode(opening_state),
-            ENVIRONMENT=encode(environment), REFERENCES=encode(references))},
+            ENVIRONMENT=encode(environment), REFERENCES=encode(references), FEEDBACK=feedback or "None.")},
     ]
 
 
@@ -146,11 +146,11 @@ def format_h3(result):
 
 def direct(beat, duration, characters, opening_state, environment, references,
            *, llm_request, beat_number=1, visual_style="Live-action cinematic",
-           no_music=False, history_metadata=None):
+           no_music=False, history_metadata=None, feedback=""):
     """One creative call; Python validates and assembles the five H3 sections."""
     try:
         messages = build_messages(beat, duration, characters, opening_state, environment, references,
-                                  beat_number=beat_number, visual_style=visual_style, no_music=no_music)
+                                  beat_number=beat_number, visual_style=visual_style, no_music=no_music, feedback=feedback)
         raw = llm_request(messages, response_format=None, parse_json_response=False,
                           single_content_attempt=True, max_retries=1, complete_prompt=True,
                           history_metadata={**(history_metadata or {}), "purpose": PURPOSE, "beat": beat_number})
