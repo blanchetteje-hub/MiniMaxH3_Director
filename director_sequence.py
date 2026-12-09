@@ -6,10 +6,8 @@ from pathlib import Path
 import sys
 
 from director_h3 import direct, format_h3
-from director_h3_validation import validate, seed_calibration_state, _opening_facts, parse_result
+from director_h3_validation import validate, seed_calibration_state, _opening_facts, parse_result, apply_continuity
 from narrative_planning import _atomic_text
-from world_state import (reduce_world_state, validate_world_state,
-                         build_state_action_only_contract, parse_and_dry_run_state_actions)
 
 
 def load(path):
@@ -25,11 +23,13 @@ def run(beats, characters, environment, references, duration, directory, *,
         first_report=None):
     if not beats or attempts < 1:
         raise ValueError("A nonempty beat plan and positive attempt count are required")
+    if first_report is not None and "continuity" not in first_report:
+        raise ValueError("Old physical-action report cannot seed simplified continuity; rerun without --first-report and --first-prompt")
     if (first_prompt is None) != (first_report is None):
         raise ValueError("Supply both saved Beat 1 prompt and report, or neither")
     directory = Path(directory)
     checkpoint = directory / "checkpoint.json"
-    inputs = [beats, characters, environment, references, duration, visual_style, no_music]
+    inputs = ["visual-continuity-v1", beats, characters, environment, references, duration, visual_style, no_music]
     fingerprint = hashlib.sha256(json.dumps(inputs, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     if checkpoint.exists():
         saved = load(checkpoint)
@@ -39,7 +39,6 @@ def run(beats, characters, environment, references, duration, directory, *,
         state = saved["world_state"]
         if type(completed) is not int or not 0 <= completed <= len(beats):
             raise ValueError("Invalid completed beat count")
-        validate_world_state(state)
         for n in range(1, completed + 1):
             for suffix in ("h3.txt", "validation.json", "state.json"):
                 if not (directory / f"beat_{n:03d}_{suffix}").is_file():
@@ -57,6 +56,7 @@ def run(beats, characters, environment, references, duration, directory, *,
     for n in range(completed + 1, len(beats) + 1):
         prefix = directory / f"beat_{n:03d}"
         next_beat = beats[n] if n < len(beats) else ""
+        feedback = ""
         for attempt in range(1, attempts + 1):
             print(f"Beat {n}/{len(beats)}, attempt {attempt}/{attempts}", flush=True)
             if n == 1 and attempt == 1 and first_prompt is not None:
@@ -64,21 +64,18 @@ def run(beats, characters, environment, references, duration, directory, *,
                 report = parse_result({k: first_report[k] for k in ("valid", "issues", "state_actions")})
                 if not report["valid"]:
                     raise ValueError("Saved Beat 1 report was rejected by D3")
-                contract = build_state_action_only_contract(state)
-                dry = parse_and_dry_run_state_actions(
-                    state, {"state_actions": report["state_actions"]},
-                    segment_number=n, name_resolution=contract["name_resolution"],
-                    semantic_validated=True)
-                report["dry_run"] = {"accepted": dry["accepted"], "resolved_actions": dry["state_actions"]}
+                state_update, warnings = apply_continuity(state, report["continuity"])
+                report.update(closing_state=state_update, warnings=warnings)
             else:
                 try:
                     candidate = format_h3(direct(
                         beats[n-1], duration, cast, _opening_facts(state, beat_number=n),
                         setting, references, llm_request=llm_request, beat_number=n,
-                        visual_style=visual_style, no_music=no_music))
+                        visual_style=visual_style, no_music=no_music, feedback=feedback))
                 except Exception as error:
                     save(str(prefix) + f"_attempt_{attempt}_error.json", {"stage": "D1", "error": str(error)})
                     print(str(error), file=sys.stderr)
+                    feedback = str(error)
                     continue
                 _atomic_text(str(prefix) + f"_attempt_{attempt}_h3.txt", candidate)
                 try:
@@ -86,19 +83,17 @@ def run(beats, characters, environment, references, duration, directory, *,
                                       setting, candidate, llm_request=llm_request, beat_number=n)
                 except Exception as error:
                     save(str(prefix) + f"_attempt_{attempt}_error.json", {"stage": "D3", "error": str(error)})
-                    print(str(error), file=sys.stderr)
-                    continue
+                    raise RuntimeError(f"Beat {n}: D3 verdict unavailable; candidate saved without regeneration") from error
             save(str(prefix) + f"_attempt_{attempt}_validation.json", report)
-            if not report["valid"] or not (report.get("dry_run") or {}).get("accepted"):
-                print(json.dumps(report, ensure_ascii=False), file=sys.stderr)
+            if not report["valid"]:
+                feedback = json.dumps(report["issues"], ensure_ascii=False)
+                print(feedback, file=sys.stderr)
                 if any(i["type"] == "opening_state_conflict" for i in report["issues"]):
                     raise RuntimeError(f"Beat {n}: upstream opening state conflict; checkpoint preserved")
                 continue
-            reduced = reduce_world_state(state, report["dry_run"]["resolved_actions"], segment_number=n)
-            if not reduced.committed:
-                raise RuntimeError(f"Beat {n}: reducer rejected validated actions")
-            state = reduced.world_state
-            validate_world_state(state)
+            state = report["closing_state"]
+            for warning in report["warnings"]:
+                print(f"Continuity warning, beat {n}: {warning}", file=sys.stderr)
             _atomic_text(str(prefix) + "_h3.txt", candidate)
             save(str(prefix) + "_validation.json", report)
             save(str(prefix) + "_state.json", state)
@@ -122,7 +117,7 @@ def main():
     parser.add_argument("--visual-style", default=minimax.DEFAULT_VISUAL_STYLE)
     parser.add_argument("--no-music", action="store_true")
     parser.add_argument("--attempts", type=int, default=3)
-    parser.add_argument("--output-dir", default="data/director_sequence")
+    parser.add_argument("--output-dir", default="data/director_sequence_simple")
     parser.add_argument("--first-prompt")
     parser.add_argument("--first-report")
     args = parser.parse_args()
