@@ -1,5 +1,10 @@
 # MiniMax H3 — Development Handoff
 
+## 2026-12-10 — Official pipeline cutover
+
+- User confirmed the corrected six-beat combined render is comparable to the previous run. Normal `python minimax.py 8 6 --new` now uses `pipeline.py`, with P1/P2, P4/P5, D1/D3, G1–G5 in order. Outputs are isolated under `data/runs`; rerun without --new for input-derived reuse or use --run with the printed directory and matching inputs. No old orchestration fallback. Existing beats and prompt-only modes remain available; legacy repair, refresh, saved legacy prompt packages and GUI integration are not yet migrated. No fresh story-to-video acceptance performed in this session.
+- Cleanup deliberately limited to obsolete iteration/handoff archives and standalone patch; shared runtime, GUI, legacy tests/prompts and workflows remain until dependency extraction. Git history preserves removed files.
+
 ## 2026-12-10 — Resolution contract and G5 integration test
 
 - Both workflow templates use the same 16:9 ResolutionSelector with multiple 64; append previously retained its template Quality=0.3 rather than the requested 0.2. Append builder now accepts the requested quality, G2 forwards and verifies it, and the legacy caller forwards its existing requested quality too. No resizing in G5. Rebuild G2 and render into fresh G4 directories because previous media and graph checkpoints are not compatible with this correction.

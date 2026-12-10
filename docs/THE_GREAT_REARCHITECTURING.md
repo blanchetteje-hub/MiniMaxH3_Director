@@ -638,4 +638,4 @@ Update this section as decisions are made. A checked architecture principle is n
 - [ ] What explicit local transport retry budget, if any, is justified?
 - [ ] How should completed legacy projects/checkpoints be handled at cutover (support, migrate, or require a new run)?
 
-**Next action (2026-12-10):** Run G2 quality and G5 FFmpeg integration regressions, then regenerate six clips at 0.2 MP in fresh directories and assemble through G5. Evaluate visual/audio seams before production cutover. P3 and D3 object-continuity reconciliation remain deferred.
+**Next action (2026-12-10):** Official CLI cutover implemented. Run a fresh story through `python minimax.py 8 6 --new`; verify resume and G5. Extract shared runtime dependencies, migrate desktop controls, and remove unreachable legacy code and tests after acceptance.

@@ -1,0 +1,170 @@
+"""Official sequential story-to-video pipeline. Stages own their own logic."""
+import argparse
+from pathlib import Path
+import math
+import uuid
+
+import narrative_planning as planning
+import character_initialization
+import environment_initialization
+import director_sequence
+from rendering import references, workflows, sequence, stitching
+from rendering.renderer import Renderer
+
+
+def run(args, engine):
+    duration = float(args.segment_length)
+    count = int(args.total_segments)
+    quality = float(args.megapixels)
+    if not math.isfinite(duration) or duration <= 0 or count <= 0 or not math.isfinite(quality) or quality <= 0:
+        raise ValueError("Positive finite duration, count and megapixels required")
+    engine.configure_reference_image_overrides(args)
+    style = engine.normalize_visual_style(args.visual_style)
+    story, instructions = engine.parse_story_beat_instructions(engine.load_text_file(engine.STORY_FILE))
+    subjects = engine.load_text_file(engine.SUBJECT_DEFINITIONS_FILE, required=False)
+    canon = engine.load_canonical_data()
+    exclusions = engine.load_phrase_exclusions(engine.PHRASE_EXCLUSIONS_FILE)
+    loras = [list(x) for x in engine.normalize_lora_list(args.lora)]
+    # Authored reference inputs are resolved before expensive planning.
+    authored = references.authored_sources(engine, subjects)
+    existing = bool(args.existing_beats)
+    manual = engine.require_existing_beats(engine.BEATS_FILE, count) if existing else None
+    identity = dict(version=1, story=story, instructions=instructions, subjects=subjects,
+                    canon=canon, exclusions=exclusions, duration=duration, count=count,
+                    megapixels=quality, steps=args.steps, seed=args.seed, style=style,
+                    no_music=args.no_music, loras=loras, authored=authored,
+                    bypass=args.skip_story_expansion, existing_beats=manual)
+    root = Path(args.run_dir).resolve()
+    if args.run:
+        root = Path(args.run).resolve()
+        if not (root / "inputs.json").is_file():
+            raise ValueError("Resume directory has no inputs.json")
+    elif args.new_run:
+        root = root / uuid.uuid4().hex
+    else:
+        root = root / references.digest(identity)[:24]
+    root.mkdir(parents=True, exist_ok=True)
+    manifest = root / "inputs.json"
+    if manifest.exists() and references.read(manifest) != identity:
+        raise ValueError("Run inputs changed")
+    references.save(manifest, identity)
+    print(f"Run directory: {root}", flush=True)
+    context = dict(subjects=subjects, canonical_data=canon, beat_instructions=instructions)
+    if manual is None:
+        expanded = planning.expand_story(story, duration*count, count, llm_request=engine.ask_llm,
+            path=root/"expanded_story.txt", bypass=args.skip_story_expansion, **context)
+        messages = planning.build_beats_messages(story, expanded, duration*count, count,
+            phrase_exclusions=exclusions, **context)
+        fingerprint = planning.input_hash(messages)
+        beat_path = root/"beats.json"
+        accepted = planning.read_accepted(beat_path, fingerprint)
+        if accepted is None:
+            beats = planning.create_beats(messages, count, llm_request=engine.ask_llm)
+            issues = engine.validate_generated_beat_instructions(beats, instructions)
+            issues += engine.validate_generated_beat_exclusions(beats, exclusions)
+            if issues:
+                raise planning.PlanningError("; ".join(issues))
+            references.save(beat_path, {"beats":[{"beat_number":n,"beat_text":b} for n,b in enumerate(beats,1)]})
+            planning.save_checkpoint(beat_path, fingerprint)
+        else:
+            beats = planning.parse_beats(accepted, count)
+    else:
+        expanded = story
+        beats = manual
+        issues = engine.validate_generated_beat_exclusions(beats, exclusions)
+        if issues:
+            raise planning.PlanningError("; ".join(issues))
+        references.save(root/"beats.json", {"beats":[{"beat_number":n,"beat_text":b} for n,b in enumerate(beats,1)]})
+    if args.beats_only:
+        planning._atomic_text(engine.BEATS_FILE, "\n".join(beats)+"\n")
+        print(f"P2 complete: {root}/beats.json")
+        return root
+    print("P4: character canon", flush=True)
+    characters, _, _ = character_initialization.initialize(story, expanded, beats, subjects, canon,
+        authored_names=[row["name"] for row in engine.parse_subject_registry(subjects).values()],
+        llm_request=engine.ask_llm, path=root/"characters.json")
+    print("P5: environment canon", flush=True)
+    environment = environment_initialization.initialize(story, expanded, beats, subjects, canon,
+        visual_style=style, llm_request=engine.ask_llm, path=root/"environment.json")
+    print("D1/D3: sequential direction", flush=True)
+    director_sequence.run(beats, characters, environment, subjects, duration, root/"director",
+        llm_request=engine.ask_llm, visual_style=style, no_music=args.no_music)
+    if args.prompts_only:
+        print(f"Director complete: {root}/director")
+        return root
+    engine.validate_runtime_environment()
+    engine.verify_global_loras(loras, args.lora_dir)
+    # G1 resolves authored source identity above. G2 uses only generated assets.
+    engine.configure_reference_image_overrides(argparse.Namespace())
+    signatures = {mode:references.digest(engine.load_workflow(path)) for mode,path in
+        (("initial",engine.INITIAL_WORKFLOW_FILE),("append",engine.APPEND_WORKFLOW_FILE))}
+    print("G1: reference generation", flush=True)
+    plan = references.plan(characters, environment, visual_style=style, megapixels=quality,
+        steps=args.steps, seed=args.seed, authored=authored, loras=loras,
+        backend_signature=signatures["initial"])
+    references.execute(plan, root/"references", references.ComfyBackend(engine))
+    print("G2: render jobs", flush=True)
+    package = workflows.plan_jobs(root/"director", root/"references"/"manifest.json",
+        duration=duration, megapixels=quality, steps=args.steps, seed=args.seed, loras=loras,
+        parse_registry=engine.parse_subject_registry, expected_count=count, workflow_signatures=signatures)
+    jobs_path = root/"jobs.json"
+    if jobs_path.exists() and references.read(jobs_path) != package:
+        raise ValueError("Accepted render jobs changed; start a new run")
+    references.save(jobs_path, package)
+    print("G3/G4: rendering", flush=True)
+    sequence.run(package, root/"segments", Renderer(engine))
+    print("G5: final assembly", flush=True)
+    clips = stitching.accepted_clips(package, root/"segments")
+    result = stitching.assemble(clips, root/"final.mp4")
+    references.save(root/"final.assembly.json", dict(version=1, package_sha256=references.digest(package),
+        segments=[dict(file=str(p), duration=d, sha256=references.file_digest(p)) for p,d in clips], result=result))
+    print(f"Completed video: {root}/final.mp4", flush=True)
+    return root
+
+
+def parse_args(engine, argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("segment_length", type=float, nargs="?")
+    parser.add_argument("total_segments", type=int, nargs="?")
+    parser.add_argument("megapixels", type=float, nargs="?", default=engine.DEFAULT_GENERATED_PROMPT_MEGAPIXELS)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--new", dest="new_run", action="store_true")
+    source.add_argument("--existing", dest="existing_beats", action="store_true")
+    parser.add_argument("--skip-story-expansion", action="store_true")
+    parser.add_argument("--steps", type=int, default=6)
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--visual-style", default=engine.DEFAULT_VISUAL_STYLE)
+    parser.add_argument("--no-music", action="store_true")
+    parser.add_argument("--run-dir", default="data/runs")
+    parser.add_argument("--run", help="Resume the exact printed run directory")
+    parser.add_argument("--generate-beats", nargs=2, type=float, metavar=("COUNT","SECONDS"))
+    parser.add_argument("--generate-prompts", type=int)
+    parser.add_argument("--test-prompt-generation", action="store_true")
+    parser.add_argument("--director-only", action="store_true")
+    parser.add_argument("--lora", action="append", default=[], type=engine.parse_lora_spec)
+    parser.add_argument("--lora_dir", default=engine.LORA_DIRECTORY)
+    for n in range(1,7):
+        parser.add_argument(f"--image{n}")
+    args = parser.parse_args(argv)
+    if args.generate_beats:
+        count, duration = args.generate_beats
+        if not math.isfinite(count) or count != int(count):
+            parser.error("Beat count must be an integer")
+        args.total_segments, args.segment_length = int(count), duration
+    if args.generate_prompts:
+        if args.total_segments is not None and args.total_segments != args.generate_prompts:
+            parser.error("Prompt count must match segment count")
+        args.total_segments = args.generate_prompts
+        if args.segment_length is None:
+            args.segment_length = engine.DEFAULT_GENERATED_PROMPT_SEGMENT_LENGTH
+    if args.segment_length is None or args.total_segments is None:
+        parser.error("segment_length and total_segments are required")
+    if args.steps <= 0 or not 0 <= args.seed < 2**63:
+        parser.error("Invalid steps or seed")
+    args.beats_only = args.generate_beats is not None
+    args.prompts_only = bool(args.generate_prompts or args.test_prompt_generation or args.director_only)
+    if args.director_only:
+        args.existing_beats = True
+    if args.run and args.new_run:
+        parser.error("--run and --new cannot be combined")
+    return args

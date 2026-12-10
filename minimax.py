@@ -18,8 +18,6 @@ def _delete_new_run_sources_at_startup():
             pass
 
 
-if __name__ == "__main__":
-    _delete_new_run_sources_at_startup()
 
 
 import argparse
@@ -40612,25 +40610,8 @@ def main():
 
 
 if __name__ == "__main__":
-    install_immediate_interrupt_handlers()
-    start_emergency_stop_listener()
+    import pipeline
     try:
-        main()
+        pipeline.run(pipeline.parse_args(sys.modules[__name__]), sys.modules[__name__])
     except KeyboardInterrupt:
-        console_log("\nGeneration cancelled by user.", file=sys.stderr)
         raise SystemExit(130) from None
-    except LLMConnectionError as error:
-        console_log(
-            f"\nFATAL: cannot connect to the LLM runtime: {error}",
-            file=sys.stderr,
-        )
-        raise SystemExit(1) from None
-    except (CharacterInitializationError, PlanningError) as error:
-        console_log(f"\nFATAL: {error}", file=sys.stderr)
-        raise SystemExit(1) from None
-    except ComfyUIConnectionError as error:
-        console_log(
-            f"\nFATAL: cannot connect to ComfyUI: {error}",
-            file=sys.stderr,
-        )
-        raise SystemExit(1) from None
