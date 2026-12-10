@@ -638,4 +638,4 @@ Update this section as decisions are made. A checked architecture principle is n
 - [ ] What explicit local transport retry budget, if any, is justified?
 - [ ] How should completed legacy projects/checkpoints be handled at cutover (support, migrate, or require a new run)?
 
-**Next action (2026-12-10):** G1 and G2 initial local execution passed. G3/G4 implemented; render the first segment with `python -m rendering.sequence --limit 1`, then resume the full sequence and inspect media before implementing G5 stitching. P3, D3 object-continuity reconciliation and production cutover remain deferred.
+**Next action (2026-12-10):** G5 implemented; assemble and inspect the completed six-beat 0.2 MP render sequence. Evaluate visual/audio seams before production cutover. P3 and D3 object-continuity reconciliation remain deferred.

@@ -1,5 +1,11 @@
 # MiniMax H3 — Development Handoff
 
+## 2026-12-10 — G5 final assembly
+
+- First story render user review: excellent character consistency, exact beat adherence, technical details good; unusual pitcher shape and physically implausible simultaneous pouring into two cups. D1/D3 physical feasibility and prop appearance remain deferred pending broader evidence. User requests full six-beat append test at 0.2 MP, six steps.
+- G5 `rendering/stitching.py` consumes the complete G4 checkpoint and matching G2 package, verifies clip hashes and concatenates committed delivered media in order. It trims only end padding to each job duration, never removes Guide heads again. FFmpeg normalizes video/audio in a single encode; hard cuts expose seams rather than conceal them. Original clips and raw ComfyUI outputs remain untouched. Output `final.mp4` and `final.assembly.json`. Missing audio, incompatible resolution/frame rate or materially short clips stop assembly.
+- Run `python -m rendering.stitching --jobs data/render_jobs_0p2/jobs.json --sequence-dir data/render_sequence_0p2`. Standalone G5 requires no GPU or LLM. Mock tests added but not executed in connector session; live six-beat stitching and seam review pending. No production cutover.
+
 ## 2026-12-10 — G3/G4 single-job execution and durable sequence
 
 - User reported G2 assembled all six tavern render jobs and the first graph successfully, with per-beat character bindings and location Video 1. Append graph materialization and video quality remained untested.
