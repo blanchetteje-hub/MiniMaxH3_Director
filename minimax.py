@@ -126,6 +126,10 @@ def console_log(*values, sep=" ", end="\n", file=None, flush=False):
     buffer = io.StringIO()
     builtins.print(*values, sep=sep, end=end, file=buffer)
     message = buffer.getvalue()
+    stream = sys.stdout if file is None else file
+    if getattr(stream, "_run_console_tee", False):
+        builtins.print(message, end="", file=stream, flush=flush)
+        return
     with CONSOLE_LOG_LOCK:
         os.makedirs(os.path.dirname(os.path.abspath(CONSOLE_LOG_FILE)), exist_ok=True)
         with open(CONSOLE_LOG_FILE, "a", encoding="utf-8") as handle:
@@ -10560,8 +10564,9 @@ def _llm_response_history_metadata(data):
     return metadata
 
 
-def append_prompt_history(messages, path=PROMPT_HISTORY_FILE, metadata=None):
+def append_prompt_history(messages, path=None, metadata=None):
     """Append a request or response with raw readable content and reasoning."""
+    path = PROMPT_HISTORY_FILE if path is None else path
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)
     with PROMPT_HISTORY_LOCK:
@@ -10597,8 +10602,9 @@ def append_prompt_history(messages, path=PROMPT_HISTORY_FILE, metadata=None):
 
 
 # Clear prompt history once before starting a brand-new generation run.
-def reset_prompt_history(path=PROMPT_HISTORY_FILE):
+def reset_prompt_history(path=None):
     """Clear prompt history once before starting a brand-new generation run."""
+    path = PROMPT_HISTORY_FILE if path is None else path
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)
     with PROMPT_HISTORY_LOCK:
