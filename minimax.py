@@ -10803,7 +10803,9 @@ def ask_llm(
                 f"{thinking_budget_tokens} thinking tokens).",
                 flush=True,
             )
-            response = requests.post(
+            runtime = globals().get("ACTIVE_PIPELINE_RUNTIME")
+            post = runtime.post if runtime is not None else requests.post
+            response = post(
                 f"{LLM_HOST_URL}/v1/chat/completions",
                 json=request_payload,
                 timeout=600
