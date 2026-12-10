@@ -902,9 +902,8 @@ BEAT_NUMBER_PATTERN = re.compile(
 # Repair prompts and issue identifiers used by structured LLM validation.
 # ------------------------------------------------------------
 
-JSON_REPAIR_SYSTEM_PROMPT = (
-    render_prompt('json_repair_system_prompt', 'system')
-)
+def _legacy_json_repair_system_prompt():
+    return render_prompt('json_repair_system_prompt', 'system')
 
 PERSISTENT_STATE_CONFLICT_ISSUE_TYPE = "persistent_state_conflict"
 
@@ -1199,13 +1198,11 @@ _LOCATION_TRANSITION_RE = re.compile(
     r")\b"
 )
 
-COMBINED_CONTINUITY_SYSTEM = (
-    render_prompt('combined_continuity_system', 'system')
-)
+def _legacy_combined_continuity_system():
+    return render_prompt('combined_continuity_system', 'system')
 
-PHASE_2_CONTINUITY_H3_SYSTEM = (
-    render_prompt('phase_2_continuity_h3_system', 'system')
-)
+def _legacy_phase_2_continuity_h3_system():
+    return render_prompt('phase_2_continuity_h3_system', 'system')
 
 _CLOTHING_NOUN = re.compile(
     r"(?i)\b(?:shirt|t-?shirt|tee|blouse|jacket|coat|dress|skirt|jeans|"
@@ -1373,9 +1370,8 @@ _H3_CONTINUATION_SHOT_PREFIX = re.compile(
 # Prompt text and normalization values for rendered-frame visual continuity.
 # ------------------------------------------------------------
 
-VISUAL_END_STATE_SYSTEM_PROMPT = (
-    render_prompt('visual_end_state_system_prompt', 'system')
-)
+def _legacy_visual_end_state_system_prompt():
+    return render_prompt('visual_end_state_system_prompt', 'system')
 
 _VISUAL_UNKNOWN_VALUES = frozenset({
     "unknown",
@@ -10231,7 +10227,7 @@ def repair_json_with_llm(
 
     request = llm_request or ask_llm
     messages = [
-        {"role": "system", "content": JSON_REPAIR_SYSTEM_PROMPT},
+        {"role": "system", "content": _legacy_json_repair_system_prompt()},
         {"role": "user", "content": broken_json},
     ]
     last_error = None
@@ -26107,7 +26103,7 @@ def request_continuity_opening_state(
 
     state_text = _continuity_json_text(state_for_opening)
     phase2_messages = [
-        {"role": "system", "content": PHASE_2_CONTINUITY_H3_SYSTEM},
+        {"role": "system", "content": _legacy_phase_2_continuity_h3_system()},
         {
             "role": "user",
             "content": (
@@ -26405,7 +26401,7 @@ def request_combined_continuity(
     combined_messages = [
         {
             "role": "system",
-            "content": COMBINED_CONTINUITY_SYSTEM.replace(
+            "content": _legacy_combined_continuity_system().replace(
                 "{additional_states}", additional_states
             ),
         },
@@ -30331,7 +30327,7 @@ def ask_vision_model(
 
     payload = {
         "messages": [
-            {"role": "system", "content": VISUAL_END_STATE_SYSTEM_PROMPT},
+            {"role": "system", "content": _legacy_visual_end_state_system_prompt()},
             {"role": "user", "content": user_content},
         ],
         "temperature": VISION_LLM_SETTINGS["temperature"],
@@ -30347,7 +30343,7 @@ def ask_vision_model(
 
     # Log paths and text, never the large base64 image payload.
     history_messages = [
-        {"role": "system", "content": VISUAL_END_STATE_SYSTEM_PROMPT},
+        {"role": "system", "content": _legacy_visual_end_state_system_prompt()},
         {
             "role": "user",
             "content": (
