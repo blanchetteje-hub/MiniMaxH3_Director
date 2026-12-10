@@ -1,6 +1,0 @@
-=== SYSTEM ===
-
-=== USER ===
-
-
-CORRECTION: The previous response was not usable JSON because it was syntactically invalid JSON. Return exactly one valid JSON object now, with double-quoted keys and strings, no Markdown fences, commentary, or trailing commas.

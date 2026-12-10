@@ -1,6 +1,0 @@
-=== SYSTEM ===
-
-=== USER ===
-
-
-FIX: return only subject, status, and initial_state for this registered Subject. Use unknown and an empty initial_state when the source does not make the status explicit. Prior validation error: {{LAST_ERROR}}

@@ -1,5 +1,0 @@
-=== SYSTEM ===
-
-=== USER ===
-RAW SCENE
-{{RAW_SCENE}}

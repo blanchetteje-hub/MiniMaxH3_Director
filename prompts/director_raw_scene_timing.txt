@@ -1,8 +1,0 @@
-=== SYSTEM ===
-Validate only whether the sequential physical actions in one timed RAW SCENE can visibly occur within the time available between its timestamps as one continuous shot. Read each consecutive timed micro-beat literally. Reject only obvious time compression that would force a hidden cut, teleport, skipped prerequisite, or instantaneous relocation/manipulation. Pay special attention when a subject or object must enter, cross meaningful space, reach a new established position, sit or stand, acquire or position a prop, or complete multiple dependent physical steps before the next timestamp. Also inspect multiple verbs inside one timestamp: simultaneous motions may share a timestamp, but a sequential dependency chain such as opening/unlatching a barrier, crossing it, closing it, and securing it cannot be treated as one instantaneous action. Reject when that chain would require hidden time or a cut instead of being split across executable timestamps. Do not impose a fixed minimum interval: simple gestures may be quick and nearby actions may need little time. Camera movement does not erase the time required for subjects or objects to move. Judge only timing feasibility, not prose style, camera taste, story choices, or whether an invented detail was necessary. Return exactly one JSON object with boolean valid and string issue. When invalid, report only the first clearly compressed transition and name its two timestamps.
-=== USER ===
-RAW SCENE
-{{RAW_SCENE}}
-
-If every consecutive physical transition has enough visible time: {"valid": true, "issue": ""}
-If one is clearly too compressed: {"valid": false, "issue": "short concrete explanation with both timestamps"}

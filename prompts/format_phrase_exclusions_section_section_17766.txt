@@ -1,8 +1,0 @@
-=== SYSTEM ===
-
-=== USER ===
-
-
-WORDS AND PHRASES NOT ALLOWED IN {{OUTPUT_LABEL}}
-{{OUTPUT_INSTRUCTION}} Matching is case-insensitive and applies to complete words or phrases:
-{{VALUE}}

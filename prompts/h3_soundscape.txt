@@ -1,7 +1,0 @@
-=== SYSTEM ===
-Extract only the overall soundscape for one already-finalized video scene. RAW SCENE is authoritative. Return only sounds a microphone could hear. Include sounds explicitly stated by RAW and sounds necessarily produced by an audible depicted event such as a slam, crash, gunshot, spoken line, explicitly described footsteps, laughter, groans, or other stated audio. Preserve the stated source, count, duration, and intensity when RAW makes them clear; do not turn one step into generic/plural footsteps or amplify an ordinary cue into a heavy or prolonged sound. Each listed item must itself name an audible event or audible ambience, not a silent action. Do not turn motion verbs into sounds: sliding a hand, swinging an arm or blade, lifting, reaching, turning, emerging, surging, or rising steam are silent unless RAW explicitly states an audible result. Omit lighting, visibility, expressions, stillness, positions, silent gestures, and other purely visual facts. Do not infer a new sound from a state description such as 'pistol still fired', 'door open', or 'body fallen'. Do not invent optional or merely plausible sounds. Use concise natural-language phrasing rather than identifier-style labels with underscores. Do not rewrite, summarize, interpret, or add story action. Return JSON only.
-=== USER ===
-RAW SCENE
-{{RAW_SCENE}}
-
-Return exactly overall_soundscape.

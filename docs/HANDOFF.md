@@ -1,5 +1,9 @@
 # MiniMax H3 — Development Handoff
 
+## 2026-12-10 — Prompt cleanup
+
+- Official pipeline uses six external prompt files: P1 story_expansion, P2 story_to_beats, P4 character_initialization, P5 environment_architect, D1 director_h3, D3 director_h3_validation. All other prompt files removed; surviving content unchanged. G1 reference prompts remain deterministic Python strings, not LLM calls. Seven obsolete eager prompt loads in minimax.py converted to lazy legacy getters so importing shared runtime no longer requires deleted prompt files. Legacy-only code/tests referring to removed files are intentionally unsupported pending runtime cleanup. Static review only; local import and official pipeline smoke test pending.
+
 ## 2026-12-10 — Official pipeline cutover
 
 - User confirmed the corrected six-beat combined render is comparable to the previous run. Normal `python minimax.py 8 6 --new` now uses `pipeline.py`, with P1/P2, P4/P5, D1/D3, G1–G5 in order. Outputs are isolated under `data/runs`; rerun without --new for input-derived reuse or use --run with the printed directory and matching inputs. No old orchestration fallback. Existing beats and prompt-only modes remain available; legacy repair, refresh, saved legacy prompt packages and GUI integration are not yet migrated. No fresh story-to-video acceptance performed in this session.

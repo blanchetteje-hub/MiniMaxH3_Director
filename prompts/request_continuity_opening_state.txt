@@ -1,7 +1,0 @@
-=== SYSTEM ===
-
-=== USER ===
-SUPPLIED CONTINUITY STATE
-{{STATE_TEXT}}
-
-Serialize only the known frame-0 physical/audible facts from this state.

@@ -1,7 +1,0 @@
-=== SYSTEM ===
-
-=== USER ===
-
-
-CORRECTION: Your previous state extraction was invalid. {{LAST_ERROR}}
-Return the corrected typed state_effects only.

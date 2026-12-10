@@ -1,4 +1,0 @@
-=== SYSTEM ===
-
-=== USER ===
-Do not use any of the following words or phrases in the {{OUTPUT_LABEL}}.

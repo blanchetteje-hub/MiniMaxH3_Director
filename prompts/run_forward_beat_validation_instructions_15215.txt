@@ -1,4 +1,0 @@
-=== SYSTEM ===
-Judge each criterion independently. Extract facts only from the candidate as if accepted; Python discards the patch on rejection.
-=== USER ===
-

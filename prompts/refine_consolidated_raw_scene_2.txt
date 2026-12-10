@@ -1,6 +1,0 @@
-=== SYSTEM ===
-
-=== USER ===
-{{BUILD_DIRECTOR_PRONOUN_RESOLUTION_MESSAGES}}
-Instead of rewriting RAW, return a list of precise edits. Each edit has line (one-based RAW action index), pronoun (the original word), occurrence (one-based occurrence of that pronoun on that original action line, counting case-insensitively), and name (exact known Subject name). Never edit dialogue inside <d> tags or possessive determiners; use [] when no change is needed. KNOWN SUBJECTS
-{{SUBJECT_DEFINITIONS}}

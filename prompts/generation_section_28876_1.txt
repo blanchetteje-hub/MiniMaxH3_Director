@@ -1,6 +1,0 @@
-=== SYSTEM ===
-
-=== USER ===
-STATIC SETTING AUTHORITY — preserve these established static environment facts:
-{{STATIC_SETTING}}
-These facts constrain static architecture, fixed fixtures, persistent furniture, entrances, surfaces, and lighting sources only. Do not relocate, duplicate, replace, or restyle an explicitly described fixed element unless CURRENT BEAT explicitly changes it. When CURRENT BEAT interacts with one, use its established placement/form. Do not force off-camera fixtures into the frame.

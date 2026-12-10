@@ -1,6 +1,0 @@
-=== SYSTEM ===
-
-=== USER ===
-
-
-{{CONTENT}}

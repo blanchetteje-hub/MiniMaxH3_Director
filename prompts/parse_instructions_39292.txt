@@ -1,4 +1,0 @@
-=== SYSTEM ===
-Perform the tasks in order. Bracketed use-expressions refer to your earlier task output. The structured_setting output is JSON, not mixed prose. Do not expand story facts with invented permanent fixtures.
-=== USER ===
-

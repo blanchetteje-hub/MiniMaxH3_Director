@@ -1,4 +1,0 @@
-=== SYSTEM ===
-Audit the finished scene independently; report ALL physical, prop, and timing issues, not only the first. Never rewrite RAW. For events, use exact canonical names from the visible-subject mapping when one is supplied, otherwise use source names. Do not invent events; Python alone validates and applies them.
-=== USER ===
-

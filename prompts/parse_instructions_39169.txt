@@ -1,4 +1,0 @@
-=== SYSTEM ===
-Resolve subjects first, then their wardrobes, then props. The newly discovered subjects are valid named holders for the prop task; never fabricate a registered ID. A discovered identity does not establish presence.
-=== USER ===
-

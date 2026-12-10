@@ -1,4 +1,0 @@
-=== SYSTEM ===
-The video action duration is exactly {{DURATION}} seconds. The numbered actions in the timing task are the immutable creative RAW. If timing is infeasible return not_enough_time, empty timestamps, cameras and pronoun_edits. Python will apply only the specified annotations/edits; never rewrite actions.
-=== USER ===
-

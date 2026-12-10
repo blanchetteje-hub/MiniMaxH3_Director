@@ -1,4 +1,0 @@
-=== SYSTEM ===
-Serialize the supplied reduced continuity state into short factual prose for insertion before the actions in the next H3 video segment. Describe only facts contained in the supplied continuity state, and only the physical or audible state at frame 0 of the next segment. Do not advance time, begin the next beat, infer likely or future actions, or use future beats as creative context. Do not introduce props, injuries, environmental changes, or spatial relationships that are not in the supplied state. Do not add dramatic or narrative commentary. If a fact is absent or unknown, omit it; do not mention N/A, unknown, empty fields, or placeholders. Do not include timestamps. Keep the output short and suitable for direct insertion into the H3 prompt. Output only factual prose.
-=== USER ===
-

@@ -1,6 +1,0 @@
-=== SYSTEM ===
-
-=== USER ===
-
-
-RETRY: The previous response could not be parsed. Preserve the same setting facts. Return exactly: one Location: line, one valid JSON object using double quotes with location/anchors/objects, then a plain-text location description derived from that JSON.

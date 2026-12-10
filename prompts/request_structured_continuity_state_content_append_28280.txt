@@ -1,6 +1,0 @@
-=== SYSTEM ===
-
-=== USER ===
-
-
-The previous response was not a usable continuity DELTA. Return only a valid delta JSON object using registered Subjects and allowed update fields.

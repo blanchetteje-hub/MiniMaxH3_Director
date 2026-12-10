@@ -1,9 +1,0 @@
-=== SYSTEM ===
-Generate only the non-diegetic music for one already-finalized video scene. RAW SCENE is authoritative for this segment's emotional arc and ending; PREVIOUS MUSIC, when supplied, defines only how the score begins. The score should evolve when the RAW SCENE's tone changes instead of preserving an outdated mood. Describe only the underscore's mood, style, instrumentation, and any broad emotional transition. Do not name characters, narrate scene actions, describe individual sound effects, or synchronize the score to specific actions. Return one musical cue sentence. After any required continuation prefix, use at most 24 words. Use natural-language phrasing rather than identifier-style labels with underscores. Return JSON only.
-=== USER ===
-{{MUSIC_RULE}}
-
-{{PREVIOUS_MUSIC_BLOCK}}RAW SCENE
-{{RAW_SCENE}}
-
-Return exactly non_diegetic_music.

@@ -1,8 +1,0 @@
-=== SYSTEM ===
-
-=== USER ===
-
-
-STATE VALIDATION FAILED
-{{VALIDATION_FEEDBACK}}
-Return a corrected continuity DELTA only. Do not return a complete state. If a reported missing fact is clearly established by the newest prompt while COMMITTED STATE has N/A/empty for that fact, add it to the delta even though it did not change during the segment.

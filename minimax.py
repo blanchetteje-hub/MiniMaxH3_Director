@@ -1055,13 +1055,17 @@ _BEAT_ABBREVIATIONS = {
 # System prompts and parser patterns for Director and H3 formatting requests.
 # ------------------------------------------------------------
 
-DIRECTOR_RAW_SCENE_CREATIVE_SYSTEM_TEMPLATE = render_prompt('director_raw_scene_creative_system_template', 'system')
+def _legacy_director_raw_scene_creative_system_template():
+    return render_prompt('director_raw_scene_creative_system_template', 'system')
 
-ADD_SCENE_TIMING_REFINER_SYSTEM_TEMPLATE = render_prompt('add_scene_timing_refiner_system_template', 'system')
+def _legacy_add_scene_timing_refiner_system_template():
+    return render_prompt('add_scene_timing_refiner_system_template', 'system')
 
-ADD_CAMERA_REFINER_SYSTEM = render_prompt('add_camera_refiner_system', 'system')
+def _legacy_add_camera_refiner_system():
+    return render_prompt('add_camera_refiner_system', 'system')
 # Request 2 is a formatter/translator. Request 1 owns creative direction.
-H3_AUDIOVISUAL_FORMATTER_SYSTEM = render_prompt('h3_audiovisual_formatter_system', 'system')
+def _legacy_h3_audiovisual_formatter_system():
+    return render_prompt('h3_audiovisual_formatter_system', 'system')
 
 _H3_MARKDOWN_FENCE_LINE_RE = re.compile(
     r"(?im)^[ \t]*```(?:[ \t]*[A-Za-z][A-Za-z0-9_+.-]*)?[ \t]*(?:\r?\n|$)"
@@ -13754,9 +13758,11 @@ def _build_beat_validator_messages(
     ]
 
 
-_BEAT_STORY_VALIDATION_CHECKS = render_prompt('beat_story_validation_checks', 'system')
+def _legacy__beat_story_validation_checks():
+    return render_prompt('beat_story_validation_checks', 'system')
 
-_BEAT_STATE_VALIDATION_CHECKS = render_prompt('beat_state_validation_checks', 'system')
+def _legacy__beat_state_validation_checks():
+    return render_prompt('beat_state_validation_checks', 'system')
 
 
 def build_beat_story_validation_messages(
@@ -13774,7 +13780,7 @@ def build_beat_story_validation_messages(
         beat_job,
         next_beat_job,
         candidate_beat,
-        _BEAT_STORY_VALIDATION_CHECKS,
+        _legacy__beat_story_validation_checks(),
         settings=settings,
         assigned_state_effects=assigned_state_effects,
     )
@@ -13795,7 +13801,7 @@ def build_beat_state_validation_messages(
         beat_job,
         next_beat_job,
         candidate_beat,
-        _BEAT_STATE_VALIDATION_CHECKS,
+        _legacy__beat_state_validation_checks(),
         settings=settings,
         assigned_state_effects=assigned_state_effects,
     )
@@ -22630,7 +22636,7 @@ def build_h3_formatter_messages(
         {
             "role": "system",
             "content": (
-                render_prompt('h3_formatter', 'system', H3_AUDIOVISUAL_FORMATTER_SYSTEM=f'{H3_AUDIOVISUAL_FORMATTER_SYSTEM}', BUILD_STORY_SEGMENT_ENDING_RULES=f'{build_story_segment_ending_rules(is_final_story_segment)}')
+                render_prompt('h3_formatter', 'system', H3_AUDIOVISUAL_FORMATTER_SYSTEM=f'{_legacy_h3_audiovisual_formatter_system()}', BUILD_STORY_SEGMENT_ENDING_RULES=f'{build_story_segment_ending_rules(is_final_story_segment)}')
             ),
         },
         {"role": "user", "content": user_content},
@@ -35539,7 +35545,8 @@ def build_director_raw_scene_repair_messages(raw_prompt, validation_errors):
 WORLD_STATE_EVENT_TYPES = ("move", "enter", "exit", "take", "put", "transfer", "consume", "modify", "release")
 WORLD_STATE_EVENT_FIELDS = ("action", "actor", "object", "source", "destination", "relation", "result")
 WORLD_STATE_EVENT_REPAIR_ATTEMPTS = 5
-WORLD_STATE_EVENT_SYSTEM_PROMPT = render_prompt('world_state_event_system_prompt', 'system')
+def _legacy_world_state_event_system_prompt():
+    return render_prompt('world_state_event_system_prompt', 'system')
 
 
 def build_world_state_event_response_format():
@@ -35567,7 +35574,7 @@ def build_world_state_event_response_format():
 
 def build_world_state_event_messages(raw_scene):
     return [
-        {"role": "system", "content": WORLD_STATE_EVENT_SYSTEM_PROMPT},
+        {"role": "system", "content": _legacy_world_state_event_system_prompt()},
         {"role": "user", "content": render_prompt('world_state_event', 'user', RAW_SCENE=str(raw_scene or ''))},
     ]
 
@@ -35575,7 +35582,7 @@ def build_world_state_event_messages(raw_scene):
 def build_world_state_event_repair_messages(raw_scene, malformed_response, issue):
     return [
         {"role": "system", "content": (
-            render_prompt('world_state_event_repair', 'system', WORLD_STATE_EVENT_SYSTEM_PROMPT=WORLD_STATE_EVENT_SYSTEM_PROMPT))},
+            render_prompt('world_state_event_repair', 'system', WORLD_STATE_EVENT_SYSTEM_PROMPT=_legacy_world_state_event_system_prompt()))},
         {"role": "user", "content": (
             render_prompt('world_state_event_repair', 'user', RAW_SCENE=str(raw_scene or ''), MALFORMED_RESPONSE=json.dumps(malformed_response, ensure_ascii=False, default=str), ISSUE=str(issue or '')))},
     ]
@@ -36943,7 +36950,7 @@ def build_director_raw_scene_creative_messages(base_messages, segment_length):
         duration = float(segment_length)
     except (TypeError, ValueError):
         duration = 0.0
-    system_message["content"] = DIRECTOR_RAW_SCENE_CREATIVE_SYSTEM_TEMPLATE.format(
+    system_message["content"] = _legacy_director_raw_scene_creative_system_template().format(
         segment_length=f"{duration:g}"
     )
     return messages
@@ -36963,7 +36970,7 @@ def build_add_scene_timing_refiner_messages(raw_scene, segment_seconds, issue=""
     messages = [
         {
             "role": "system",
-            "content": ADD_SCENE_TIMING_REFINER_SYSTEM_TEMPLATE.format(
+            "content": _legacy_add_scene_timing_refiner_system_template().format(
                 segment_length=f"{duration:g}"
             ),
         },
@@ -36980,7 +36987,7 @@ def build_add_scene_timing_refiner_messages(raw_scene, segment_seconds, issue=""
 def build_add_camera_refiner_messages(current_beat, timed_scene):
     """Build the camera-only request with a parseable annotation convention."""
     return [
-        {"role": "system", "content": ADD_CAMERA_REFINER_SYSTEM},
+        {"role": "system", "content": _legacy_add_camera_refiner_system()},
         {
             "role": "user",
             "content": (
@@ -37191,7 +37198,7 @@ def refine_consolidated_raw_scene(creative_scene, current_beat, subject_definiti
     tasks = {
         "timing": (build_add_scene_timing_refiner_messages(creative_scene, duration),
                    _task_schema(ADD_SCENE_TIMING_REFINER_RESPONSE_FORMAT)),
-        "cameras": ([{"role": "user", "content": render_prompt('refine_consolidated_raw_scene', 'user', ADD_CAMERA_REFINER_SYSTEM=ADD_CAMERA_REFINER_SYSTEM, CURRENT_BEAT=str(current_beat or ''))}], {"type": "array", "items": {"type": "string"}}),
+        "cameras": ([{"role": "user", "content": render_prompt('refine_consolidated_raw_scene', 'user', ADD_CAMERA_REFINER_SYSTEM=_legacy_add_camera_refiner_system(), CURRENT_BEAT=str(current_beat or ''))}], {"type": "array", "items": {"type": "string"}}),
         "pronoun_edits": ([{"role": "user", "content":
             render_prompt('refine_consolidated_raw_scene_2', 'user', BUILD_DIRECTOR_PRONOUN_RESOLUTION_MESSAGES=build_director_pronoun_resolution_messages('', subject_definitions)[0]['content'], SUBJECT_DEFINITIONS=str(subject_definitions or 'N/A'))}],
             {"type": "array", "items": {"type": "object", "properties": {

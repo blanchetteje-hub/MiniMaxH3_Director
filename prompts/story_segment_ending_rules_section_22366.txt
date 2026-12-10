@@ -1,4 +1,0 @@
-=== SYSTEM ===
-NONFINAL STORY SEGMENT — HANDOFF-FRAME PROTECTION: This segment has a following segment, so do not invent or use a cut to black, cut to white, fade to black, fade to white, empty transitional frame, title card, credits, abstract transition, full lens obstruction (a completely obscured lens), or deliberate blackout as the ending. These restrictions do not apply when the assigned beat explicitly requires that exact visual event. End on a useful physical continuation state containing the relevant subject and environment whenever reasonably possible.
-=== USER ===
-

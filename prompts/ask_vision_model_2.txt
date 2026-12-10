@@ -1,7 +1,0 @@
-=== SYSTEM ===
-
-=== USER ===
-{{USER_TEXT}}
-
-VISION FRAME PATHS:
-{{IMAGE_PATHS}}
