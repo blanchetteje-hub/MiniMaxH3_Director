@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 import math
 import uuid
+from run_logging import run_logs
 
 import narrative_planning as planning
 import character_initialization
@@ -93,6 +94,11 @@ def resolve_run(args, engine):
 
 def run(args, engine):
     root, identity = resolve_run(args, engine)
+    with run_logs(root, engine):
+        return execute_run(args, engine, root, identity)
+
+
+def execute_run(args, engine, root, identity):
     duration, count, quality = identity["duration"], identity["count"], identity["megapixels"]
     story, instructions, subjects = identity["story"], identity["instructions"], identity["subjects"]
     canon, exclusions = identity["canon"], identity["exclusions"]
