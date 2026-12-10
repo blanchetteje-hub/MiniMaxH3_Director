@@ -134,7 +134,16 @@ def execute(reference_plan, directory, backend):
         # Backend writes a temporary output; only verified media becomes accepted.
         with tempfile.TemporaryDirectory(dir=directory) as temp:
             candidate = Path(temp) / ("reference" + suffix)
-            backend.render(job, candidate)
+            if job["kind"] == "character" and job["identity_sources"]:
+                source = job["identity_sources"][0]
+                if file_digest(source["path"]) != source["sha256"]:
+                    raise ValueError("Authored identity source changed")
+                # Keep authored pixels; encode as PNG for the existing asset contract.
+                from PIL import Image
+                with Image.open(source["path"]) as image:
+                    image.save(candidate, format="PNG")
+            else:
+                backend.render(job, candidate)
             backend.verify(job, candidate)
             checksum = file_digest(candidate)
             os.replace(candidate, destination)
