@@ -27,7 +27,8 @@ Return JSON only, with exactly these eight keys per character. Use actual values
       "status": "present",
       "initial_state": "string",
       "reason": "string"
-    }
+    },
+    ...
   ]
 }
 Return {"characters": []} only if there are no characters or authored Subjects.
