@@ -56,3 +56,49 @@ class StitchingTests(unittest.TestCase):
             with patch("rendering.stitching.probe", side_effect=[meta, meta, {**meta, "duration":16}]), patch("rendering.stitching.subprocess.run", side_effect=ffmpeg):
                 result = assemble(clips, directory / "final.mp4")
             self.assertEqual(result["planned_duration"], 16)
+
+
+    def test_real_ffmpeg_six_segments(self):
+        import shutil
+        import subprocess
+        from rendering.stitching import probe
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("FFmpeg and ffprobe required")
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            jobs, results = [], []
+            colors = ["red", "green", "blue", "yellow", "magenta", "cyan"]
+            for n, color in enumerate(colors, 1):
+                job = dict(segment=n, predecessor=jobs[-1]["id"] if jobs else None,
+                           conditioning_mode="initial" if n == 1 else "append", duration=1)
+                job = dict(id=digest(job), **job)
+                jobs.append(job)
+                path = directory / f"segment_{n:03d}.mp4"
+                subprocess.run(["ffmpeg", "-v", "error", "-y",
+                    "-f", "lavfi", "-i", f"color={color}:s=128x64:r=24:d=1",
+                    "-f", "lavfi", "-i", f"sine=frequency={200*n}:sample_rate=48000:duration=1",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                    "-shortest", str(path)], check=True)
+                results.append(dict(status="complete", job_id=job["id"], segment=n,
+                                    file=path.name, sha256=file_digest(path)))
+            package = dict(version=1, jobs=jobs)
+            save(directory / "checkpoint.json", dict(version=1, package_sha256=digest(package),
+                 results=results, pending=None))
+            clips = accepted_clips(package, directory)
+            output = directory / "final.mp4"
+            assemble(clips, output)
+            media = probe(output)
+            self.assertAlmostEqual(media["duration"], 6, delta=0.1)
+            self.assertTrue(media["has_audio"])
+            self.assertEqual((media["width"], media["height"]), (128,64))
+            def pixel(path, second):
+                return subprocess.run(["ffmpeg", "-v", "error", "-ss", str(second),
+                    "-i", str(path), "-frames:v", "1", "-vf", "scale=1:1",
+                    "-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
+                    capture_output=True, check=True).stdout
+            for n, (path, _) in enumerate(clips):
+                expected = pixel(path, 0.5)
+                actual = pixel(output, n+0.5)
+                self.assertEqual(len(actual), 3)
+                self.assertLess(sum(abs(a-b) for a,b in zip(expected,actual)), 20)
+                self.assertEqual(file_digest(path), results[n]["sha256"])

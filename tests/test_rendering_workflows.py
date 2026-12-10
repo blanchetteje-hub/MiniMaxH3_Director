@@ -35,3 +35,28 @@ class WorkflowTests(unittest.TestCase):
     def test_missing_reference_rejected(self):
         with self.assertRaises(ValueError):
             bind(PROMPT, {"amy":{"name":"Amy"}}, registry)
+
+
+    def test_both_builders_receive_job_quality(self):
+        from unittest.mock import Mock, patch
+        from rendering.workflows import materialize
+        from rendering.references import digest
+        for mode in ("initial", "append"):
+            with self.subTest(mode=mode):
+                engine = Mock()
+                engine.load_workflow.return_value = {}
+                engine.find_workflow_node.side_effect = [
+                    ("q", {"inputs": {"value": 0.2}}),
+                    ("p", {"inputs": {"text": PROMPT}}),
+                ]
+                job = dict(conditioning_mode=mode, workflow_sha256=digest({}),
+                           location={"path":"location.mp4"}, pictures=[], steps=6,
+                           loras=[], seed=1, segment=1, duration=8,
+                           megapixels=0.2, h3_prompt=PROMPT)
+                job = dict(id=digest(job), **job)
+                with patch("rendering.workflows.verify_asset"):
+                    materialize(job, engine, previous_video="previous.mp4" if mode=="append" else None)
+                if mode == "append":
+                    self.assertEqual(engine.prepare_append_workflow.call_args.kwargs["megapixels"], 0.2)
+                else:
+                    self.assertEqual(engine.prepare_initial_workflow.call_args.args[1], 0.2)

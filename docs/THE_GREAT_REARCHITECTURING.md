@@ -638,4 +638,4 @@ Update this section as decisions are made. A checked architecture principle is n
 - [ ] What explicit local transport retry budget, if any, is justified?
 - [ ] How should completed legacy projects/checkpoints be handled at cutover (support, migrate, or require a new run)?
 
-**Next action (2026-12-10):** G5 implemented; assemble and inspect the completed six-beat 0.2 MP render sequence. Evaluate visual/audio seams before production cutover. P3 and D3 object-continuity reconciliation remain deferred.
+**Next action (2026-12-10):** Run G2 quality and G5 FFmpeg integration regressions, then regenerate six clips at 0.2 MP in fresh directories and assemble through G5. Evaluate visual/audio seams before production cutover. P3 and D3 object-continuity reconciliation remain deferred.

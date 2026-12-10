@@ -32684,6 +32684,7 @@ def _render_segment_with_retries(
                 segment_length=segment_length,
                 location_reference_video_path=location_reference_video_path,
                 character_reference_images=character_reference_images,
+                megapixels=current_megapixels,
             )
 
         try:
@@ -33350,6 +33351,7 @@ def prepare_append_workflow(
     output_prefix=None,
     location_reference_video_path=None,
     character_reference_images=None,
+    *, megapixels=None,
 ):
     if lora_override is not None:
         if loras:
@@ -33397,6 +33399,11 @@ def prepare_append_workflow(
             f"Previous video is missing or empty: {previous_video_path}"
         )
 
+    set_node_input(
+        workflow, QUALITY_NODE_NAME, "value",
+        DEFAULT_GENERATED_PROMPT_MEGAPIXELS if megapixels is None else megapixels,
+        label, "FloatConstant",
+    )
     set_duration_input(workflow, label, h3_guide_render_duration(duration))
     set_node_input(
         workflow, PROMPT_NODE_NAME, "text", h3_prompt,

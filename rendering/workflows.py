@@ -191,7 +191,10 @@ def materialize(job, engine, *, previous_video=None):
         if not previous_video:
             raise ValueError("Append graph requires the actual completed predecessor video")
         graph = engine.prepare_append_workflow(job["duration"], job["h3_prompt"],
-                                               previous_video, job["segment"], **kwargs)
+                                               previous_video, job["segment"], megapixels=job["megapixels"], **kwargs)
+    _, quality = engine.find_workflow_node(graph, engine.QUALITY_NODE_NAME, "G2 graph", "FloatConstant")
+    if quality["inputs"]["value"] != job["megapixels"]:
+        raise ValueError("Workflow Quality differs from RenderJob megapixels")
     _, node = engine.find_workflow_node(graph, engine.PROMPT_NODE_NAME, "G2 graph", "DPRandomGenerator")
     if node["inputs"]["text"] != job["h3_prompt"]:
         raise ValueError("Workflow builder unexpectedly modified the accepted bound prompt")

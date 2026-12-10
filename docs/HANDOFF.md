@@ -1,5 +1,10 @@
 # MiniMax H3 — Development Handoff
 
+## 2026-12-10 — Resolution contract and G5 integration test
+
+- Both workflow templates use the same 16:9 ResolutionSelector with multiple 64; append previously retained its template Quality=0.3 rather than the requested 0.2. Append builder now accepts the requested quality, G2 forwards and verifies it, and the legacy caller forwards its existing requested quality too. No resizing in G5. Rebuild G2 and render into fresh G4 directories because previous media and graph checkpoints are not compatible with this correction.
+- Added a real FFmpeg six-clip integration test with distinct colors and audio, verifying order, duration, audio presence and source hashes. Run `python -m unittest discover -s tests -p 'test_rendering_stitching.py'` and `python -m unittest discover -s tests -p 'test_rendering_workflows.py'`. Local GPU acceptance still pending.
+
 ## 2026-12-10 — G5 final assembly
 
 - First story render user review: excellent character consistency, exact beat adherence, technical details good; unusual pitcher shape and physically implausible simultaneous pouring into two cups. D1/D3 physical feasibility and prop appearance remain deferred pending broader evidence. User requests full six-beat append test at 0.2 MP, six steps.
