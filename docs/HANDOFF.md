@@ -1,5 +1,12 @@
 # MiniMax H3 — Development Handoff
 
+## 2026-12-10 — G3/G4 single-job execution and durable sequence
+
+- User reported G2 assembled all six tavern render jobs and the first graph successfully, with per-beat character bindings and location Video 1. Append graph materialization and video quality remained untested.
+- G3 `rendering/renderer.py` owns graph preparation delegation, one queue submission, history collection, existing native Guide media overlap removal, output copying and media probing. It does not alter D1 timestamps, request LLMs or perform cinematic repairs. G4 `rendering/sequence.py` owns the immutable job-chain validation, pending submission journal, completed media hashes and checkpoint advancement. The previous committed delivered clip is the next append input. Original ComfyUI outputs are retained.
+- Run `python -m rendering.sequence --limit 1` for the first story render, then `python -m rendering.sequence` for the full sequence. Defaults consume `data/render_jobs/jobs.json` and write `data/render_sequence/checkpoint.json`, segment workflow JSON and segment MP4 files. A known pending prompt ID resumes history collection instead of submitting again; an ambiguous submission stops explicitly, and requires inspection of ComfyUI before recovery. No automatic rerender on failure. G5 stitching is not included yet.
+- Mock sequence tests added; not executed in this connector session. Live G3/G4 acceptance pending. Actual media quality, audio continuity, native overlap behavior and durations need inspection on local hardware.
+
 ## 2026-12-10 — G2 render job assembly
 
 - User reported G1 completed eight assets in `data/render_references/manifest.json` after supplying `--image1 amy.webp`; live execution passed, asset appearance not reviewed.
