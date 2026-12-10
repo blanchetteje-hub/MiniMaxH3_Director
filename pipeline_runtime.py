@@ -1,0 +1,61 @@
+"""Run-level provider and GPU coordination; stage contracts stay unchanged."""
+from contextlib import nullcontext
+import os
+from urllib.parse import urlsplit
+import requests
+
+
+class PipelineRuntime:
+    def __init__(self, engine, config):
+        self.engine = engine
+        self.provider = config.get("provider", "remote")
+        self.manager = None
+        if config.get("enabled"):
+            from ai_runtime import AIRuntime
+            options = dict(config)
+            options.pop("enabled")
+            options.setdefault("remote_url", engine.LLM_HOST_URL + "/v1/chat/completions")
+            options.setdefault("comfy_url", engine.COMFY_URL)
+            for key in ("local_model", "strata_preset", "comfy_start", "comfy_stop"):
+                value = os.environ.get("MINIMAX_" + key.upper())
+                if value:
+                    options[key] = value
+            self.manager = AIRuntime(**options)
+        elif self.provider == "local":
+            raise ValueError("Local mode requires enabled AI runtime configuration")
+        if self.provider not in ("remote", "local"):
+            raise ValueError("Pipeline provider must be remote or local")
+
+    @property
+    def parallel(self):
+        return self.provider == "remote" and urlsplit(self.engine.LLM_HOST_URL).hostname not in ("localhost", "127.0.0.1", "::1")
+
+    def comfy_session(self):
+        return self.manager.comfy_session() if self.manager else nullcontext()
+
+    def post(self, url, *, json, timeout):
+        """Fail over transport errors only. Preserve the complete HTTP response."""
+        if self.manager is None:
+            response = requests.post(url, json=json, timeout=timeout)
+            self.engine.raise_for_llm_host_status(response)
+            return response
+        manager = self.manager
+        if self.provider == "remote":
+            try:
+                payload = dict(json)
+                if manager.remote_model:
+                    payload["model"] = manager.remote_model
+                headers = {"Authorization": "Bearer " + manager.remote_key} if manager.remote_key else {}
+                response = requests.post(manager.remote_url, json=payload, timeout=timeout, headers=headers)
+                self.engine.raise_for_llm_host_status(response)
+                return response
+            except (requests.ConnectionError, requests.Timeout, requests.HTTPError) as error:
+                if isinstance(error, requests.HTTPError) and error.response is not None and error.response.status_code < 500 and error.response.status_code not in (408, 429):
+                    raise
+                self.engine.console_log(f"Remote inference unavailable; waiting for local GPU: {error}", flush=True)
+        with manager.local_session():
+            payload = {**json, "model": manager.local_model}
+            headers = {"Authorization": "Bearer " + manager.local_key} if manager.local_key else {}
+            response = requests.post(manager.local_url, json=payload, timeout=timeout, headers=headers)
+            self.engine.raise_for_llm_host_status(response)
+            return response
