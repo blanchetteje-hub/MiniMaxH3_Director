@@ -1,7 +1,6 @@
 """P5: one environment map, one inference, deterministic reference description."""
 import hashlib
 import json
-import re
 from pathlib import Path
 
 from narrative_planning import PlanningError, _atomic_text, _unique_object
@@ -9,7 +8,7 @@ from prompt_loader import render_prompt
 from world_state import CAPABILITY_FIELDS, empty_world_state, seed_canonical_static_location_state
 
 PURPOSE = "environment_architect"
-VERSION = 4
+VERSION = 5
 _KINDS = {
     "fixture": ("anchors", "fixture", "fixed"),
     "fixed_support": ("anchors", "fixture_support", "fixed"),
@@ -18,8 +17,7 @@ _KINDS = {
 }
 _KIND_FROM_STATE = {v: k for k, v in _KINDS.items()}
 _LOCATION_KEYS = {"name", "appearance", "dimensions", "circulation"}
-_ITEM_KEYS = {"name", "type", "position", "dimensions", "appearance", "kind"}
-_DIMENSION = re.compile(r"\d+(?:\.\d+)?\s*(?:mm|cm|m|km|ft|in|yd|mi|millimet(?:er|re)s?|centimet(?:er|re)s?|met(?:er|re)s?|kilomet(?:er|re)s?|feet|foot|inches|inch|yards?|miles?)\b", re.I)
+_ITEM_KEYS = {"name", "description", "kind"}
 _PLACEHOLDERS = {"unknown", "n/a", "none", "unspecified", "null", "tbd"}
 
 
@@ -48,13 +46,6 @@ def _text(value, label):
     return value
 
 
-def _dimensions(value, label):
-    value = _text(value, label)
-    if not _DIMENSION.search(value):
-        raise ValueError(f"{label} must include a numerical measurement with units")
-    return value
-
-
 def describe_location(state):
     """H3 and the Director receive the same human-readable spatial facts."""
     loc = state["location"]
@@ -63,10 +54,7 @@ def describe_location(state):
         if entries:
             lines.append(label + ":")
             for item in entries:
-                lines.append(
-                    f"- {item['name']}: {item['appearance'].rstrip('.')}; "
-                    f"{item['dimensions'].rstrip('.')}; {item['position'].rstrip('.')}."
-                )
+                lines.append(f"- {item['name']}: {item['description'].rstrip('.')}.")
     lines.append("Access and walking routes: " + loc["circulation"].rstrip(".") + ".")
     return "\n".join(lines)
 
@@ -108,7 +96,6 @@ def parse_result(raw, *, saved=False):
         raise ValueError(f"Expected exactly {sorted(required)}")
     overall = _text(raw["overall_location"], "overall_location")
     loc = {key: _text(raw[key], f"location.{key}") for key in ("name", "appearance", "dimensions", "circulation")}
-    loc["dimensions"] = _dimensions(raw["dimensions"], "location.dimensions")
     result = {"location": loc, "anchors": [], "objects": []}
     if not isinstance(raw["items"], list):
         raise ValueError("items must be an array")
@@ -116,9 +103,7 @@ def parse_result(raw, *, saved=False):
     for item in raw["items"]:
         if not isinstance(item, dict) or not _ITEM_KEYS <= set(item) or set(item) - _ITEM_KEYS - {"capabilities"}:
             raise ValueError(f"Item requires {sorted(_ITEM_KEYS)} and optional capabilities")
-        row = {key: _text(item[key], f"item.{key}") for key in (
-            "name", "type", "position", "dimensions", "appearance")}
-        row["dimensions"] = _dimensions(row["dimensions"], f"{row['name']}.dimensions")
+        row = {key: _text(item[key], f"item.{key}") for key in ("name", "description")}
         name_key = row["name"].casefold()
         if name_key in names:
             raise ValueError(f"Duplicate mapped item: {row['name']}")

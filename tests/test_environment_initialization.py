@@ -20,8 +20,8 @@ BEATS = ["Amy lines up mugs behind the bar.", "A faun enters; Amy pours a drink.
 
 def fixture():
     def item(name, kind, dimensions, pos, appearance, role, **extra):
-        return {"name": name, "type": kind, "dimensions": dimensions, "position": pos,
-                "appearance": appearance, "kind": role, **extra}
+        return {"name": name, "description": f"{appearance}; {dimensions}; {pos}",
+                "kind": role, **extra}
     return {
         "overall_location": "Medieval fantasy tavern",
         "name": "Medieval fantasy tavern interior",
@@ -80,7 +80,7 @@ class EnvironmentInitializationTests(unittest.TestCase):
         self.assertIn("10 m east-west", reference)
         self.assertIn("north side", reference)
         self.assertIn("west wall", reference)
-        self.assertIn("1.2 m from north wall", positions["bar"])
+        self.assertEqual(positions["bar"], fixture()["items"][1]["description"])
         self.assertNotIn("Amy", reference)
         first, location_id = seed_canonical_static_location_state(empty_world_state(), result["location_state"])
         second, second_id = seed_canonical_static_location_state(empty_world_state(), result["location_state"])
@@ -118,17 +118,17 @@ class EnvironmentInitializationTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), original)
 
     def test_invalid_map_and_duplicate_keys_rejected(self):
-        for change in ("duplicate", "missing_dimensions", "vague_dimensions", "unsupported_kind", "bad_capability", "missing_position"):
+        for change in ("duplicate", "missing_description", "empty_description", "unsupported_kind", "bad_capability", "extra_field"):
             value = fixture()
             items = value["items"]
             if change == "duplicate":
                 items.append(copy.deepcopy(items[0]))
-            elif change == "missing_dimensions":
-                del items[0]["dimensions"]
-            elif change == "vague_dimensions":
-                items[0]["dimensions"] = "fairly large"
-            elif change == "missing_position":
-                del items[0]["position"]
+            elif change == "missing_description":
+                del items[0]["description"]
+            elif change == "empty_description":
+                items[0]["description"] = ""
+            elif change == "extra_field":
+                items[0]["position"] = "west wall"
             elif change == "unsupported_kind":
                 items[0]["kind"] = "chair"
             else:
@@ -150,7 +150,19 @@ class EnvironmentInitializationTests(unittest.TestCase):
         self.assertEqual(state["location"]["dimensions"], "10 m east-west, 7 m north-south, 3 m high")
         self.assertNotIn("bounds", json.dumps(state))
         self.assertNotIn("walkways", state)
-        self.assertEqual(state["anchors"][1]["position"], fixture()["items"][1]["position"])
+        self.assertEqual(state["anchors"][1]["description"], fixture()["items"][1]["description"])
+        self.assertEqual(env.parse_result({k: result[k] for k in ("overall_location", "location_state")}, saved=True), result)
+
+    def test_natural_language_scale_and_position_need_no_measurements(self):
+        raw = {"overall_location": "cottage", "name": "Kitchen",
+               "appearance": "Stone walls and morning sunlight", "dimensions": "Small rectangular room",
+               "circulation": "Clear path from the door to the table",
+               "items": [{"name": "Table", "description": "Waist-high oak table beside the window, accessible from both ends",
+                          "kind": "movable_support"}]}
+        result = env.parse_result(raw)
+        self.assertIn(raw["items"][0]["description"], result["setting_description"])
+        self.assertEqual(minimax._director_static_position_map(result["location_state"])["table"],
+                         raw["items"][0]["description"])
         self.assertEqual(env.parse_result({k: result[k] for k in ("overall_location", "location_state")}, saved=True), result)
 
     def test_open_space_without_furniture_is_valid(self):

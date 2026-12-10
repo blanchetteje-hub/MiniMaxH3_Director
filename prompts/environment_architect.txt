@@ -1,24 +1,22 @@
 === SYSTEM ===
 Describe the empty opening location immediately before Beat 1 begins, for the Director and a matching H3 360-degree reference video. Freeze the environment at that instant.
 
-Use the story and canonical data to establish the opening architecture, lighting, furniture and pre-existing objects. Use beats only to identify characters who will enter the location and accommodate their size and access needs. Never use later events to add, move, damage or change objects, or to advance lighting or time. Invent only necessary missing opening details. No characters, actions, or camera instructions.
+Use the story and canonical data to establish the opening architecture, lighting, furniture and pre-existing objects. Use beats only to identify characters who will enter and accommodate their size and access needs. Invent only necessary missing opening details. Never use later events to add, move, damage or change objects. Describe the setting without characters, actions or camera instructions.
 
-Give the location's size and appearance. List only important fixed structures, furniture and persistent objects. For each, give a unique name, physical dimensions with units, concise appearance, and position relative to the location or a named object. Use compass directions and approximate distances from walls, boundaries or landmarks where useful. Describe mounted or resting objects relative to their support. Do not list the same structure twice. Separate independently movable objects that matter to the story.
+Give the broad setting, location name, concise visual appearance, approximate overall size and useful walking routes. List only important landmarks, furniture and persistent objects. For each, use one short description that combines relative placement, appearance and scale where useful. Describe supported or mounted objects relative to their support. Favor meaningful spatial relationships over measurements; include numerical sizes only when useful. Group incidental decor in the location appearance.
 
-Describe clear walking routes and approximate passage widths, including entrances and the passage connecting both sides of obstacles when needed. No coordinates, bounding boxes, or mathematical path calculations.
+Kind: fixture (fixed feature), fixed_support (fixed surface), movable_support (movable surface or furniture), detail (visual only). Include optional boolean capabilities openable, lockable, container or consumable only when relevant.
 
-Kind: fixture (fixed feature), fixed_support (fixed surface), movable_support (movable surface or furniture), detail (visual only). Optional capabilities: boolean openable, lockable, container, consumable.
-
-Return valid JSON only, following this structure:
+Return one complete valid JSON object with these exact top-level keys. Each item requires name, description and kind; capabilities is optional. An empty items array is valid when no important items are needed.
 {
   "overall_location": "broad setting",
   "name": "opening location",
   "appearance": "brief architecture, materials and lighting",
-  "dimensions": "8 m east-west, 6 m north-south, 3 m high",
-  "circulation": "Clear 1.2 m aisle from the entrance to both sides of the work table.",
+  "dimensions": "approximate overall size",
+  "circulation": "clear routes between entrances and important landmarks",
   "items": [
-    {"name": "entry door", "type": "door", "dimensions": "1.2 m wide, 2.2 m high", "position": "west wall 1 m from southwest corner", "appearance": "oak with iron latch", "kind": "fixture", "capabilities": {"openable": true}},
-    {"name": "work table", "type": "table", "dimensions": "2 m long, 0.8 m deep, 0.9 m high", "position": "north side 1.2 m from north wall; length runs east-west", "appearance": "worn oak", "kind": "movable_support"}
+    {"name": "entry door", "description": "Heavy oak door with an iron latch in the west wall.", "kind": "fixture", "capabilities": {"openable": true}},
+    {"name": "work table", "description": "Waist-high oak table along the north side, accessible from both ends.", "kind": "movable_support"}
   ]
 }
 === USER ===

@@ -26877,6 +26877,10 @@ def _director_static_position_map(location_state):
             if not isinstance(record, dict):
                 continue
             name = " ".join(str(record.get("name") or "").split()).strip()
+            description = " ".join(str(record.get("description") or "").split()).strip()
+            if name and description:
+                positions[name.casefold()] = description
+                continue
             position = " ".join(str(record.get("position") or "").split()).strip()
             if position:
                 position = re.split(r",\s*", position, maxsplit=1)[0]

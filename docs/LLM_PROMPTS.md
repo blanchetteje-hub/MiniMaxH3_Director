@@ -10,7 +10,7 @@ Verified against main at bf162dd5. The older catalog below includes legacy opera
 
 | Purpose | Settings profile | Input | Output |
 |---|---|---|---|
-| `environment_architect` (P5) | `SMART_CREATIVE_LLM_SETTINGS` | Authored and expanded story, Subjects, canon, beats, visual style | Opening environment JSON: location, dimensions, appearance, important objects and circulation |
+| `environment_architect` (P5) | `SMART_CREATIVE_LLM_SETTINGS` | Authored and expanded story, Subjects, canon, beats, visual style | Opening environment JSON v5: location, approximate dimensions, appearance, circulation and important items (name, description, kind; optional capabilities) |
 | `director_h3` (D1) | `SMART_EXTRACTOR_LLM_SETTINGS` | Assigned beat, duration, cast, opening continuity, environment, references, visual style, corrective feedback where applicable | Creative H3 sections: retention analysis, detailed description, soundscape and music; Python assembles subject definitions |
 | `director_h3_validation` (D3) | `SMART_EXTRACTOR_LLM_SETTINGS` | Current/next beat, cast and references, opening continuity, environment, immutable candidate H3 prompt | `valid`, `issues`, `continuity`; Python merges independently valid advisory continuity facts and records warnings |
 

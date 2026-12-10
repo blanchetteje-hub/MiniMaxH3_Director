@@ -1,5 +1,13 @@
 # MiniMax H3 — Development Handoff
 
+## 2026-12-09 — Simplify P5 environment output contract (v5)
+
+- After increasing the local completion limit, the second supplied P5 run (`console_logs(20261210-030951).txt`, `prompt_history(20261210-030952).jsonl`) still failed JSON parsing: property name missing its opening quotation mark, line 53 column 7, char 3732. Host reported stop after 126.6 seconds. The precise cause of malformed JSON remains unproven.
+- User approved simplifying P5 rather than adding calls or recovery. Version 5 retains the opening location name, overall setting, appearance, approximate dimensions and circulation. Each item now has name, description and kind, plus optional capabilities where relevant. The description combines visual appearance, scale and relative placement; numerical dimensions are not mandatory. Keep only important objects, group incidental decor in appearance, and freeze the environment before Beat 1.
+- Python retains explicit kind-to-WorldState classification for the existing production consumer. The legacy Director position-map consumer reads the complete new description, while older maps keep their existing position handling. The H3 reference and Director share the same description. Version-4 caches are invalidated by the version/hash boundary. Old production replay location maps are not rewritten; new P5 runs require the new contract.
+- The focused contract tests were updated for the new schema, checkpoint round-trip, natural-language scale, legacy consumer compatibility, classification, duplicate names and malformed inputs. Tests have not been executed in this repository session; live semantic acceptance is pending. No sampling settings or retry behavior were changed.
+- Next: preview and run P5 independently using `python environment_initialization.py --output data/environment_canon.json` with accepted upstream inputs. Inspect the exact reply, verify useful spatial facts, then resume D1/D3 calibration.
+
 ## 2026-12-09 — Current calibration architecture and P5 runtime blocker
 
 - Repository baseline reviewed: `main` at `bf162dd53db7841041b1d5a98895521b1cb23bd0`. P3 remains deferred; P5's relative spatial-map design was accepted as-is. P4 no longer rejects an empty diagnostic presence explanation (ea62b6a2). D1's complete H3 JSON return keys were reinforced in the system prompt at the baseline commit.
