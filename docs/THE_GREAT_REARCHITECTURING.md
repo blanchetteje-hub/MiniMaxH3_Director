@@ -583,9 +583,13 @@ Work vertically, one operation at a time. Avoid building all modules and a giant
 
 # Phase II — Generation and post-generation
 
-**Deferred until Phase I's interface and prompt-only acceptance are agreed.** Existing render behavior is not declared correct or complete simply because it currently works. Perform a separate architectural review; do not automatically port render-side subsystems either.
+**Initial render-only calibration approved on 2026-12-10.** Phase I's six-beat prompt-only run reached all six D1/D3 pairs without extra calls; production cutover and broader acceptance remain pending. Existing render behavior is not declared correct or complete simply because it currently works. Perform a separate architectural review; do not automatically port render-side subsystems either.
 
 The intended seam is RenderJob in, RenderResult out. Reference assets, workflow construction/submission, H3 conditioning, continuity observations, repair/rerender and stitching belong here. Preserve the current explicit state-commit boundary: prompt-only simulation commits its accepted proposed state to its planning checkpoint; a rendered run commits the appropriate transition only with its successful segment record. Keep planned state, visual evidence and accepted runtime state conceptually distinct; visual observations must not silently overwrite authored or canonical facts. Revisit the handling of genuine rendering deviations in Phase II with evidence.
+
+### Initial render-only consolidation
+
+G1 prepares immutable character and environment references from accepted P4/P5 canon. The independent `rendering.references` module emits an asset manifest and reuses the established H3 reference workflows. G2 assembles render jobs and binds actual Picture/Video slots; G3 submits and retrieves media; G4 commits completed segments; G5 stitches. No additional LLM calls, automatic cinematic repair, wardrobe regeneration or speculative prefetch in the initial calibration. Accepted D1 timestamps remain unchanged: the specialized ComfyUI node owns Guide timing. Existing media overlap removal remains a separate render concern.
 
 ### Initial Phase II checklist (provisional, not an implementation specification)
 
@@ -634,4 +638,4 @@ Update this section as decisions are made. A checked architecture principle is n
 - [ ] What explicit local transport retry budget, if any, is justified?
 - [ ] How should completed legacy projects/checkpoints be handled at cutover (support, migrate, or require a new run)?
 
-**Next action (2026-12-09):** Run isolated P5 against the simplified version-5 contract after two malformed local responses to the version-4 contract. Confirm the new artifact preserves useful visual/spatial facts and then resume sequential D1/D3 calibration. Production segment cutover remains pending; P3 remains deferred.
+**Next action (2026-12-10):** Execute and inspect G1 reference assets from accepted canon, then implement G2. P3, D3 object-continuity reconciliation and production cutover remain deferred.

@@ -1,5 +1,14 @@
 # MiniMax H3 — Development Handoff
 
+## 2026-12-10 — Phase II G1 independent reference preparation
+
+- User approved proceeding to generation after the six-beat tavern calibration (six D1 and six D3 calls, no extra attempts in the supplied console log). P5 passed the latest contract test. D3 object-string continuity mismatch remains deferred; rendered quality has not been established.
+- User clarified that the specialized ComfyUI node owns Guide overlap timing. Do not shift accepted D1 timestamps in the new renderer.
+- New G1 module: `python -m rendering.references --preview` plans references without rendering; omit preview to execute. Default output is `data/render_references/manifest.json`. Inputs are accepted P4/P5 canon and authored subject definitions, plus explicit rendering settings. One silent location video and one character image per canonical character; existing H3 graph builders, queue/history and extraction primitives are reused. No LLM calls or segment generation. G1 asset IDs are independent of H3 Picture slot numbers.
+- Completed references are stored beside the manifest, with content hashes, and reused on identical plan inputs. Interrupted runs preserve completed assets. Changed inputs require a new directory; changed/missing completed media fail closed. Authored identity images are explicitly resolved from configured Picture ownership and hashed; multiple identity images per character are rejected rather than silently dropped because the reused reference builder accepts one. No automatic wardrobe regeneration. G2 will bind these assets to actual H3 slots.
+- G1 adds focused mocked contract tests. Direct git checkout is blocked by container DNS, so these tests have not been run here. Live ComfyUI acceptance pending. No legacy workflow, runtime LLM prompt or sampling configuration changed.
+- Next: preview G1, render references on local hardware, inspect assets and manifest; then implement G2 workflow assembly.
+
 ## 2026-12-09 — P5 film-set design prompt calibration
 
 - Third supplied P5 run (v5, `console_logs(20261210-032701).txt` and matching prompt history): 115.1 seconds, host stop, valid JSON but invalid kind value (container, which is a capability rather than a kind). The response also misclassified some ordinary objects as movable supports.
