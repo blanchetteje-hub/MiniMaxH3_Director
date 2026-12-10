@@ -1,4 +1,12 @@
 {
+  "ai_runtime": {
+    "enabled": false,
+    "provider": "remote",
+    "local_model": "",
+    "strata_preset": "",
+    "comfy_start": "",
+    "comfy_stop": ""
+  },
   "runtime": {
     "DEFAULT_GENERATED_PROMPT_SEGMENT_LENGTH": 8,
     "DEFAULT_GENERATED_PROMPT_MEGAPIXELS": 0.2
