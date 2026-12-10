@@ -1,7 +1,7 @@
 {
   "runtime": {
     "DEFAULT_GENERATED_PROMPT_SEGMENT_LENGTH": 8,
-    "DEFAULT_GENERATED_PROMPT_MEGAPIXELS": 0.5
+    "DEFAULT_GENERATED_PROMPT_MEGAPIXELS": 0.2
   },
   "paths": {
     "CONSOLE_LOG_FILE": "logs/console_logs.txt",
