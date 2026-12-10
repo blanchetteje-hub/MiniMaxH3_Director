@@ -17,7 +17,7 @@ def validate_package(package):
         previous = job["id"]
 
 
-def run(package, directory, renderer, *, limit=None):
+def run(package, directory, renderer, *, limit=None, previous_package=None):
     validate_package(package)
     jobs = package["jobs"]
     if limit is not None and (type(limit) is not int or not 1 <= limit <= len(jobs)):
@@ -28,8 +28,15 @@ def run(package, directory, renderer, *, limit=None):
     fingerprint = digest(package)
     if checkpoint.exists():
         state = read(checkpoint)
-        if state.get("version") != 1 or state["package_sha256"] != fingerprint:
-            raise ValueError("Render package changed; use a new output directory")
+        if state.get("version") != 1:
+            raise ValueError("Unsupported render checkpoint")
+        if state["package_sha256"] != fingerprint:
+            if (previous_package is None or digest(previous_package) != state["package_sha256"]
+                    or previous_package["director_input_sha256"] != package["director_input_sha256"]
+                    or previous_package["jobs"] != jobs[:len(previous_package["jobs"])]):
+                raise ValueError("Render package changed; use a new output directory")
+            state["package_sha256"] = fingerprint
+            save(checkpoint, state)
     else:
         state = dict(version=1, package_sha256=fingerprint, results=[], pending=None)
         save(checkpoint, state)
