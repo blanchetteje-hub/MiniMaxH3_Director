@@ -20,6 +20,28 @@ def load_story(args, engine):
     return engine.parse_story_beat_instructions(raw)
 
 
+def inline_subjects(args):
+    """Normalize numbered CLI definitions into the existing H3 text contract."""
+    definitions = []
+    for n in range(1, 7):
+        value = getattr(args, f"subject{n}", None)
+        if value is not None:
+            value = value.strip()
+            if not value:
+                raise ValueError(f"--subject{n} must not be empty")
+            definitions.append(f"<Subject {n}> is {value}")
+    return "\n".join(definitions) if definitions else None
+
+
+def load_subjects(args, engine, saved=None):
+    inline = inline_subjects(args)
+    if inline is not None:
+        return inline
+    if saved is not None:
+        return saved["subjects"]
+    return engine.load_text_file(engine.SUBJECT_DEFINITIONS_FILE, required=False)
+
+
 def run(args, engine):
     duration = float(args.segment_length)
     count = int(args.total_segments)
@@ -29,12 +51,22 @@ def run(args, engine):
     engine.configure_reference_image_overrides(args)
     style = engine.normalize_visual_style(args.visual_style)
     story, instructions = load_story(args, engine)
-    subjects = engine.load_text_file(engine.SUBJECT_DEFINITIONS_FILE, required=False)
+    saved = None
+    if args.run:
+        manifest = Path(args.run).resolve() / "inputs.json"
+        if not manifest.is_file():
+            raise ValueError("Resume directory has no inputs.json")
+        saved = references.read(manifest)
+    subjects = load_subjects(args, engine, saved)
     canon = engine.load_canonical_data()
     exclusions = engine.load_phrase_exclusions(engine.PHRASE_EXCLUSIONS_FILE)
     loras = [list(x) for x in engine.normalize_lora_list(args.lora)]
     # Authored reference inputs are resolved before expensive planning.
-    authored = references.authored_sources(engine, subjects)
+    if saved is not None and inline_subjects(args) is None and not any(
+            getattr(args, f"image{n}", None) is not None for n in range(1, 7)):
+        authored = saved["authored"]
+    else:
+        authored = references.authored_sources(engine, subjects)
     existing = bool(args.existing_beats)
     manual = engine.require_existing_beats(engine.BEATS_FILE, count) if existing else None
     identity = dict(version=1, story=story, instructions=instructions, subjects=subjects,
@@ -154,7 +186,13 @@ def parse_args(engine, argv=None):
     parser.add_argument("--lora_dir", default=engine.LORA_DIRECTORY)
     for n in range(1,7):
         parser.add_argument(f"--image{n}")
+        parser.add_argument(f"--subject{n}", metavar="TEXT",
+                            help=f"Definition of Subject {n}, including explicit Picture binding if needed")
     args = parser.parse_args(argv)
+    try:
+        inline_subjects(args)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.story is not None and not args.story.strip():
         parser.error("--story must not be empty")
     if args.generate_beats:
