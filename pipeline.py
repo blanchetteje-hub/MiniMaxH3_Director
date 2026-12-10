@@ -12,6 +12,14 @@ from rendering import references, workflows, sequence, stitching
 from rendering.renderer import Renderer
 
 
+def load_story(args, engine):
+    """Resolve inline input before file fallback; keep the shared story parser."""
+    raw = args.story if args.story is not None else engine.load_text_file(engine.STORY_FILE)
+    if not raw.strip():
+        raise ValueError("Story must not be empty")
+    return engine.parse_story_beat_instructions(raw)
+
+
 def run(args, engine):
     duration = float(args.segment_length)
     count = int(args.total_segments)
@@ -20,7 +28,7 @@ def run(args, engine):
         raise ValueError("Positive finite duration, count and megapixels required")
     engine.configure_reference_image_overrides(args)
     style = engine.normalize_visual_style(args.visual_style)
-    story, instructions = engine.parse_story_beat_instructions(engine.load_text_file(engine.STORY_FILE))
+    story, instructions = load_story(args, engine)
     subjects = engine.load_text_file(engine.SUBJECT_DEFINITIONS_FILE, required=False)
     canon = engine.load_canonical_data()
     exclusions = engine.load_phrase_exclusions(engine.PHRASE_EXCLUSIONS_FILE)
@@ -130,6 +138,7 @@ def parse_args(engine, argv=None):
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--new", dest="new_run", action="store_true")
     source.add_argument("--existing", dest="existing_beats", action="store_true")
+    parser.add_argument("--story", metavar="TEXT", help="Inline story text; overrides story.txt for this run")
     parser.add_argument("--skip-story-expansion", action="store_true")
     parser.add_argument("--steps", type=int, default=6)
     parser.add_argument("--seed", type=int, default=1)
@@ -146,6 +155,8 @@ def parse_args(engine, argv=None):
     for n in range(1,7):
         parser.add_argument(f"--image{n}")
     args = parser.parse_args(argv)
+    if args.story is not None and not args.story.strip():
+        parser.error("--story must not be empty")
     if args.generate_beats:
         count, duration = args.generate_beats
         if not math.isfinite(count) or count != int(count):
