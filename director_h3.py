@@ -11,7 +11,11 @@ PURPOSE = "director_h3"
 FIELDS = ("subject_definitions", "retention_analysis", "detailed_description",
           "overall_soundscape", "non_diegetic_music")
 MODEL_FIELDS = FIELDS[1:]
-_TIME = re.compile(r"(?m)^At (\d{2,}):(\d{2})\.(\d{3}) seconds,\s*([^\n]+)")
+_TIME = re.compile(
+    r"^[ \t]*At[ \t]+(\d{2,}):(\d{2})\.(\d{3})[ \t]+seconds\b"
+    r"(?:[ \t]*[,;:][ \t]*|[ \t]+)(\S[^\n]*)$", re.I
+)
+_TIME_START = re.compile(r"^[ \t]*At[ \t]+", re.I)
 _TAG = re.compile(r"<(?:Subject|Picture|Video)\s+\d+>", re.I)
 
 
@@ -54,15 +58,24 @@ def parse_result(raw, duration, references, *, no_music=False):
     if not re.match(r"^\[Shot 1\]\s+\S", detail):
         raise ValueError("detailed_description must open with [Shot 1] and a composition")
     times = []
+    normalized = []
     for line in detail.splitlines():
-        if line.lstrip().startswith("At "):
-            if not _TIME.fullmatch(line):
-                raise ValueError(f"Invalid timed action: {line}")
-    for match in _TIME.finditer(detail):
+        if not _TIME_START.match(line):
+            normalized.append(line)
+            continue
+        match = _TIME.fullmatch(line)
+        if not match:
+            raise ValueError(f"Invalid timed action: {line}")
         mins, secs, millis = map(int, match.groups()[:3])
         if secs >= 60:
             raise ValueError("Timestamp seconds must be below 60")
+        action = match.group(4).strip()
+        if not action or not any(char.isalnum() for char in action):
+            raise ValueError(f"Missing timed action: {line}")
         times.append((mins * 60 + secs) * 1000 + millis)
+        # Normalize syntax only; never rewrite the time or creative action.
+        normalized.append(f"At {mins:02d}:{secs:02d}.{millis:03d} seconds, {action}")
+    result["detailed_description"] = "\n".join(normalized)
     if not times or any(a >= b for a, b in zip(times, times[1:])):
         raise ValueError("Timed actions must be strictly increasing")
     if times[-1] != round(duration * 1000):
