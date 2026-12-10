@@ -41,6 +41,32 @@ class DirectorH3Tests(unittest.TestCase):
         self.assertEqual([line[:-1] for line in text.splitlines() if line[:-1] in director.FIELDS], list(director.FIELDS))
         self.assertIn("At 00:08.000 seconds", text)
 
+    def test_timed_action_punctuation_normalized_without_another_call(self):
+        for prefix in ("At 00:00.500 seconds ", "At 00:00.500 seconds: ",
+                       "At 00:00.500 seconds; ", "  at 00:00.500 seconds ,  "):
+            with self.subTest(prefix=prefix):
+                raw = response()
+                raw["detailed_description"] = raw["detailed_description"].replace(
+                    "At 00:00.500 seconds, ", prefix)
+                model = Mock(return_value=json.dumps(raw))
+                result = director.direct(BEAT, 8, CHARACTERS, OPENING, ENVIRONMENT,
+                                         REFERENCES, llm_request=model, no_music=True)
+                self.assertEqual(result, {"subject_definitions": REFERENCES, **response()})
+                model.assert_called_once()
+
+    def test_normalization_does_not_repair_invalid_timing_or_missing_action(self):
+        for line in ("At 00:60.500 seconds Amy reaches.",
+                     "At 00:00.500 seconds,",
+                     "At 00:00.500 seconds ;",
+                     "At 00:04.500 seconds Amy reaches.",
+                     "At 00:00.500 seconds"):
+            with self.subTest(line=line):
+                raw = response()
+                raw["detailed_description"] = raw["detailed_description"].replace(
+                    "At 00:00.500 seconds, Amy reaches for a clay mug.", line)
+                with self.assertRaises(ValueError):
+                    director.parse_result(raw, 8, REFERENCES)
+
     def test_invalid_output_stops_without_fallback(self):
         model = Mock(return_value='{"wrong": true}')
         with self.assertRaises(director.DirectorH3Error):
