@@ -114,7 +114,7 @@ def bind(prompt, characters, parse_registry):
 
 
 def plan_jobs(director_dir, manifest_path, *, duration, megapixels, steps, seed,
-              loras, parse_registry, expected_count, workflow_signatures):
+              loras, parse_registry, expected_count, workflow_signatures, accepted_count=None):
     if type(duration) not in (float, int) or not math.isfinite(duration) or duration <= 0:
         raise ValueError("Duration must be positive")
     if type(megapixels) not in (float, int) or not math.isfinite(megapixels) or megapixels <= 0:
@@ -123,9 +123,10 @@ def plan_jobs(director_dir, manifest_path, *, duration, megapixels, steps, seed,
         raise ValueError("Invalid steps or seed")
     root = Path(director_dir)
     checkpoint = read(root / "checkpoint.json")
-    count = checkpoint["completed"]
-    if type(count) is not int or count != expected_count or count <= 0:
-        raise ValueError("Director sequence is not fully accepted")
+    completed = checkpoint["completed"]
+    count = expected_count if accepted_count is None else accepted_count
+    if type(completed) is not int or type(count) is not int or not 0 < count <= completed <= expected_count or (accepted_count is None and completed != expected_count):
+        raise ValueError("Requested Director prefix is not accepted")
     characters, location = load_assets(manifest_path)
     jobs = []
     for number in range(1, count + 1):
@@ -135,7 +136,7 @@ def plan_jobs(director_dir, manifest_path, *, duration, megapixels, steps, seed,
         closing = read(str(prefix) + "_state.json")
         if report.get("valid") is not True or report.get("closing_state") != closing:
             raise ValueError(f"Beat {number} acceptance/state mismatch")
-        if number == count and closing != checkpoint["world_state"]:
+        if number == completed and closing != checkpoint["world_state"]:
             raise ValueError("Final Director checkpoint mismatch")
         times = TIME.findall(split_prompt(prompt)["detailed_description"])
         if not times or sum(int(x)*m for x,m in zip(times[-1], (60000,1000,1))) != round(duration*1000):
