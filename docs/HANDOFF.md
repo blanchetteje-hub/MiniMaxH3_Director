@@ -1,5 +1,11 @@
 # MiniMax H3 — Development Handoff
 
+## 2026-12-10 — G2 render job assembly
+
+- User reported G1 completed eight assets in `data/render_references/manifest.json` after supplying `--image1 amy.webp`; live execution passed, asset appearance not reviewed.
+- G2 (`python -m rendering.workflows --duration 8 --preview`) validates the completed Director checkpoint and G1 hashes, assigns dense per-segment Picture bindings from accepted Subject definitions, adds the location Video 1 declaration, preserves timestamps and stores deterministic initial/append jobs. Without preview it also materializes the first actual graph and writes `data/render_jobs/jobs.json` and `segment_001_workflow.json`. No ComfyUI submission or LLM calls. Subsequent append graphs need the actual predecessor video and are materialized by the same function at execution time. All template Picture slots are excluded before G1 bindings are attached.
+- Initial calibration uses native append only after the first segment. Existing explicit non-character Picture/Video inputs outside G1 are rejected rather than silently replaced. Tests added but not executed in this connector session. G2 live preview/graph acceptance pending; next G3/G4 execution and checkpointing.
+
 ## 2026-12-10 — Phase II G1 independent reference preparation
 
 - User approved proceeding to generation after the six-beat tavern calibration (six D1 and six D3 calls, no extra attempts in the supplied console log). P5 passed the latest contract test. D3 object-string continuity mismatch remains deferred; rendered quality has not been established.
