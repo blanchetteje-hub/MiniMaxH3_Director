@@ -20,7 +20,7 @@ def save(path, value):
 
 def run(beats, characters, environment, references, duration, directory, *,
         llm_request, visual_style, no_music=False, attempts=3, first_prompt=None,
-        first_report=None):
+        first_report=None, on_accepted=None):
     if not beats or attempts < 1:
         raise ValueError("A nonempty beat plan and positive attempt count are required")
     if first_report is not None and "continuity" not in first_report:
@@ -51,6 +51,9 @@ def run(beats, characters, environment, references, duration, directory, *,
         save(directory / "opening_state.json", state)
         save(checkpoint, {"input_sha256": fingerprint, "completed": 0, "world_state": state})
 
+    if on_accepted is not None:
+        for n in range(1, completed + 1):
+            on_accepted(n)
     cast = characters["characters"]
     setting = environment["setting_description"]
     for n in range(completed + 1, len(beats) + 1):
@@ -99,6 +102,8 @@ def run(beats, characters, environment, references, duration, directory, *,
             save(str(prefix) + "_state.json", state)
             save(checkpoint, {"input_sha256": fingerprint, "completed": n, "world_state": state})
             print(f"Beat {n} accepted; WorldState checkpoint saved.", flush=True)
+            if on_accepted is not None:
+                on_accepted(n)
             break
         else:
             raise RuntimeError(f"Beat {n} failed after {attempts} attempts; rerun to resume")
