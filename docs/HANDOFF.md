@@ -1,5 +1,11 @@
 # MiniMax H3 — Development Handoff
 
+## 2026-12-09 — P5 film-set design prompt calibration
+
+- Third supplied P5 run (v5, `console_logs(20261210-032701).txt` and matching prompt history): 115.1 seconds, host stop, valid JSON but invalid kind value (container, which is a capability rather than a kind). The response also misclassified some ordinary objects as movable supports.
+- User chose to retain the thinking budget and simplify the operation's mental model. The P5 system prompt now assigns a film-set designer role, emphasizes one opening snapshot, visual layout and staging, and treats classification as a straightforward final description of ordinary physical function. Detail is the fallback kind for items that are not clearly fixtures or supports. Optional capabilities can be omitted.
+- This is a prompt-only calibration: the v5 JSON contract, Python consumers, sampling configuration and retry behavior are unchanged. The prompt hash invalidates prior matching caches. Next: rerun isolated P5 and assess reasoning focus, JSON validity and visual/spatial usefulness. No tests or inference performed in this change.
+
 ## 2026-12-09 — Simplify P5 environment output contract (v5)
 
 - After increasing the local completion limit, the second supplied P5 run (`console_logs(20261210-030951).txt`, `prompt_history(20261210-030952).jsonl`) still failed JSON parsing: property name missing its opening quotation mark, line 53 column 7, char 3732. Host reported stop after 126.6 seconds. The precise cause of malformed JSON remains unproven.
