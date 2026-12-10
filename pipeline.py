@@ -4,6 +4,8 @@ from pathlib import Path
 import math
 import uuid
 from run_logging import run_logs
+from pipeline_runtime import PipelineRuntime
+from concurrent.futures import ThreadPoolExecutor
 
 import narrative_planning as planning
 import character_initialization
@@ -95,10 +97,16 @@ def resolve_run(args, engine):
 def run(args, engine):
     root, identity = resolve_run(args, engine)
     with run_logs(root, engine):
-        return execute_run(args, engine, root, identity)
+        runtime = PipelineRuntime(engine, getattr(engine, "SETTINGS", {}).get("ai_runtime", {}))
+        previous = getattr(engine, "ACTIVE_PIPELINE_RUNTIME", None)
+        engine.ACTIVE_PIPELINE_RUNTIME = runtime
+        try:
+            return execute_run(args, engine, root, identity, runtime)
+        finally:
+            engine.ACTIVE_PIPELINE_RUNTIME = previous
 
 
-def execute_run(args, engine, root, identity):
+def execute_run(args, engine, root, identity, runtime):
     duration, count, quality = identity["duration"], identity["count"], identity["megapixels"]
     story, instructions, subjects = identity["story"], identity["instructions"], identity["subjects"]
     canon, exclusions = identity["canon"], identity["exclusions"]
@@ -143,33 +151,77 @@ def execute_run(args, engine, root, identity):
     print("P5: environment canon", flush=True)
     environment = environment_initialization.initialize(story, expanded, beats, subjects, canon,
         visual_style=style, llm_request=engine.ask_llm, path=root/"environment.json")
+    def direct(on_accepted=None):
+        director_sequence.run(beats, characters, environment, subjects, duration, root/"director",
+            llm_request=engine.ask_llm, visual_style=style, no_music=identity["no_music"],
+            on_accepted=on_accepted)
+
     print("D1/D3: sequential direction", flush=True)
-    director_sequence.run(beats, characters, environment, subjects, duration, root/"director",
-        llm_request=engine.ask_llm, visual_style=style, no_music=identity['no_music'])
     if args.prompts_only:
+        direct()
         print(f"Director complete: {root}/director")
         return root
     engine.validate_runtime_environment()
     engine.verify_global_loras(loras, args.lora_dir)
-    # G1 resolves authored source identity above. G2 uses only generated assets.
     engine.configure_reference_image_overrides(argparse.Namespace())
-    signatures = {mode:references.digest(engine.load_workflow(path)) for mode,path in
-        (("initial",engine.INITIAL_WORKFLOW_FILE),("append",engine.APPEND_WORKFLOW_FILE))}
-    print("G1: reference generation", flush=True)
-    plan = references.plan(characters, environment, visual_style=style, megapixels=quality,
-        steps=steps, seed=seed, authored=authored, loras=loras,
-        backend_signature=signatures["initial"])
-    references.execute(plan, root/"references", references.ComfyBackend(engine))
-    print("G2: render jobs", flush=True)
-    package = workflows.plan_jobs(root/"director", root/"references"/"manifest.json",
-        duration=duration, megapixels=quality, steps=steps, seed=seed, loras=loras,
-        parse_registry=engine.parse_subject_registry, expected_count=count, workflow_signatures=signatures)
+    signatures = {mode: references.digest(engine.load_workflow(path)) for mode, path in
+        (("initial", engine.INITIAL_WORKFLOW_FILE), ("append", engine.APPEND_WORKFLOW_FILE))}
+    manifest_path = root/"references"/"manifest.json"
     jobs_path = root/"jobs.json"
-    if jobs_path.exists() and references.read(jobs_path) != package:
-        raise ValueError("Accepted render jobs changed; start a new run")
-    references.save(jobs_path, package)
-    print("G3/G4: rendering", flush=True)
-    sequence.run(package, root/"segments", Renderer(engine))
+    packages = root/"render_packages"
+    packages.mkdir(exist_ok=True)
+    renderer = Renderer(engine)
+
+    def render_accepted(number):
+        # One consumer owns G1/G2/G3/G4; GPU lease includes submission and collection.
+        with runtime.comfy_session():
+            print(f"G1/G2/G3/G4: resolving and rendering accepted prefix {number}", flush=True)
+            plan = references.plan(characters, environment, visual_style=style, megapixels=quality,
+                steps=steps, seed=seed, authored=authored, loras=loras,
+                backend_signature=signatures["initial"])
+            if not manifest_path.exists() or number == 1:
+                references.execute(plan, manifest_path.parent, references.ComfyBackend(engine))
+            package = workflows.plan_jobs(root/"director", manifest_path,
+                duration=duration, megapixels=quality, steps=steps, seed=seed, loras=loras,
+                parse_registry=engine.parse_subject_registry, expected_count=count,
+                workflow_signatures=signatures, accepted_count=number)
+            # Keep every prefix by content hash so a crash between checkpoint and
+            # jobs.json publication cannot lose the checkpoint's source package.
+            package_hash = references.digest(package)
+            references.save(packages/(package_hash + ".json"), package)
+            checkpoint_path = root/"segments"/"checkpoint.json"
+            previous_package = None
+            if checkpoint_path.exists():
+                checkpoint = references.read(checkpoint_path)
+                prior_hash = checkpoint["package_sha256"]
+                prior_path = packages/(prior_hash + ".json")
+                if prior_path.exists():
+                    previous_package = references.read(prior_path)
+                elif jobs_path.exists():
+                    previous_package = references.read(jobs_path)
+                if previous_package is not None and len(previous_package["jobs"]) > number:
+                    if (references.digest(previous_package) != prior_hash
+                            or previous_package["jobs"][:number] != package["jobs"]
+                            or previous_package["director_input_sha256"] != package["director_input_sha256"]):
+                        raise ValueError("Accepted render prefix changed")
+                    return
+            sequence.run(package, root/"segments", renderer, previous_package=previous_package)
+            references.save(jobs_path, package)
+
+    if runtime.parallel:
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="render") as pool:
+            pending = []
+            def publish(number):
+                for future in pending:
+                    if future.done():
+                        future.result()
+                pending.append(pool.submit(render_accepted, number))
+            direct(publish)
+            for future in pending:
+                future.result()
+    else:
+        direct(render_accepted)
+    package = references.read(jobs_path)
     print("G5: final assembly", flush=True)
     clips = stitching.accepted_clips(package, root/"segments")
     result = stitching.assemble(clips, root/"final.mp4")
