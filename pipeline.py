@@ -42,7 +42,8 @@ def load_subjects(args, engine, saved=None):
     return engine.load_text_file(engine.SUBJECT_DEFINITIONS_FILE, required=False)
 
 
-def run(args, engine):
+def collect_inputs(args, engine):
+    """Resolve authoring inputs only when initializing a run."""
     duration = float(args.segment_length)
     count = int(args.total_segments)
     quality = float(args.megapixels)
@@ -51,48 +52,58 @@ def run(args, engine):
     engine.configure_reference_image_overrides(args)
     style = engine.normalize_visual_style(args.visual_style)
     story, instructions = load_story(args, engine)
-    saved = None
-    if args.run:
-        manifest = Path(args.run).resolve() / "inputs.json"
-        if not manifest.is_file():
-            raise ValueError("Resume directory has no inputs.json")
-        saved = references.read(manifest)
-    subjects = load_subjects(args, engine, saved)
+    subjects = load_subjects(args, engine)
     canon = engine.load_canonical_data()
     exclusions = engine.load_phrase_exclusions(engine.PHRASE_EXCLUSIONS_FILE)
     loras = [list(x) for x in engine.normalize_lora_list(args.lora)]
     # Authored reference inputs are resolved before expensive planning.
-    if saved is not None and inline_subjects(args) is None and not any(
-            getattr(args, f"image{n}", None) is not None for n in range(1, 7)):
-        authored = saved["authored"]
-    else:
-        authored = references.authored_sources(engine, subjects)
+    authored = references.authored_sources(engine, subjects)
     existing = bool(args.existing_beats)
     manual = engine.require_existing_beats(engine.BEATS_FILE, count) if existing else None
-    identity = dict(version=1, story=story, instructions=instructions, subjects=subjects,
+    return dict(version=1, story=story, instructions=instructions, subjects=subjects,
                     canon=canon, exclusions=exclusions, duration=duration, count=count,
                     megapixels=quality, steps=args.steps, seed=args.seed, style=style,
                     no_music=args.no_music, loras=loras, authored=authored,
                     bypass=args.skip_story_expansion, existing_beats=manual)
-    root = Path(args.run_dir).resolve()
+
+
+def resolve_run(args, engine):
+    """The persisted manifest is authoritative for explicit resumes."""
     if args.run:
         root = Path(args.run).resolve()
-        if not (root / "inputs.json").is_file():
+        manifest = root / "inputs.json"
+        if not manifest.is_file():
             raise ValueError("Resume directory has no inputs.json")
-    elif args.new_run:
-        root = root / uuid.uuid4().hex
-    else:
-        root = root / references.digest(identity)[:24]
+        identity = references.read(manifest)
+        if identity.get("version") != 1:
+            raise ValueError("Unsupported run input version")
+        return root, identity
+    identity = collect_inputs(args, engine)
+    root = Path(args.run_dir).resolve()
+    root = root / (uuid.uuid4().hex if args.new_run else references.digest(identity)[:24])
     root.mkdir(parents=True, exist_ok=True)
     manifest = root / "inputs.json"
-    if manifest.exists() and references.read(manifest) != identity:
-        raise ValueError("Run inputs changed")
-    references.save(manifest, identity)
+    if manifest.exists():
+        if references.read(manifest) != identity:
+            raise ValueError("Run inputs changed")
+    else:
+        references.save(manifest, identity)
+    return root, identity
+
+
+def run(args, engine):
+    root, identity = resolve_run(args, engine)
+    duration, count, quality = identity["duration"], identity["count"], identity["megapixels"]
+    story, instructions, subjects = identity["story"], identity["instructions"], identity["subjects"]
+    canon, exclusions = identity["canon"], identity["exclusions"]
+    style, loras, authored = identity["style"], identity["loras"], identity["authored"]
+    manual = identity["existing_beats"]
+    steps, seed = identity["steps"], identity["seed"]
     print(f"Run directory: {root}", flush=True)
     context = dict(subjects=subjects, canonical_data=canon, beat_instructions=instructions)
     if manual is None:
         expanded = planning.expand_story(story, duration*count, count, llm_request=engine.ask_llm,
-            path=root/"expanded_story.txt", bypass=args.skip_story_expansion, **context)
+            path=root/"expanded_story.txt", bypass=identity['bypass'], **context)
         messages = planning.build_beats_messages(story, expanded, duration*count, count,
             phrase_exclusions=exclusions, **context)
         fingerprint = planning.input_hash(messages)
@@ -128,7 +139,7 @@ def run(args, engine):
         visual_style=style, llm_request=engine.ask_llm, path=root/"environment.json")
     print("D1/D3: sequential direction", flush=True)
     director_sequence.run(beats, characters, environment, subjects, duration, root/"director",
-        llm_request=engine.ask_llm, visual_style=style, no_music=args.no_music)
+        llm_request=engine.ask_llm, visual_style=style, no_music=identity['no_music'])
     if args.prompts_only:
         print(f"Director complete: {root}/director")
         return root
@@ -140,12 +151,12 @@ def run(args, engine):
         (("initial",engine.INITIAL_WORKFLOW_FILE),("append",engine.APPEND_WORKFLOW_FILE))}
     print("G1: reference generation", flush=True)
     plan = references.plan(characters, environment, visual_style=style, megapixels=quality,
-        steps=args.steps, seed=args.seed, authored=authored, loras=loras,
+        steps=steps, seed=seed, authored=authored, loras=loras,
         backend_signature=signatures["initial"])
     references.execute(plan, root/"references", references.ComfyBackend(engine))
     print("G2: render jobs", flush=True)
     package = workflows.plan_jobs(root/"director", root/"references"/"manifest.json",
-        duration=duration, megapixels=quality, steps=args.steps, seed=args.seed, loras=loras,
+        duration=duration, megapixels=quality, steps=steps, seed=seed, loras=loras,
         parse_registry=engine.parse_subject_registry, expected_count=count, workflow_signatures=signatures)
     jobs_path = root/"jobs.json"
     if jobs_path.exists() and references.read(jobs_path) != package:
@@ -166,15 +177,15 @@ def parse_args(engine, argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("segment_length", type=float, nargs="?")
     parser.add_argument("total_segments", type=int, nargs="?")
-    parser.add_argument("megapixels", type=float, nargs="?", default=engine.DEFAULT_GENERATED_PROMPT_MEGAPIXELS)
+    parser.add_argument("megapixels", type=float, nargs="?", default=None)
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--new", dest="new_run", action="store_true")
     source.add_argument("--existing", dest="existing_beats", action="store_true")
     parser.add_argument("--story", metavar="TEXT", help="Inline story text; overrides story.txt for this run")
     parser.add_argument("--skip-story-expansion", action="store_true")
-    parser.add_argument("--steps", type=int, default=6)
-    parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--visual-style", default=engine.DEFAULT_VISUAL_STYLE)
+    parser.add_argument("--steps", type=int, default=None)
+    parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--visual-style", default=None)
     parser.add_argument("--no-music", action="store_true")
     parser.add_argument("--run-dir", default="data/runs")
     parser.add_argument("--run", help="Resume the exact printed run directory")
@@ -182,7 +193,7 @@ def parse_args(engine, argv=None):
     parser.add_argument("--generate-prompts", type=int)
     parser.add_argument("--test-prompt-generation", action="store_true")
     parser.add_argument("--director-only", action="store_true")
-    parser.add_argument("--lora", action="append", default=[], type=engine.parse_lora_spec)
+    parser.add_argument("--lora", action="append", default=None, type=engine.parse_lora_spec)
     parser.add_argument("--lora_dir", default=engine.LORA_DIRECTORY)
     for n in range(1,7):
         parser.add_argument(f"--image{n}")
@@ -195,6 +206,21 @@ def parse_args(engine, argv=None):
         parser.error(str(exc))
     if args.story is not None and not args.story.strip():
         parser.error("--story must not be empty")
+    if args.run:
+        if (args.new_run or args.existing_beats or args.story is not None or
+                inline_subjects(args) is not None or any(getattr(args, f"image{n}") is not None for n in range(1, 7)) or
+                any(value is not None for value in (args.segment_length, args.total_segments, args.megapixels,
+                    args.steps, args.seed, args.visual_style, args.lora, args.generate_beats, args.generate_prompts)) or
+                args.skip_story_expansion or args.no_music or args.director_only):
+            parser.error("--run restores saved inputs; do not supply authoring arguments")
+        args.beats_only = False
+        args.prompts_only = args.test_prompt_generation
+        return args
+    args.megapixels = engine.DEFAULT_GENERATED_PROMPT_MEGAPIXELS if args.megapixels is None else args.megapixels
+    args.steps = 6 if args.steps is None else args.steps
+    args.seed = 1 if args.seed is None else args.seed
+    args.visual_style = engine.DEFAULT_VISUAL_STYLE if args.visual_style is None else args.visual_style
+    args.lora = [] if args.lora is None else args.lora
     if args.generate_beats:
         count, duration = args.generate_beats
         if not math.isfinite(count) or count != int(count):
