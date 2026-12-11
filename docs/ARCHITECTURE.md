@@ -16,3 +16,5 @@
 The cleanup preserves all prior tracked code in `legacy/`. The archived minimax is a full pre-refactor snapshot, not a fallback. Old tests and UI are archival only. Do not import legacy modules or add the legacy directory to runtime paths. Historical design notes are retained for reference, not runtime requirements.
 
 Run `python -m pytest` for the active suite. A real LLM/ComfyUI run is still required to validate live infrastructure.
+
+P5 validates its own compact map directly. D3 owns advisory continuity; the former physical-action WorldState reducer is archived and never constructed by the active stages. Existing canonical JSON field names remain unchanged for resume compatibility.

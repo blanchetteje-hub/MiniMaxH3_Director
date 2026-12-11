@@ -5,7 +5,8 @@ from pathlib import Path
 
 from narrative_planning import PlanningError, _atomic_text, _unique_object
 from prompt_loader import render_prompt
-from world_state import CAPABILITY_FIELDS, empty_world_state, seed_canonical_static_location_state
+
+CAPABILITY_FIELDS = {"container", "consumable", "openable", "lockable"}
 
 PURPOSE = "environment_architect"
 VERSION = 5
@@ -119,7 +120,6 @@ def parse_result(raw, *, saved=False):
                 raise ValueError(f"Invalid capabilities for {row['name']}")
             row["capabilities"] = dict(caps)
         result[group].append(row)
-    seed_canonical_static_location_state(empty_world_state(), result)
     return {
         "overall_location": overall,
         "starting_location": result["location"]["name"],

@@ -177,8 +177,7 @@ class CharacterInitializationIntegrationTests(unittest.TestCase):
             "choices": [{"message": {"content": '{"characters":[]}'}, "finish_reason": "stop"}]
         }
         with patch.object(minimax.requests, "post", return_value=response) as post, \
-             patch.object(minimax, "append_prompt_history") as history, \
-             patch.object(minimax, "normalize_llm_host_messages", side_effect=AssertionError("legacy prompt mutation")):
+             patch.object(minimax, "append_prompt_history") as history:
             with tempfile.TemporaryDirectory() as directory:
                 result, _, _ = initialize(
                     "Clouds drift.", "Clouds drift.", ["Clouds drift."],

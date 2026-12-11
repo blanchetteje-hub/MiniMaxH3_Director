@@ -1,14 +1,12 @@
-"""P5 contract, WorldState and 360-reference integration without a live model."""
+"""P5 contract, canonical map and reference description without a live model."""
 import copy
 import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import environment_initialization as env
-import minimax
-from world_state import empty_world_state, seed_canonical_static_location_state
 
 STORY = "Amy runs a medieval tavern where she serves drinks to magical creatures. She closes it for the night."
 SUBJECTS = "<Subject 1> is Amy, a 25-year-old female barkeep."
@@ -114,7 +112,7 @@ class EnvironmentInitializationTests(unittest.TestCase):
                           "kind": "movable_support"}]}
         result = env.parse_result(raw)
         self.assertIn(raw["items"][0]["description"], result["setting_description"])
-        self.assertEqual(minimax._director_static_position_map(result["location_state"])["table"],
+        self.assertEqual(result["location_state"]["objects"][0]["description"],
                          raw["items"][0]["description"])
         self.assertEqual(env.parse_result({k: result[k] for k in ("overall_location", "location_state")}, saved=True), result)
 
