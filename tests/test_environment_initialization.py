@@ -60,9 +60,11 @@ class EnvironmentInitializationTests(unittest.TestCase):
     def test_prompt_freezes_opening_environment(self):
         system, user = env.build_messages(STORY, EXPANDED, BEATS, SUBJECTS)
         self.assertIn("immediately before Beat 1 begins", system["content"])
-        self.assertIn("Use beats only to identify characters", system["content"])
-        self.assertIn("Never use later events to add, move, damage or change objects", system["content"])
-        self.assertIn(BEATS[3], user["content"])
+        self.assertIn("Use the beats as a guide to staging and accessibility.", system["content"])
+        self.assertIn("Describe one opening snapshot, not a sequence of events.", system["content"])
+        self.assertIn("Include story-relevant objects already on the set.", system["content"])
+        for beat in BEATS:
+            self.assertIn(beat, user["content"])
 
     def test_checkpoint_reuse_and_invalidation(self):
         with tempfile.TemporaryDirectory() as folder:
