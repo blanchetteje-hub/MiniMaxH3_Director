@@ -13,6 +13,7 @@ PATTERNS = [
     ("lease_acquire", r"GPU lease acquired: (local|comfy)"),
     ("lease_release", r"GPU lease releasing: (local|comfy)"),
     ("provider_response", r"LLM provider response: (remote|local)"),
+    ("injected_failover", r"Remote inference unavailable; waiting for local GPU: .*503.*qualification_fault"),
     ("failover", r"Remote inference unavailable; waiting for local GPU:"),
     ("intentional_crash", r"QUALIFICATION: intentional process loss"),
     ("traceback", r"Traceback \(most recent call last\):"),
@@ -21,7 +22,7 @@ PATTERNS = [
 
 def event_for(line, phase, timestamp):
     for event, pattern in PATTERNS:
-        match = re.search(pattern, line)
+        match = re.match(pattern, line)
         if match:
             value = match.group(1) if match.lastindex else None
             if value is not None and value.isdecimal():
@@ -67,7 +68,10 @@ def measure(events):
     return {"overlaps": overlaps,
             "overlap_seconds": round(sum(x["seconds"] for x in overlaps), 3),
             "tracebacks": sum(e["event"] == "traceback" for e in events),
-            "llm_errors": sum(e["event"] == "llm_error" for e in events)}
+            "llm_errors": sum(e["event"] == "llm_error" for e in events),
+            "remote_responses": sum(e["event"] == "provider_response" and e["value"] == "remote" for e in events),
+            "local_responses": sum(e["event"] == "provider_response" and e["value"] == "local" for e in events),
+            "failovers": sum(e["event"] in ("injected_failover", "failover") for e in events)}
 
 
 def verify_failover(events, proxy):
@@ -77,14 +81,21 @@ def verify_failover(events, proxy):
     require(any(row["request"] < n and row["status"] == 200 for row in proxy)
             and any(row["request"] > n and row["status"] == 200 for row in proxy),
             "Remote success before and after outage was not observed")
+    require(sum(e["event"] == "injected_failover" for e in events) == 1
+            and not any(e["event"] == "failover" for e in events),
+            "Outage evidence must identify exactly the injected failure")
     active = None
+    accepted = 0
     fault = False
     local_response = False
     local_released = False
     comfy_after_local = False
     for e in events:
         kind, value = e["event"], e["value"]
-        if kind == "failover":
+        if kind == "beat_accepted":
+            accepted = value
+        elif kind == "injected_failover":
+            require(accepted >= 1, "Inject outage after the first accepted beat")
             fault = True
         elif kind == "lease_acquire":
             require(active is None, "GPU lease overlap observed")

@@ -36,7 +36,7 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT)
 
 
-def source_identity(cases, managed):
+def source_identity(managed):
     assets = {str(path.relative_to(HERE)): file_digest(path)
               for path in sorted((HERE / "fixtures").iterdir()) if path.is_file()}
     return {"revision": git("rev-parse", "HEAD").decode().strip(),
@@ -48,10 +48,10 @@ def source_identity(cases, managed):
             "platform": platform.platform()}
 
 
-def prepare_campaign(name, cases, managed):
+def prepare_campaign(name, managed):
     root = campaign_path(name)
     root.mkdir(parents=True, exist_ok=True)
-    source = source_identity(cases, managed)
+    source = source_identity(managed)
     manifest = root / "campaign.json"
     if manifest.exists():
         require(read(manifest)["source"] == source,
@@ -121,6 +121,7 @@ def attempt(root, source, case, mode, settings, fault_request):
     save(directory / "report.json", report)
     start = time.monotonic()
     events = []
+    proxy = []
     command = [sys.executable, "-u", "-m", "qualification.worker", "--case", case["id"],
                "--runs", str(directory / "runs")]
     if source["managed"]:
@@ -170,6 +171,8 @@ def attempt(root, source, case, mode, settings, fault_request):
         report["elapsed_seconds"] = round(time.monotonic() - start, 3)
         report["finished_at"] = utc()
         report.setdefault("runtime", measure(events))
+        if mode == "failover":
+            save(directory / "proxy.json", proxy)
         save(directory / "report.json", report)
         print(f"{case['id']} {mode}: {report['status']} — {directory / 'report.json'}", flush=True)
         for error in report["errors"]:
@@ -186,11 +189,22 @@ def gate(root, cases):
             raise ValueError(f"Report does not belong to campaign: {path}")
         if report["status"] == "pass":
             try:
-                final = path.parent / report["run_dir"] / "final.mp4"
-                require(file_digest(final) == report["audit"]["final_sha256"],
-                        "Final artifact changed")
-            except (OSError, KeyError, ValueError):
+                production = path.parent / report["run_dir"]
+                current = audit_run(production, cases[report["case"]], decode=False)
+                require(report["audit"]["decoded"] and current["final_sha256"] == report["audit"]["final_sha256"],
+                        "Final artifact or original decode evidence changed")
+                events = [json.loads(line) for line in (path.parent / "timeline.jsonl").read_text(encoding="utf-8").splitlines()]
+                require(measure(events) == report["runtime"] and report["runtime"]["tracebacks"] == 0,
+                        "Runtime evidence changed")
+                if report["mode"] == "resume":
+                    require(verify_resume(production, read(path.parent / "resume.before.json"), events)
+                            == report["resume"], "Resume evidence changed")
+                elif report["mode"] == "failover":
+                    require(verify_failover(events, read(path.parent / "proxy.json")) == report["failover"],
+                            "Failover evidence changed")
+            except (OSError, KeyError, ValueError, TypeError, subprocess.SubprocessError) as error:
                 report["status"] = "fail"
+                report.setdefault("errors", []).append(f"Gate re-audit: {error}")
         reports.append(report)
     normal = [row for row in reports if row["mode"] == "normal"]
     latest = {row["case"]: row["status"] for row in normal}
@@ -206,7 +220,10 @@ def gate(root, cases):
               "durable_resume_without_regeneration": fault_latest.get("resume") == "pass"}
     result = {"version": 1, "evaluated_at": utc(), "status": "pass" if all(checks.values()) else "incomplete",
               "checks": checks, "latest_normal": latest, "fault_modes": fault_latest,
-              "attempts": len(reports)}
+              "attempts": len(reports),
+              "results": [{"case": r["case"], "mode": r["mode"], "status": r["status"],
+                           "elapsed_seconds": r.get("elapsed_seconds"), "errors": r.get("errors", [])}
+                          for r in reports]}
     save(root / "gate.json", result)
     return result
 
@@ -246,7 +263,7 @@ def main(argv=None):
     managed = args.managed or args.mode == "failover" or bool(settings.get("ai_runtime", {}).get("enabled"))
     if managed and sys.platform != "linux":
         parser.error("Managed GPU handoff requires Linux (or a properly configured Linux environment)")
-    root, source = prepare_campaign(args.campaign, cases, managed)
+    root, source = prepare_campaign(args.campaign, managed)
     selected = args.case or (["Q4"] if args.mode == "failover" else ["Q5"] if args.mode == "resume" else list(cases))
     failed = False
     for _ in range(args.repeat):

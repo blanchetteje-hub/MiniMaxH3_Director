@@ -29,3 +29,14 @@ The official pipeline is `pipeline.py`: P1 story expansion, P2 beat planning, P4
 Existing beats are plain text (optional consecutive numbering); old phase and per-beat LoRA directives are retired. Use CLI `--lora` instead. Old UI, repair/refresh graphs, prompt salvage, and superseded tests are archived under `legacy/`. See `docs/ARCHITECTURE.md`.
 
 Run the active tests with `python -m pytest` after installing dependencies and pytest.
+
+## Production qualification
+
+The permanent five-scenario live suite runs real Strata and ComfyUI production, checks durable artifacts and measures scheduling. It is separate from the fast unit suite.
+
+```bash
+python -m qualification list
+python -m qualification run --campaign smoke --case Q1
+```
+
+For the full 60-second release gate, managed failover and deterministic crash/resume tests, see [Production qualification](docs/PRODUCTION_QUALIFICATION.md). Results are retained under `data/qualification/` (gitignored). A passing unit suite does not imply live production qualification.

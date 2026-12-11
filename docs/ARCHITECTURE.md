@@ -18,3 +18,9 @@ The cleanup preserves all prior tracked code in `legacy/`. The archived minimax 
 Run `python -m pytest` for the active suite. A real LLM/ComfyUI run is still required to validate live infrastructure.
 
 P5 validates its own compact map directly. D3 owns advisory continuity; the former physical-action WorldState reducer is archived and never constructed by the active stages. Existing canonical JSON field names remain unchanged for resume compatibility.
+
+## Production qualification boundary
+
+The versioned `qualification/` package is an external test client, not a production dependency. Its isolated worker calls the normal CLI and configures fixed authoring inputs and LLM seeds. The audit layer consumes production manifests, accepted prompts, reference assets, checkpoints and delivered media. Runtime evidence is captured from run logs; generic provider and GPU lease diagnostics are emitted by `pipeline_runtime.py`. The two fault modes inject an HTTP 503 at the remote transport boundary and abrupt process loss after a durable G4 commit. No production stage knows about a benchmark story or a fault schedule.
+
+See [Production qualification](PRODUCTION_QUALIFICATION.md) for fixture definitions, campaign reproducibility, the live release gate and operational safety. Visual inspection remains a separate future architectural component.
