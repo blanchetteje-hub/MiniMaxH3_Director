@@ -23,7 +23,7 @@ def test_retired_settings_are_not_configurable():
 def test_purpose_inherits_profile_and_can_override_thinking():
     entry = {"profile": "SMART_EXTRACTOR_LLM_SETTINGS"}
     profile = minimax._resolve_purpose_profile(entry)
-    assert profile is minimax.SMART_EXTRACTOR_LLM_SETTINGS
+    assert profile is minimax._LLM_PROFILES["SMART_EXTRACTOR_LLM_SETTINGS"]
     custom = minimax._resolve_purpose_profile({**entry, "thinking_budget_tokens": 7168})
     assert custom == {**profile, "thinking_budget_tokens": 7168}
     assert profile["thinking_budget_tokens"] != custom["thinking_budget_tokens"]
@@ -31,8 +31,7 @@ def test_purpose_inherits_profile_and_can_override_thinking():
         custom["thinking_budget_tokens"] = 1
 
 
-@pytest.mark.parametrize("purpose", ["source_unit_terminal", "story_expansion",
-                                   "story_to_beats", "character_initialization"])
+@pytest.mark.parametrize("purpose", ["story_expansion", "story_to_beats", "character_initialization", "environment_architect", "director_h3", "director_h3_validation"])
 def test_compact_settings_resolve_to_actual_request(purpose):
     llm = minimax.SETTINGS["llm"]
     entry = llm["purposes"][purpose]

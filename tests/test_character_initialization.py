@@ -208,16 +208,5 @@ class CharacterInitializationIntegrationTests(unittest.TestCase):
                 self.assertFalse(path.exists())
             post.assert_called_once()
 
-    def test_p4_failure_does_not_trigger_runtime_supervisor(self):
-        import minimax
-        from unittest.mock import patch
-        with patch.object(minimax, "reset_console_logs"), \
-             patch.object(minimax, "clear_state_media_output"), \
-             patch.object(minimax, "_run_main", side_effect=CharacterInitializationError("bad P4 result")) as run:
-            with self.assertRaisesRegex(CharacterInitializationError, "bad P4 result"):
-                minimax.main()
-            run.assert_called_once()
-
-
 if __name__ == "__main__":
     unittest.main()

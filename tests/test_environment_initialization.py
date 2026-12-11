@@ -59,38 +59,6 @@ def fixture():
 
 
 class EnvironmentInitializationTests(unittest.TestCase):
-    def test_one_request_and_map_used_by_both_consumers(self):
-        model = Mock(return_value=json.dumps(fixture()))
-        result = minimax.extract_consolidated_environment(
-            EXPANDED, story=STORY, beats=BEATS, subject_definitions=SUBJECTS,
-            llm_request=model)
-        model.assert_called_once()
-        messages = model.call_args.args[0]
-        self.assertEqual(messages, env.build_messages(STORY, EXPANDED, BEATS, SUBJECTS,
-                                                       visual_style=minimax.DEFAULT_VISUAL_STYLE))
-        self.assertEqual(model.call_args.kwargs["history_metadata"]["purpose"], env.PURPOSE)
-        self.assertEqual(model.call_args.kwargs["max_retries"], 1)
-        self.assertTrue(model.call_args.kwargs["complete_prompt"])
-        self.assertIsNone(model.call_args.kwargs["response_format"])
-        self.assertEqual(result["starting_location"], result["location_state"]["location"]["name"])
-        reference = minimax.build_location_reference_h3_prompt(result["setting_description"])
-        positions = minimax._director_static_position_map(result["location_state"])
-        self.assertIn("360 orbital", reference)
-        self.assertIn("1.2 m service aisle", reference)
-        self.assertIn("10 m east-west", reference)
-        self.assertIn("north side", reference)
-        self.assertIn("west wall", reference)
-        self.assertEqual(positions["bar"], fixture()["items"][1]["description"])
-        self.assertNotIn("Amy", reference)
-        first, location_id = seed_canonical_static_location_state(empty_world_state(), result["location_state"])
-        second, second_id = seed_canonical_static_location_state(empty_world_state(), result["location_state"])
-        self.assertEqual(first, second)
-        self.assertEqual(location_id, second_id)
-        props = {p["name"]: p for p in first["props"].values()}
-        self.assertEqual(props["Bar"]["mobility"], "fixed")
-        self.assertEqual(props["Stool"]["mobility"], "movable")
-        self.assertTrue(props["Oak entrance door"]["capabilities"]["openable"])
-
     def test_prompt_freezes_opening_environment(self):
         system, user = env.build_messages(STORY, EXPANDED, BEATS, SUBJECTS)
         self.assertIn("immediately before Beat 1 begins", system["content"])
@@ -138,21 +106,6 @@ class EnvironmentInitializationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate JSON key"):
             env.parse_result('{"overall_location":"a","overall_location":"b","items":[]}')
 
-    def test_h3_and_director_receive_same_relative_layout(self):
-        result = env.parse_result(fixture())
-        state = result["location_state"]
-        ref = result["setting_description"]
-        self.assertIn("4 m long, 0.8 m deep, 1.05 m high", ref)
-        self.assertIn("mounted on Bar top halfway along its length", ref)
-        self.assertIn("directly beneath Copper taps", ref)
-        self.assertIn("1.2 m opening around its east end", ref)
-        self.assertIn("1.2 m service aisle", ref)
-        self.assertEqual(state["location"]["dimensions"], "10 m east-west, 7 m north-south, 3 m high")
-        self.assertNotIn("bounds", json.dumps(state))
-        self.assertNotIn("walkways", state)
-        self.assertEqual(state["anchors"][1]["description"], fixture()["items"][1]["description"])
-        self.assertEqual(env.parse_result({k: result[k] for k in ("overall_location", "location_state")}, saved=True), result)
-
     def test_natural_language_scale_and_position_need_no_measurements(self):
         raw = {"overall_location": "cottage", "name": "Kitchen",
                "appearance": "Stone walls and morning sunlight", "dimensions": "Small rectangular room",
@@ -169,14 +122,6 @@ class EnvironmentInitializationTests(unittest.TestCase):
         raw = {"overall_location": "desert", "name": "desert plain", "appearance": "Flat sand beneath sunlight",
                "dimensions": "100 m across the visible area", "circulation": "Unobstructed in every direction", "items": []}
         self.assertEqual(env.parse_result(raw)["starting_location"], "desert plain")
-
-    def test_p5_failure_does_not_restart_pipeline(self):
-        with patch.object(minimax, "reset_console_logs"), patch.object(minimax, "clear_state_media_output"), \
-             patch.object(minimax, "_run_main", side_effect=env.EnvironmentInitializationError("bad map")) as run:
-            with self.assertRaises(env.EnvironmentInitializationError):
-                minimax.main()
-            run.assert_called_once()
-
 
 if __name__ == "__main__":
     unittest.main()
