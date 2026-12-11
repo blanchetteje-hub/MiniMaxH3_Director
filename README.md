@@ -2,6 +2,10 @@
 
 Sequential story-to-video pipeline using local LLM and ComfyUI. Configure service paths and model profiles in `settings.json`; author inputs using the example story, subjects and canonical data files. FFmpeg and ffprobe are required for rendering.
 
+## Strata authentication
+
+Copy `auth.example.json` to `auth.json` in the repository root and fill in the API keys for your remote and local Strata instances. The actual file is gitignored. Leave a key empty if that endpoint does not require authentication. The runtime reads this file once per run, independent of the working directory. It overrides corresponding key settings and sends each configured key as an HTTP Bearer token, including direct remote requests when managed failover is disabled.
+
 ## Generate
 
 ```bash

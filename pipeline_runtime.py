@@ -1,14 +1,45 @@
 """Run-level provider and GPU coordination; stage contracts stay unchanged."""
 from contextlib import nullcontext
 import os
+import json as jsonlib
+from pathlib import Path
 from urllib.parse import urlsplit
 import requests
 
+ 
+def load_auth(path=None):
+    """Read repository-local credentials without exposing values in errors."""
+    path = Path(path) if path is not None else Path(__file__).resolve().with_name("auth.json")
+    try:
+        with path.open(encoding="utf-8") as source:
+            data = jsonlib.load(source)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        raise ValueError("Unable to read auth.json; expected a JSON object") from None
+    if not isinstance(data, dict):
+        raise ValueError("auth.json must contain a JSON object")
+    keys = {}
+    for name in ("remote_key", "local_key"):
+        if name in data:
+            value = data[name]
+            if not isinstance(value, str) or any(c in value for c in ("\r", "\n")):
+                raise ValueError(f"auth.json: {name} must be a single-line string")
+            keys[name] = value.strip()
+    return keys
+
+
+def auth_headers(key):
+    return {"Authorization": "Bearer " + key} if key else {}
+
 
 class PipelineRuntime:
-    def __init__(self, engine, config):
+    def __init__(self, engine, config, *, auth_path=None):
         self.engine = engine
         self.provider = config.get("provider", "remote")
+        config = {**config, **load_auth(auth_path)}
+        self.remote_key = config.get("remote_key", "")
+        self.local_key = config.get("local_key", "")
         self.manager = None
         if config.get("enabled"):
             from ai_runtime import AIRuntime
@@ -36,7 +67,7 @@ class PipelineRuntime:
     def post(self, url, *, json, timeout):
         """Fail over transport errors only. Preserve the complete HTTP response."""
         if self.manager is None:
-            response = requests.post(url, json=json, timeout=timeout)
+            response = requests.post(url, json=json, timeout=timeout, headers=auth_headers(self.remote_key))
             self.engine.raise_for_llm_host_status(response)
             return response
         manager = self.manager
@@ -45,7 +76,7 @@ class PipelineRuntime:
                 payload = dict(json)
                 if manager.remote_model:
                     payload["model"] = manager.remote_model
-                headers = {"Authorization": "Bearer " + manager.remote_key} if manager.remote_key else {}
+                headers = auth_headers(manager.remote_key)
                 response = requests.post(manager.remote_url, json=payload, timeout=timeout, headers=headers)
                 self.engine.raise_for_llm_host_status(response)
                 return response
@@ -55,7 +86,7 @@ class PipelineRuntime:
                 self.engine.console_log(f"Remote inference unavailable; waiting for local GPU: {error}", flush=True)
         with manager.local_session():
             payload = {**json, "model": manager.local_model}
-            headers = {"Authorization": "Bearer " + manager.local_key} if manager.local_key else {}
+            headers = auth_headers(manager.local_key)
             response = requests.post(manager.local_url, json=payload, timeout=timeout, headers=headers)
             self.engine.raise_for_llm_host_status(response)
             return response

@@ -60,3 +60,6 @@ tests/requirements-test.txt
 # Detached worktree used by the ChatGPT bridge for allowlisted local tests
 .chatgpt_exec_worktree/
 
+
+# Local Strata credentials
+/auth.json
