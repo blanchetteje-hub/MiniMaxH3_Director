@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "defaults": {
+    "duration": 5,
+    "megapixels": 0.2,
+    "steps": 6,
+    "seed": 42,
+    "llm_seed": 42,
+    "visual_style": "Stylized cinematic 2D illustrated animation",
+    "no_music": true
+  },
+  "cases": [
+    {
+      "id": "Q1",
+      "title": "Authored character identity",
+      "count": 3,
+      "story": "Mara, a lone adult traveler wearing a teal coat and red scarf, stands beside a bench in a quiet sunlit station. She notices a folded map on the bench, picks it up, unfolds it, and looks toward the station clock. She smiles and folds the map again. No other person appears.",
+      "subjects": [
+        "Mara, an adult woman with short dark hair, a teal coat and a red scarf. <Picture 1> defines her appearance."
+      ],
+      "cast": [
+        "Mara"
+      ],
+      "images": [
+        {
+          "picture": 1,
+          "name": "Mara",
+          "file": "fixtures/mara.png"
+        }
+      ],
+      "authored_every_beat": true,
+      "review": [
+        "Mara remains recognizable from the authored image.",
+        "One character only; the map action and appearance remain coherent."
+      ]
+    },
+    {
+      "id": "Q2",
+      "title": "Two characters and dialogue",
+      "count": 4,
+      "story": "Eva and Leo, two adults seated across a small cafe table, have a friendly conversation. Eva asks, \"Did you find the letter?\" Leo answers, \"It was under the blue book.\" Eva laughs, and Leo smiles. They exchange a final goodbye. Only Eva and Leo appear.",
+      "subjects": [
+        "Eva, an adult woman with curly brown hair and a mustard-yellow sweater. (S1)",
+        "Leo, an adult man with short black hair and a navy jacket. (S2)"
+      ],
+      "cast": [
+        "Eva",
+        "Leo"
+      ],
+      "images": [],
+      "review": [
+        "Dialogue is audible, attributed to the correct speaker, and natural.",
+        "Both character identities remain distinct."
+      ]
+    },
+    {
+      "id": "Q3",
+      "title": "Object manipulation and physical continuity",
+      "count": 4,
+      "story": "Nora, an adult craftswoman alone at a workbench, picks up a small red wooden box with a brass hinged lid. She opens the lid, removes a silver key, and places the key on a white cloth to the right of the box. She closes the empty box, then picks up the key from the cloth and holds it in her palm. There is only one box and one key.",
+      "subjects": [
+        "Nora, an adult woman with black hair tied back, a green work shirt and a brown apron."
+      ],
+      "cast": [
+        "Nora"
+      ],
+      "images": [],
+      "review": [
+        "There is one key and one box throughout.",
+        "The lid, key, cloth, and hand states follow the intended physical sequence."
+      ]
+    },
+    {
+      "id": "Q4",
+      "title": "Entrances, exits and connected locations",
+      "count": 5,
+      "story": "Iris, an adult gardener, waits inside a small stone greenhouse with a glass door opening onto a courtyard. Owen, an adult gardener, enters from the courtyard and greets her. They walk through the glass door into the courtyard together. Owen leaves through the far wooden gate. Iris returns alone through the glass door to the greenhouse bench. No other people appear.",
+      "subjects": [
+        "Iris, an adult woman with a long brown braid and an olive gardening jacket.",
+        "Owen, an adult man with short blond hair and a gray work coat."
+      ],
+      "cast": [
+        "Iris",
+        "Owen"
+      ],
+      "images": [],
+      "review": [
+        "Entrances and exits occur in the intended order.",
+        "The greenhouse and courtyard remain geographically coherent; Owen is absent after leaving."
+      ]
+    },
+    {
+      "id": "Q5",
+      "title": "Sixty-second integrated cinematic",
+      "duration": 6,
+      "count": 10,
+      "story": "Mara, an adult traveler in a teal coat and red scarf, waits alone in a quiet railway station hall beside a wooden bench. She finds a small blue case with a hinged lid resting on the bench. She opens it and discovers a brass key inside. Jonah, an adult station attendant, enters through the doorway from the adjoining covered platform. Mara asks, \"Does this key belong here?\" Jonah answers, \"Yes, it opens the platform gate.\" Mara hands him the key and closes the empty blue case. Jonah leads her through the doorway to the adjoining platform. He unlocks the gate with the brass key and opens it. Mara thanks him, walks through the gate, and exits the scene. Jonah closes the gate and remains on the platform holding the key. Only Mara and Jonah appear.",
+      "subjects": [
+        "Mara, an adult woman with short dark hair, a teal coat and a red scarf. <Picture 1> defines her appearance. (S1)",
+        "Jonah, an adult man with short auburn hair and a dark blue station uniform. (S2)"
+      ],
+      "cast": [
+        "Mara",
+        "Jonah"
+      ],
+      "images": [
+        {
+          "picture": 1,
+          "name": "Mara",
+          "file": "fixtures/mara.png"
+        }
+      ],
+      "review": [
+        "Authored Mara identity and Jonah identity remain coherent.",
+        "Dialogue belongs to the correct speaker.",
+        "The case and key follow the intended ownership and state changes.",
+        "Hall, doorway, platform, gate and final character presence remain coherent."
+      ]
+    }
+  ]
+}
