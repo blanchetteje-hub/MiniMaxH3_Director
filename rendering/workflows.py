@@ -176,8 +176,7 @@ def materialize(job, engine, *, previous_video=None):
     for asset in job["pictures"]:
         verify_asset(asset)
         refs[asset["name"]] = dict(name=asset["name"], picture_number=asset["picture_number"],
-                                   image_name=asset["file"], image_path=asset["path"],
-                                   authority="identity_and_clothing", version=1)
+                                   image_name=asset["file"], image_path=asset["path"])
     kwargs = dict(steps=job["steps"], loras=job["loras"], noise_seed=job["seed"],
                   output_prefix=f"video/g2_{job['id'][:16]}/segment_{job['segment']:04d}",
                   location_reference_video_path=job["location"]["path"],

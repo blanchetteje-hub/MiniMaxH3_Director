@@ -260,50 +260,6 @@ _BEAT_INSTRUCTIONS = re.compile(
     r"(?P<instructions>.*?)\][ \t]*(?:\n|$)"
 )
 
-_WARDROBE_COMPONENT_PATTERNS = {
-    "upper": re.compile(
-        r"(?i)\b(?:shirt|blouse|top|sweater|sweatshirt|hoodie|jacket|coat|"
-        r"blazer|vest|waistcoat|tunic|jersey|cardigan|bodice|sleeve)s?\b"
-    ),
-    "lower": re.compile(
-        r"(?i)\b(?:pants?|trousers?|jeans|shorts|skirt|leggings|slacks|"
-        r"breeches|culottes|bottoms?|lower\s+garments?)\b"
-    ),
-    "footwear": re.compile(
-        r"(?i)\b(?:shoes?|boots?|sneakers?|sandals?|heels?|loafers?|"
-        r"slippers?|footwear)\b"
-    ),
-    "other": re.compile(
-        r"(?i)\b(?:dress|gown|robe|jumpsuit|coveralls|overalls|hat|cap|"
-        r"scarf|tie|belt|apron|gloves?|necklace|bracelet|watch|glasses|"
-        r"accessor(?:y|ies))\b"
-    ),
-}
-
-_WARDROBE_DESCRIPTION_RE = re.compile(
-    r"(?i)\b(?:wears?|wearing|dressed\s+in|clad\s+in|draped\s+in|"
-    r"outfitted\s+in|outfit\s+(?:consists?\s+of|comprises)|"
-    r"two-piece\s+outfit\s+(?:consists?\s+of|with))\s+"
-    r"(?P<items>[^.!?;\r\n]{1,240}?)(?="
-    r"\s+(?:while|as|when)\b"
-    r"|,\s+(?:as|while|when)\b"
-    r"|,\s+(?=[^.!?;\r\n]{0,160}\b(?:raised|holding|carrying|"
-    r"slung|running|kneeling|covered|camera\s+(?:pans?|tracks?|"
-    r"zooms?|follows?|circles?|pulls?|pushes?)\b))"
-    r"|[.!?;\r\n]|$)"
-)
-
-_WARDROBE_ACTION_BOUNDARY_RE = re.compile(
-    r"(?i)(?:,\s*|\s+)\b(?:while|as|when|then|before|after|"
-    r"stands?|sits?|walks?|runs?|moves?|turns?|looks?|holds?|carries?|"
-    r"raises?|lowers?(?!\s+garments?\b)(?!\s*:)|reaches?|speaks?|says?|"
-    r"enters?|exits?|flips?|cooks?|fries?|stirs?|serves?|places?|"
-    r"picks?|sets?|grabs?|pushes?|pulls?|swings?|shoots?|strikes?|"
-    r"kicks?|steps?)\b.*$"
-)
-
-_WARDROBE_FIELDS = ("upper", "lower", "footwear", "other")
-
 def generate_random_seed():
     return secrets.randbelow(MAX_COMFY_SEED) + 1
 
@@ -702,16 +658,6 @@ def parse_subject_registry(subject_definitions):
     #        "one <Picture N> mapping."
     #    )
     return registry
-
-def _english_join(items):
-    items = [str(item).strip() for item in items if str(item).strip()]
-    if not items:
-        return ""
-    if len(items) == 1:
-        return items[0]
-    if len(items) == 2:
-        return f"{items[0]} and {items[1]}"
-    return ", ".join(items[:-1]) + f", and {items[-1]}"
 
 def load_canonical_data(path=None):
     """Load optional canonical character information; missing or blank means disabled."""
@@ -1872,106 +1818,6 @@ def validate_generated_beat_exclusions(beats, phrase_exclusions, beat_start=1):
                 )
     return issues
 
-def _wardrobe_component_field(value):
-    """Return the structured slot named by an explicit garment phrase."""
-    text = str(value or "")
-    matches = [
-        field for field, pattern in _WARDROBE_COMPONENT_PATTERNS.items()
-        if pattern.search(text)
-    ]
-    return matches[0] if len(matches) == 1 else None
-
-def _split_wardrobe_components(value):
-    """Split a plainly enumerated outfit into independently classifiable parts."""
-    text = str(value or "").strip(" ,;:-")
-    if not text:
-        return []
-    text = _WARDROBE_ACTION_BOUNDARY_RE.sub("", text).strip(" ,;:-")
-    raw_parts = re.split(
-        r"\s*(?:;|,|\s+(?:and|plus)\s+)\s*",
-        text,
-        flags=re.IGNORECASE,
-    )
-    parts = []
-    for raw_part in raw_parts:
-        part = re.sub(r"(?i)^(?:and\s+)?(?:a|an|the)\s+", "", raw_part)
-        part = part.strip(" ,;:-")
-        field = _wardrobe_component_field(part)
-        if part and field:
-            parts.append((field, part))
-    return parts
-
-def _join_wardrobe_components(values):
-    values = list(dict.fromkeys(value for value in values if value))
-    return _english_join(values) if values else "N/A"
-
-def _explicit_wardrobe_from_description(description, subject_name):
-    """Extract only plainly stated, subject-scoped wardrobe enumerations."""
-    text = str(description or "")
-    name = str(subject_name or "").strip()
-    if not name or not re.search(rf"(?i)(?<!\w){re.escape(name)}(?!\w)", text):
-        return {}
-    context = _subject_description_context(text, name)
-    extracted = {}
-    for match in _WARDROBE_DESCRIPTION_RE.finditer(context):
-        for field, component in _split_wardrobe_components(match.group("items")):
-            extracted.setdefault(field, []).append(component)
-    return {
-        field: _join_wardrobe_components(values)
-        for field, values in extracted.items()
-    }
-
-def _subject_description_context(newest_description, subject_name=None):
-    """Limit removal evidence to sentences about the affected Subject."""
-    text = str(newest_description or "")
-    name = str(subject_name or "").strip()
-    if not text.strip() or not name:
-        return text
-    sentences = [
-        sentence.strip()
-        for sentence in re.split(r"(?<=[.!?])\s+|\n+", text)
-        if sentence.strip()
-    ]
-    matching = []
-    for sentence in sentences:
-        if re.search(rf"(?i)(?<!\w){re.escape(name)}(?!\w)", sentence):
-            # Prefer clause-level context when a sentence contains multiple
-            # subjects. Split on commas, semicolons, and coordinating
-            # conjunctions and return only clauses that mention the name.
-            clauses = [c.strip() for c in re.split(r"[,;:\n]+|\b(?:and|but|while|when)\b", sentence) if c.strip()]
-            clause_matches_idx = [i for i, c in enumerate(clauses) if re.search(rf"(?i)(?<!\w){re.escape(name)}(?!\w)", c)]
-            clause_matches = [clauses[i] for i in clause_matches_idx]
-            # Include the complete run of descriptive clauses that follows a
-            # named subject until another proper name starts a new subject
-            # clause.  The old one-clause lookahead truncated enumerated
-            # outfits such as "wearing a tight, black tank top and denim
-            # jeans" to just "wearing a tight" before wardrobe extraction saw
-            # it.  Do not borrow a second subject's facts from the same
-            # sentence.
-            for i in clause_matches_idx:
-                # A name at the end of a clause is often an object ("beside
-                # Leo"), not the owner of the preceding clauses.  Starting at
-                # the matching clause avoids assigning Maya's outfit to Leo.
-                start = i
-                end = i + 1
-                while end < len(clauses):
-                    nxt = clauses[end]
-                    if re.search(r"\b[A-Z][a-z]{1,}\b", nxt):
-                        break
-                    end += 1
-                clause_matches.extend(
-                    clauses[index]
-                    for index in range(start, end)
-                    if clauses[index] not in clause_matches
-                )
-            if clause_matches:
-                matching.extend(clause_matches)
-            else:
-                matching.append(sentence)
-    # Preserve clause boundaries: wardrobe extraction uses commas and
-    # conjunctions to split an enumerated outfit into canonical slots.
-    return ", ".join(matching) if matching else text
-
 def _replace_excluded_picture_tags_for_h3(
     value,
     conditioning_mode,
@@ -2424,67 +2270,30 @@ def get_video_frame_count(video_path):
     raise RuntimeError(f"ffprobe could not determine frame count for {video_path!r}.")
 
 def normalize_character_reference_images(value):
-    """Return canonical generated Picture metadata keyed by character name."""
-    if not isinstance(value, dict):
+    """Normalize G1 asset bindings for the ComfyUI graph."""
+    if value is None:
         return {}
+    if not isinstance(value, dict):
+        raise ValueError("Character reference bindings must be a mapping.")
     normalized = {}
-    for raw_name, raw_record in value.items():
-        if not isinstance(raw_record, dict):
-            continue
-        name = " ".join(str(raw_name or raw_record.get("name") or "").split()).strip()
-        try:
-            picture_number = int(raw_record.get("picture_number"))
-        except (TypeError, ValueError):
-            continue
-        image_path = str(raw_record.get("image_path") or "").strip()
-        image_name = str(raw_record.get("image_name") or "").strip()
-        if image_path:
-            image_path = os.path.abspath(os.path.expanduser(image_path))
-            if not image_name:
-                image_name = os.path.basename(image_path)
-        elif image_name:
-            # Backward compatibility for checkpoints produced before state
-            # media moved out of ComfyUI/input.
-            legacy_path = os.path.join(COMFY_INPUT, image_name)
-            if os.path.isfile(legacy_path):
-                image_path = os.path.abspath(legacy_path)
-        signature = str(raw_record.get("signature") or "").strip()
-        try:
-            version = max(1, int(raw_record.get("version") or 1))
-        except (TypeError, ValueError):
-            version = 1
-        if not name or picture_number <= 0 or not image_name:
-            continue
-        description = " ".join(
-            str(raw_record.get("description") or "").split()
-        )
-        raw_wardrobe = raw_record.get("wardrobe")
-        if not isinstance(raw_wardrobe, dict):
-            raw_wardrobe = {}
-        wardrobe = {
-            field: str(raw_wardrobe.get(field) or "").strip()
-            for field in _WARDROBE_FIELDS
-            if str(raw_wardrobe.get(field) or "").strip()
-        }
-        if not wardrobe and description:
-            wardrobe = _explicit_wardrobe_from_description(description, name)
-        authority = str(raw_record.get("authority") or "").strip().casefold()
-        if authority not in {"clothing_only", "identity_and_clothing"}:
-            authority = ""
-        normalized[name] = {
-            "name": name,
-            "picture_number": picture_number,
-            "image_name": image_name,
-            "image_path": image_path,
-            "signature": signature,
-            "version": version,
-            "description": description,
-            "wardrobe": wardrobe,
-            "clothing_condition": " ".join(
-                str(raw_record.get("clothing_condition") or "").split()
-            ),
-            "authority": authority,
-        }
+    slots = set()
+    for name, record in value.items():
+        if not isinstance(record, dict) or not isinstance(name, str) or not name.strip():
+            raise ValueError("Invalid character reference binding.")
+        number = record.get("picture_number")
+        path = record.get("image_path")
+        filename = record.get("image_name")
+        if type(number) is not int or number <= 0 or number in slots:
+            raise ValueError(f"Invalid or duplicate Picture slot for {name!r}.")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError(f"Missing G1 asset path for {name!r}.")
+        path = os.path.abspath(os.path.expanduser(path))
+        filename = filename or os.path.basename(path)
+        if not isinstance(filename, str) or os.path.basename(filename) != filename:
+            raise ValueError(f"Invalid G1 asset filename for {name!r}.")
+        slots.add(number)
+        normalized[name] = {"name": name, "picture_number": number,
+                            "image_name": filename, "image_path": path}
     return normalized
 
 def build_character_reference_h3_prompt(
@@ -2539,14 +2348,7 @@ def stage_character_reference_image(reference_record):
     image_path = str(reference_record.get("image_path") or "").strip()
     image_name = str(reference_record.get("image_name") or "").strip()
     if not image_path:
-        # Legacy checkpoints may still point directly at an input image.
-        legacy_path = os.path.join(COMFY_INPUT, image_name)
-        if os.path.isfile(legacy_path):
-            return image_name
-        raise FileNotFoundError(
-            f"Character reference state image is missing a persistent path: "
-            f"{image_name!r}"
-        )
+        raise ValueError("G1 character reference requires a persistent image path.")
     image_path = os.path.abspath(os.path.expanduser(image_path))
     if not os.path.isfile(image_path) or os.path.getsize(image_path) == 0:
         raise FileNotFoundError(
