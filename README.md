@@ -2,6 +2,10 @@
 
 Sequential story-to-video pipeline using local LLM and ComfyUI. Configure service paths and model profiles in `settings.json`; author inputs using the example story, subjects and canonical data files. FFmpeg and ffprobe are required for rendering.
 
+## Strata authentication
+
+Copy `auth.example.json` to `auth.json` in the repository root and fill in the API keys for your remote and local Strata instances. The actual file is gitignored. Leave a key empty if that endpoint does not require authentication. The runtime reads this file once per run, independent of the working directory. It overrides corresponding key settings and sends each configured key as an HTTP Bearer token, including direct remote requests when managed failover is disabled.
+
 ## Generate
 
 ```bash
@@ -14,10 +18,14 @@ Alternatively, supply the story directly without editing the input file:
 python minimax.py 8 6 --new --story "A traveler discovers a hidden village in the forest."
 ```
 
-Inline story text overrides `story.txt` for that run, does not modify it, and is recorded in the run's input manifest. To resume, supply the same inline story and other settings with `--run PATH` instead of `--new`. Optional subject, canon and exclusion files still apply if populated.
+Inline story text overrides `story.txt` for that run, does not modify it, and is recorded in the run's input manifest. To resume, use `python minimax.py --run PATH` without authoring overrides. Optional subject, canon and exclusion files still apply if populated.
 
 Arguments are clip seconds, clip count, optional megapixels (default 0.2). Six sampling steps by default. Use `--image1 PATH` through `--image6 PATH` for authored Picture identities. `--existing` reads the saved beats exactly; `--skip-story-expansion` bypasses P1. `--test-prompt-generation` stops after D1/D3. `--generate-beats COUNT SECONDS` writes beats only.
 
-The CLI prints the run directory under `data/runs`. Final video is `final.mp4` there. Resume with the same arguments without `--new` and `--run PATH` pointing to the printed directory. Without either flag, matching inputs select a deterministic directory. Run checkpoints retain source inputs, accepted prompts, reference assets, job identities and segment hashes.
+The CLI prints the run directory under `data/runs`. Final video is `final.mp4` there. Resume with `--run PATH` pointing to the printed directory. Without either flag, matching inputs select a deterministic directory. Run checkpoints retain source inputs, accepted prompts, reference assets, job identities and segment hashes.
 
-The official pipeline is `pipeline.py`; stage modules own planning, direction, references, graph assembly, execution, checkpoints and stitching. Shared backend helpers remain in `minimax.py` pending extraction. The previous desktop UI and legacy repair/refresh/saved-prompt modes are not migrated to the new CLI. See `docs/THE_GREAT_REARCHITECTURING.md` and `docs/HANDOFF.md`.
+The official pipeline is `pipeline.py`: P1 story expansion, P2 beat planning, P4 character canon, P5 environment canon, then D1 direction and D3 validation per beat. G1–G5 handle references, render jobs, ComfyUI execution, checkpoints and stitching. Remote mode can render accepted beats concurrently; configured AI runtime arbitrates local fallback and GPU access. Stage modules own prompts, parsing and validation; `minimax.py` is the CLI and shared backend. No model-specific formatter or automatic JSON repair is in the active path.
+
+Existing beats are plain text (optional consecutive numbering); old phase and per-beat LoRA directives are retired. Use CLI `--lora` instead. Old UI, repair/refresh graphs, prompt salvage, and superseded tests are archived under `legacy/`. See `docs/ARCHITECTURE.md`.
+
+Run the active tests with `python -m pytest` after installing dependencies and pytest.

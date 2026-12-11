@@ -90,12 +90,75 @@ def parse_result(raw, duration, references, *, no_music=False):
     return result
 
 
-def build_subject_definitions(characters, references, detailed_description):
-    """Reuse the old registry/visibility rules; never let D1 write bindings."""
-    from minimax import (
-        _h3_visual_identity_text, _h3_visual_subject_ids,
-        format_canonical_character_sentence, parse_subject_registry,
+def _h3_visual_identity_text(detailed_description):
+    """Mask dialogue/addressee text before resolving visual Subjects."""
+    source = str(detailed_description or "")
+    masked = list(source)
+
+    def blank(start, end):
+        for index in range(max(0, start), min(len(masked), end)):
+            if masked[index] not in "\n":
+                masked[index] = " "
+
+    for match in re.finditer(r"<d>.*?</d>", source, flags=re.IGNORECASE | re.DOTALL):
+        blank(match.start(), match.end())
+
+    quote_pattern = re.compile(
+        r'"[^"\r\n]+"|\u201c[^\u201d\r\n]+\u201d|\u2018[^\u2019\r\n]+\u2019'
     )
+    quote_matches = list(quote_pattern.finditer(source))
+    for match in quote_matches:
+        blank(match.start(), match.end())
+
+    speech_pattern = re.compile(
+        r"(?i)\b(?:says?|said|asks?|answers?|replies|shouts?|whispers?|yells?|"
+        r"tells?|exclaims?|narrates?|calls?(?:\s+out)?|cries?|murmurs?|"
+        r"mutters?|growls?|screams?)\b"
+    )
+    masked_text = "".join(masked)
+    for speech in speech_pattern.finditer(masked_text):
+        quote = next(
+            (candidate for candidate in quote_matches if candidate.start() >= speech.end()),
+            None,
+        )
+        if quote is None:
+            continue
+        clause = masked_text[speech.end():quote.start()]
+        to_match = re.search(r"(?i)\bto\b", clause)
+        if to_match is not None and "\n" not in clause:
+            blank(speech.end() + to_match.start(), quote.start())
+
+    return "".join(masked)
+
+def _h3_visual_subject_ids(detailed_description, registry):
+    visual = _h3_visual_identity_text(detailed_description)
+    visible = {int(n) for n in re.findall(r"(?i)<Subject\\s+(\\d+)>", visual)}
+    for sid, record in registry.items():
+        name = record["name"]
+        if re.search(rf"(?i)(?<!\\w){re.escape(name)}(?!\\w)", visual):
+            visible.add(sid)
+    return visible
+
+
+def format_canonical_character_sentence(record):
+    """Project P4's canonical fields into D1 subject text without inference."""
+    name = record["name"]
+    age = record.get("age")
+    gender = record.get("gender")
+    clothing = str(record.get("clothing") or "").strip().rstrip(".")
+    facts = []
+    if type(age) is int:
+        facts.append(f"{age} years old")
+    if gender:
+        facts.append(str(gender))
+    if clothing:
+        facts.append(f"clothing: {clothing}")
+    return f"{name}: {'; '.join(facts)}." if facts else ""
+
+
+def build_subject_definitions(characters, references, detailed_description):
+    """Project visible Subjects and P4 facts; never let D1 invent bindings."""
+    from minimax import parse_subject_registry
 
     if not isinstance(references, str):
         raise ValueError("Reference bindings must be supplied as H3 definition text")

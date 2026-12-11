@@ -1,11 +1,11 @@
 {
   "ai_runtime": {
     "provider": "remote",
-        "remote_url": "http://192.168.0.203:1234/v1/chat/completions",
-        "remote_model": "qwen3.8-flash-next-iq3_s",
-        "local_model": "qwen3.8-flash-next-iq3_s",
-        "strata_preset": "/home/j/.config/strata/launch-presets/iq3_s-128k.json",
-        "comfy_start": "/home/j/AI/run_comfyui.sh"
+    "remote_url": "http://192.168.0.203:1234/v1/chat/completions",
+    "remote_model": "qwen3.8-flash-next-iq3_s",
+    "local_model": "qwen3.8-flash-next-iq3_s",
+    "strata_preset": "/home/j/.config/strata/launch-presets/iq3_s-128k.json",
+    "comfy_start": "/home/j/AI/run_comfyui.sh"
   },
   "runtime": {
     "DEFAULT_GENERATED_PROMPT_SEGMENT_LENGTH": 8,
@@ -15,20 +15,13 @@
     "CONSOLE_LOG_FILE": "logs/console_logs.txt",
     "INITIAL_WORKFLOW_FILE": "Minimax_auto_API.json",
     "APPEND_WORKFLOW_FILE": "Minimax_auto_append_API.json",
-    "REFRESH_WORKFLOW_FILE": "Minimax_auto_refresh_API.json",
-    "REPAIR_WORKFLOW_FILE": "Minimax_auto_repair_API.json",
     "STORY_FILE": "data/story.txt",
-    "STORY_ARC_FILE": "data/story_arc.json",
     "BEATS_FILE": "data/beats.txt",
     "PHRASE_EXCLUSIONS_FILE": "data/phrase_exclusions.txt",
-    "ADDITIONAL_STATES_FILE": "data/additional_states.txt",
-    "APPEND_SYSTEM_PROMPT_FILE": "data/append_system_prompt.txt",
     "SUBJECT_DEFINITIONS_FILE": "data/subjects.txt",
     "CANONICAL_DATA_FILE": "data/canonical_data.txt",
     "CHARACTER_CANON_FILE": "data/character_canon.json",
-    "GENERATION_STATE_FILE": "data/generation_state.json",
     "PROMPT_HISTORY_FILE": "logs/prompt_history.txt",
-    "GENERATED_PROMPTS_FILE": "data/generated_prompts.txt",
     "EXPANDED_STORY_FILE": "data/expanded_story.txt",
     "LORA_DIRECTORY": "/mnt/h/StableDiffusion/loras",
     "comfy_output_windows": "/home/j/AI/ComfyUI/output",
@@ -38,58 +31,33 @@
   },
   "video": {
     "FRAME_RATE": 24,
-    "TRIM_FRAMES_AFTER_FIRST": 2,
-    "REFERENCE_VIDEO_CONTEXT_FRAMES": 56,
     "APPEND_GUIDE_CONTEXT_FRAMES": 22,
     "LOCATION_REFERENCE_DURATION_SECONDS": 3,
-    "LOCATION_REFERENCE_REFRESH_SAMPLE_FRAMES": 4,
     "CHARACTER_REFERENCE_DURATION_SECONDS": 0.5,
     "CHARACTER_REFERENCE_SAMPLE_SECONDS": 0.25,
     "CHARACTER_REFERENCE_ASPECT_WIDTH": 13,
     "CHARACTER_REFERENCE_ASPECT_HEIGHT": 19,
     "CHARACTER_REFERENCE_RATIO_SCALE_MULTIPLE": 16,
-    "REFRESH_CONTEXT_FRAMES": 22,
-    "DEFAULT_CONTEXT_FRAMES": 7,
     "COMFY_QUEUE_RETRIES": 10,
     "COMFY_QUEUE_RETRY_DELAY": 10,
     "COMFY_HISTORY_MAX_ERRORS": 10,
     "COMFY_HISTORY_RETRY_DELAY": 10,
-    "COMFY_RENDER_RETRIES": 10,
-    "COMFY_RETRY_MEGAPIXEL_STEP": 0.02,
-    "RESUME_CHECKPOINT_WAIT_SECONDS": 30,
-    "RESUME_CHECKPOINT_POLL_SECONDS": 0.25,
-    "VISION_REQUEST_RETRIES": 10,
-    "VISION_REQUEST_MAX_TOKENS": 5000,
     "MAX_LLM_SEED": 2147483647,
     "COMFY_RENDER_TIMEOUT": 900,
-    "MAX_COMFY_SEED": 9223372036854775807,
-    "VISION_END_FRAME_OFFSETS": [
-      8,
-      4,
-      0
-    ]
+    "MAX_COMFY_SEED": 9223372036854776000
   },
   "llm": {
     "defaults": {
       "LLM_CONTEXT_TOKEN_BUDGET": 8192,
       "LLM_CONTEXT_SAFETY_TOKENS": 128,
       "LLM_MIN_COMPLETION_TOKENS": 512,
-      "LLM_INPUT_TOKEN_BUDGET": 4500,
       "CHARS_PER_TOKEN_ESTIMATE": 3.5,
-      "STORY_CONTEXT_MAX_CHARS": 7000,
-      "DEFAULT_BEAT_LOOKAHEAD": 1,
-      "RECENT_SEGMENTS_MAX": 1,
-      "DIALOGUE_HISTORY_SEGMENTS_MAX": 5,
-      "SUMMARY_CONTENT_ATTEMPTS": 3,
       "LLM_CONNECTION_RETRIES": 10,
-      "BEAT_RETRY_ATTEMPTS": 10,
       "BENCHMARK_SEED": 42,
       "DEFAULT_VISUAL_STYLE": "Live-action cinematic",
-      "DEFAULT_REFRESH_INTERVAL": 999,
       "REASONING_BUDGET_MESSAGE": ". Enough thinking, now answer.",
       "LLM_DEFAULT_MAX_OUTPUT_TOKENS": 2048,
       "host_url": "http://192.168.0.203:1234",
-      "vision_model": "",
       "ENABLE_THINKING": true
     },
     "profiles": {
@@ -137,25 +105,46 @@
       }
     },
     "purposes": {
-      "story_expansion": {"profile": "SMART_CREATIVE_LLM_SETTINGS", "max_tokens": 12000, "context_token_budget": 16384, "thinking_budget_tokens": 4096},
-      "story_to_beats": {"profile": "SMART_EXTRACTOR_LLM_SETTINGS", "max_tokens": 8192, "context_token_budget": 16384, "thinking_budget_tokens": 8192},
-      "character_initialization": {"profile": "SMART_EXTRACTOR_LLM_SETTINGS", "max_tokens": 8192, "context_token_budget": 16384, "thinking_budget_tokens": 4096},
-      "environment_architect": {"profile": "SMART_EXTRACTOR_LLM_SETTINGS", "max_tokens": 8192, "context_token_budget": 32768},
-      "director_h3":{"profile": "SMART_EXTRACTOR_LLM_SETTINGS", "max_tokens": 8192, "thinking_budget_tokens": 4096},
-      "director_h3_validation": {"profile": "SMART_EXTRACTOR_LLM_SETTINGS", "max_tokens": 12000, "context_token_budget": 32768, "thinking_budget_tokens": 4096}
-    },
-    "vision": {
-      "temperature": 0,
-      "repeat_penalty": 1.15,
-      "thinking_budget_tokens": 4096
+      "story_expansion": {
+        "profile": "SMART_CREATIVE_LLM_SETTINGS",
+        "max_tokens": 12000,
+        "context_token_budget": 16384,
+        "thinking_budget_tokens": 4096
+      },
+      "story_to_beats": {
+        "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
+        "max_tokens": 8192,
+        "context_token_budget": 16384,
+        "thinking_budget_tokens": 8192
+      },
+      "character_initialization": {
+        "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
+        "max_tokens": 8192,
+        "context_token_budget": 16384,
+        "thinking_budget_tokens": 4096
+      },
+      "environment_architect": {
+        "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
+        "max_tokens": 8192,
+        "context_token_budget": 32768
+      },
+      "director_h3": {
+        "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
+        "max_tokens": 8192,
+        "thinking_budget_tokens": 4096
+      },
+      "director_h3_validation": {
+        "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
+        "max_tokens": 12000,
+        "context_token_budget": 32768,
+        "thinking_budget_tokens": 4096
+      }
     }
   },
   "comfyui": {
     "nodes": {
       "DURATION_NODE_NAME": "Length",
       "DURATION_NODE_CLASS": "FloatConstant",
-      "REPAIR_DURATION_NODE_NAME": "Float (duration)",
-      "REPAIR_DURATION_NODE_CLASS": "PrimitiveFloat",
       "PROMPT_NODE_NAME": "Prompt",
       "NOISE_NODE_NAME": "RandomNoise",
       "SAVE_VIDEO_NODE_NAME": "Save Video",
@@ -164,20 +153,14 @@
       "RESOLUTION_NODE_NAME": "Resolution Selector",
       "SCHEDULER_NODE_NAME": "BasicScheduler",
       "MATH_NODE_NAME": "Math Expression",
-      "LOAD_VIDEO_NODE_NAME": "Load Video (Path) \ud83c\udfa5\ud83c\udd65\ud83c\udd57\ud83c\udd62",
+      "LOAD_VIDEO_NODE_NAME": "Load Video (Path) 🎥🅥🅗🅢",
       "LOCATION_REFERENCE_VIDEO_NODE_NAME": "Location Reference Video",
       "CONDITIONER_NODE_NAME": "Conditioner",
       "H3_GUIDE_NODE_NAME": "Add Guide for MiniMax H3",
       "VIDEO_VAE_NODE_NAME": "Load Video VAE",
       "AUDIO_VAE_NODE_NAME": "Load Audio VAE",
       "QUALITY_NODE_NAME": "Quality",
-      "STEPS_NODE_NAME": "Steps",
-      "REFRESH_REFERENCE_BATCH_NODE_NAME": "Image Batch Multi",
-      "REFRESH_VAE_ENCODE_NODE_NAME": "VAE Encode",
-      "REFRESH_FIRST_FRAME_SELECTOR_NODE_NAME": "ImageSelector",
-      "REPAIR_FIRST_FRAME_NODE_NAME": "First Frame",
-      "REPAIR_LAST_FRAME_NODE_NAME": "Last Frame",
-      "REPAIR_LOAD_VIDEO_NODE_NAME": "Load Video"
+      "STEPS_NODE_NAME": "Steps"
     },
     "url": "http://127.0.0.1:8188"
   }

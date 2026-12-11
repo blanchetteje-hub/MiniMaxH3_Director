@@ -1,0 +1,20 @@
+# Current architecture
+
+`minimax.py` is the CLI and shared engine adapter; `pipeline.py` is the only production orchestrator. The six LLM stage types are P1, P2, P4, P5, D1 and D3; D1 and D3 repeat for each beat. Stages own their complete prompts, parsing, and semantic validation. The transport does not repair model outputs or inject schemas. D3 acceptance gates rendering. The existing pipeline runtime, render prefix checkpoints, immutable input manifest, authored reference handling and assembly are unchanged.
+
+| Component | Responsibility |
+| --- | --- |
+| narrative_planning | P1/P2 |
+| character_initialization | P4 |
+| environment_initialization | P5 |
+| director_h3, director_h3_validation, director_sequence | D1/D3 and accepted continuity |
+| pipeline_runtime, ai_runtime | Provider selection, failover and GPU coordination |
+| rendering/references, workflows, renderer, sequence, stitching | G1–G5 |
+| run_logging | Isolated per-run logging |
+| minimax | CLI, configuration, input parsers, raw LLM and ComfyUI/media helpers |
+
+The cleanup preserves all prior tracked code in `legacy/`. The archived minimax is a full pre-refactor snapshot, not a fallback. Old tests and UI are archival only. Do not import legacy modules or add the legacy directory to runtime paths. Historical design notes are retained for reference, not runtime requirements.
+
+Run `python -m pytest` for the active suite. A real LLM/ComfyUI run is still required to validate live infrastructure.
+
+P5 validates its own compact map directly. D3 owns advisory continuity; the former physical-action WorldState reducer is archived and never constructed by the active stages. Existing canonical JSON field names remain unchanged for resume compatibility.

@@ -177,8 +177,7 @@ class CharacterInitializationIntegrationTests(unittest.TestCase):
             "choices": [{"message": {"content": '{"characters":[]}'}, "finish_reason": "stop"}]
         }
         with patch.object(minimax.requests, "post", return_value=response) as post, \
-             patch.object(minimax, "append_prompt_history") as history, \
-             patch.object(minimax, "normalize_llm_host_messages", side_effect=AssertionError("legacy prompt mutation")):
+             patch.object(minimax, "append_prompt_history") as history:
             with tempfile.TemporaryDirectory() as directory:
                 result, _, _ = initialize(
                     "Clouds drift.", "Clouds drift.", ["Clouds drift."],
@@ -207,17 +206,6 @@ class CharacterInitializationIntegrationTests(unittest.TestCase):
                                llm_request=minimax.ask_llm, path=path)
                 self.assertFalse(path.exists())
             post.assert_called_once()
-
-    def test_p4_failure_does_not_trigger_runtime_supervisor(self):
-        import minimax
-        from unittest.mock import patch
-        with patch.object(minimax, "reset_console_logs"), \
-             patch.object(minimax, "clear_state_media_output"), \
-             patch.object(minimax, "_run_main", side_effect=CharacterInitializationError("bad P4 result")) as run:
-            with self.assertRaisesRegex(CharacterInitializationError, "bad P4 result"):
-                minimax.main()
-            run.assert_called_once()
-
 
 if __name__ == "__main__":
     unittest.main()
