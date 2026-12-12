@@ -1,6 +1,6 @@
 # Current architecture
 
-`minimax.py` is the CLI and shared engine adapter; `pipeline.py` is the only production orchestrator. The six LLM stage types are P1, P2, P4, P5, D1 and D3; D1 and D3 repeat for each beat. Stages own their complete prompts, parsing, and semantic validation. The transport does not repair model outputs or inject schemas. D3 acceptance gates rendering. The existing pipeline runtime, render prefix checkpoints, immutable input manifest, authored reference handling and assembly are unchanged.
+`minimax.py` is the CLI and shared engine adapter; `pipeline.py` is the only production orchestrator. The six LLM stage types are P1, P2, P4, P5, D1 and D3; D1 and D3 repeat for each beat. Stages own their complete prompts, parsing, and semantic validation. The transport returns raw model content without injecting schemas or repairing responses. Each structured stage uses the shared deterministic syntax decoder before its own semantic validation. D3 acceptance gates rendering. The existing pipeline runtime, render prefix checkpoints, immutable input manifest, authored reference handling and assembly are unchanged.
 
 | Component | Responsibility |
 | --- | --- |
@@ -24,3 +24,9 @@ P5 validates its own compact map directly. D3 owns advisory continuity; the form
 The versioned `qualification/` package is an external test client, not a production dependency. Its isolated worker calls the normal CLI and configures fixed authoring inputs and LLM seeds. The audit layer consumes production manifests, accepted prompts, reference assets, checkpoints and delivered media. Runtime evidence is captured from run logs; generic provider and GPU lease diagnostics are emitted by `pipeline_runtime.py`. The two fault modes inject an HTTP 503 at the remote transport boundary and abrupt process loss after a durable G4 commit. No production stage knows about a benchmark story or a fault schedule.
 
 See [Production qualification](PRODUCTION_QUALIFICATION.md) for fixture definitions, campaign reproducibility, the live release gate and operational safety. Visual inspection remains a separate future architectural component.
+
+## LLM output contract
+
+P1 returns one plain-prose string. P2, P4, P5, D1 and D3 return JSON; each structured system prompt must end with the complete expected output structure, including nested entries and permitted values described immediately above it. Examples must be valid JSON, not ellipses or pseudo-JSON. `llm_json.decode` first performs strict JSON decoding, rejecting duplicate keys and non-JSON constants. On a syntax error only, it may insert missing separators or closing delimiters after complete values, or remove trailing commas, without editing strings or primitive values. Ambiguous or incomplete tokens fail closed. Stage validators still own schema and semantic validity; saved artifacts are not repaired. Every successful repair is logged by stage and counted in qualification metrics. No LLM repair fallback or new dependency is used.
+
+P5 environment items have exactly name, description and kind; obsolete capabilities are removed from the wire and canonical contracts. Environment checkpoint version 6 invalidates prior P5 artifacts. P1 and other changed prompt inputs invalidate their corresponding planning/canon caches. Use fresh runs across revisions rather than mixing accepted Director or rendering checkpoints.

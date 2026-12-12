@@ -137,3 +137,7 @@ The timeline timestamps are monotonic receipt times for flushed child-process lo
 Every report contains case-specific review questions. D3 checks the intended direction and continuity. Artifact auditing checks that accepted inputs flowed to real, valid output. It does **not** automatically inspect pixels, speech attribution, prop state or narrative fidelity in the delivered video. Watch the retained Q1–Q5 videos to assess those separately. Creative review and future automatic visual inspection must not be conflated with production-runtime qualification.
 
 Visual inspection is the next architectural addition only after the production gate is demonstrated. Resolve failures at the responsible shared component: transport and GPU coordination, stage contract, render job binding, checkpoint recovery, or assembly. Do not add case-specific fixes to production.
+
+## Output contract and repair metrics
+
+P1 returns plain prose. Structured stages P2, P4, P5, D1 and D3 use the shared syntax-only JSON decoder; successful deterministic corrections are counted in report.runtime.json_repairs by stage (including zero counts). Repair is not schema correction, and malformed values or incomplete tokens remain failures. A successful repair does not add an LLM request. Qualification fixtures remain unchanged. Start a new campaign after any prompt, decoder or schema revision; earlier passes remain evidence for their original revision and cannot satisfy the new release gate. A targeted Q4/Q5 rerun is useful for diagnosing this revision before rerunning the full suite.
