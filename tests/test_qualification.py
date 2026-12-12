@@ -188,3 +188,11 @@ def test_campaign_gate_requires_three_consecutive_q5_and_both_faults(tmp_path, m
     assert runner.gate(tmp_path, load_suite())["status"] == "pass"
     report(10, "Q5", status="fail")
     assert runner.gate(tmp_path, load_suite())["status"] == "incomplete"
+
+
+@pytest.mark.parametrize("stage", ["story_expansion", "story_to_beats", "character_initialization", "environment_architect", "director_h3", "director_h3_validation"])
+def test_timeline_preserves_full_stage_identifier(stage):
+    for verb, kind in (("started", "llm_start"), ("finished", "llm_end")):
+        event = timeline.event_for(f"LLM request {verb}: {stage} (details)", 1, 0)
+        assert event["event"] == kind
+        assert event["value"] == stage

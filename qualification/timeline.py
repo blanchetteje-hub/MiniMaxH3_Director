@@ -4,8 +4,8 @@ import re
 from qualification.audit import require
 
 PATTERNS = [
-    ("llm_start", r"LLM request started: ([a-z_]+)"),
-    ("llm_end", r"LLM request finished: ([a-z_]+)"),
+    ("llm_start", r"LLM request started: ([a-z][a-z0-9_]*)(?=\s|$)"),
+    ("llm_end", r"LLM request finished: ([a-z][a-z0-9_]*)(?=\s|$)"),
     ("json_repair", r"JSON syntax repaired: (P2|P4|P5|D1|D3) \("),
     ("llm_error", r"LLM request failed .*"),
     ("beat_accepted", r"Beat (\d+) accepted;"),
