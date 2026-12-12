@@ -8,6 +8,7 @@ import tempfile
 import os
 
 from prompt_loader import render_prompt
+from llm_json import decode, unique_object as _unique_object
 
 
 PURPOSE = "character_initialization"
@@ -35,15 +36,6 @@ def build_messages(story, expanded_story, beats, subject_definitions="", canonic
     ]
 
 
-def _unique_object(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"Duplicate JSON key: {key}")
-        result[key] = value
-    return result
-
-
 def _text(value, label, *, empty=False):
     if not isinstance(value, str):
         raise ValueError(f"{label} must be a string")
@@ -66,7 +58,7 @@ def _specific_text(value, label, *, allow_na=False, allow_none=False):
 def parse_result(raw, authored_names=()):
     """Validate exact wire shape; return canon and opening-presence projections."""
     if isinstance(raw, str):
-        raw = json.loads(raw, object_pairs_hook=_unique_object)
+        raw = decode(raw, stage="P4")
     if not isinstance(raw, dict) or set(raw) != {"characters"} or not isinstance(raw["characters"], list):
         raise ValueError("Expected one JSON object containing a characters array")
     authored = {name.casefold(): name for name in authored_names}

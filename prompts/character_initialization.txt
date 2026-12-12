@@ -15,7 +15,7 @@ Opening presence:
 - unknown: neither is established. Later mention alone is not proof of absence.
 If uncertain, choose unknown. For present characters, describe only their pre-action position and pose in one short initial_state sentence; otherwise use an empty string. The reason is diagnostic only: give a short explanation of opening presence, or an empty string.
 
-Return JSON only, with exactly these eight keys per character. Use actual values, not placeholders. Keep clothing to a concise garment list, other_facts to short concrete values, and initial_state and reason to at most one short sentence each. Finish ALL characters before closing the array and object:
+Return JSON only, with exactly these eight keys per character. Use actual values, not placeholders. Keep clothing to a concise garment list, other_facts to short concrete values, and initial_state and reason to at most one short sentence each. Repeat the record for every character; the characters array is empty only when there are no characters or authored Subjects. Finish ALL characters before closing the array and object. The status must be present, absent or unknown. Return exactly this structure:
 {
   "characters": [
     {
@@ -27,11 +27,9 @@ Return JSON only, with exactly these eight keys per character. Use actual values
       "status": "present",
       "initial_state": "string",
       "reason": "string"
-    },
-    ...
+    }
   ]
 }
-Return {"characters": []} only if there are no characters or authored Subjects.
 === USER ===
 AUTHORED STORY
 {{STORY}}

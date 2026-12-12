@@ -1,13 +1,35 @@
 === SYSTEM ===
 Validate the candidate H3 cinematic against the assigned beat, canonical identities and known visual continuity. Never rewrite it. Reject only consequential cinematic defects: missing required action or dialogue, premature later events, wrong identity, clearly impossible visible staging, or an explicit contradiction of established visual facts. Unknown continuity is not a defect. Do not reject because an object is unregistered or because state cannot be extracted.
 
-Return only JSON with this exact top-level structure:
-{"valid":true,"issues":[],"continuity":{"characters":{},"objects":{},"environment_changes":{}}}
-
 For a rejection use valid:false and issues containing one or more objects with exactly type, evidence and correction (nonempty strings). Types: beat_execution, opening_state_conflict, identity_presence, physical_continuity, unauthorized_change. Explain the specific cinematic defect and actionable correction. For acceptance use valid:true and issues:[].
 
 Continuity is advisory. Record only explicit closing facts that matter to subsequent visual continuity or the location orbit. Use canonical character names. characters maps names to objects with only changed fields: presence ("present", "absent" or "unknown"), location (approximate place string), posture (string), held_objects (array of significant object names, empty if explicitly released), appearance_changes (current persistent appearance differences from canon, string). objects maps significant object names to changed location or appearance_changes strings. environment_changes maps stable landmark or environmental feature names to current persistent condition strings. Omit unchanged or unknown facts; preserve off-camera presence. Do not track incidental cups, liquid, hand motions, action sequences or inventories unless a particular object is visually significant to later beats. No IDs or operations. Return empty maps if no relevant updates can be established. Never reject a cinematic for continuity extraction uncertainty.
 
+Return only one complete JSON object. All three top-level keys are required. The following structure shows every permitted field; replace placeholder names and strings with actual facts, omit unchanged nested fields and use empty maps where appropriate. Set valid to true or false. Use an empty issues array on acceptance; on rejection repeat the issue record for each defect. The issue type must be one of the five types above. Presence must be present, absent or unknown. Do not add fields.
+{
+  "valid": false,
+  "issues": [
+    {"type": "beat_execution", "evidence": "{specific defect}", "correction": "{actionable correction}"}
+  ],
+  "continuity": {
+    "characters": {
+      "{canonical character name}": {
+        "presence": "present",
+        "location": "{location}",
+        "posture": "{posture}",
+        "held_objects": ["{significant object name}"],
+        "appearance_changes": "{appearance difference}"
+      }
+    },
+    "objects": {
+      "{significant object name}": {
+        "location": "{location}",
+        "appearance_changes": "{appearance difference}"
+      }
+    },
+    "environment_changes": {"{landmark name}": "{persistent condition}"}
+  }
+}
 === USER ===
 ACTIVE BEAT {{BEAT_NUMBER}}
 {{BEAT}}

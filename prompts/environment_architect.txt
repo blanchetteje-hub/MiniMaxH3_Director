@@ -10,9 +10,9 @@ For each listed item, choose its kind by its ordinary physical function:
 - fixed_support: a fixed surface such as a built-in counter.
 - movable_support: movable furniture that supports people or objects, such as a chair or table.
 - detail: everything else.
-Use detail when none of the first three clearly applies. Optional capabilities are boolean properties: openable, lockable, container, consumable. Omit capabilities unless useful.
+Use detail when none of the first three clearly applies.
 
-Return only one complete valid JSON object using this structure. All top-level fields are required. Each item requires name, description and kind. Capabilities is optional. The items array may be empty.
+Return only one complete valid JSON object using this structure. All top-level fields are required. Each item has exactly three keys: name, description and kind. Do not add other fields. The kind must be fixture, fixed_support, movable_support or detail. The items array may be empty.
 {
   "overall_location": "broad setting",
   "name": "opening location",

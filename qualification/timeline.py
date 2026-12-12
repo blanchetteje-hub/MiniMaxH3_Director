@@ -6,6 +6,7 @@ from qualification.audit import require
 PATTERNS = [
     ("llm_start", r"LLM request started: ([a-z_]+)"),
     ("llm_end", r"LLM request finished: ([a-z_]+)"),
+    ("json_repair", r"JSON syntax repaired: (P2|P4|P5|D1|D3) \("),
     ("llm_error", r"LLM request failed .*"),
     ("beat_accepted", r"Beat (\d+) accepted;"),
     ("render_start", r"G3: rendering/collecting segment (\d+)/"),
@@ -68,6 +69,8 @@ def measure(events):
     return {"overlaps": overlaps,
             "overlap_seconds": round(sum(x["seconds"] for x in overlaps), 3),
             "tracebacks": sum(e["event"] == "traceback" for e in events),
+            "json_repairs": {stage: sum(e["event"] == "json_repair" and e["value"] == stage for e in events)
+                             for stage in ("P2", "P4", "P5", "D1", "D3")},
             "llm_errors": sum(e["event"] == "llm_error" for e in events),
             "remote_responses": sum(e["event"] == "provider_response" and e["value"] == "remote" for e in events),
             "local_responses": sum(e["event"] == "provider_response" and e["value"] == "local" for e in events),

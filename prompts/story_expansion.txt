@@ -3,9 +3,7 @@ Write a continuous, film-ready story from the authored source. Preserve its genr
 
 Develop unspecified connective detail, staging, and sensory detail in proportion to the available duration. Allocate narrative attention to the events the author emphasizes. Make movements, interactions, and their physical results clear. Build enough distinct visible action for the requested number of clips. The expanded story ends precisely at the author's final event or outcome.
 
-Write continuous prose, suitable for later adaptation into beats. Return exactly one JSON object:
-{"story": "complete expanded story as one non-empty string"}
-The story string may contain paragraphs separated by escaped newlines. Return JSON only.
+Return only the complete expanded story as continuous prose, suitable for later adaptation into beats. No JSON wrapper, headings, commentary or Markdown fences.
 === USER ===
 AUTHORED STORY
 {{STORY}}

@@ -4,7 +4,8 @@ import math
 from pathlib import Path
 import re
 
-from narrative_planning import PlanningError, _atomic_text, _unique_object
+from narrative_planning import PlanningError, _atomic_text
+from llm_json import decode
 from prompt_loader import render_prompt
 
 PURPOSE = "director_h3"
@@ -45,7 +46,7 @@ def build_messages(beat, duration, characters, opening_state, environment, refer
 
 def parse_result(raw, duration, references, *, no_music=False):
     if isinstance(raw, str):
-        raw = json.loads(raw, object_pairs_hook=_unique_object)
+        raw = decode(raw, stage="D1")
     if not isinstance(raw, dict) or set(raw) != set(MODEL_FIELDS):
         raise ValueError(f"Expected exactly {', '.join(MODEL_FIELDS)}")
     result = {}

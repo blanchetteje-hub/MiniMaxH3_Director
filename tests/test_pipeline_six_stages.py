@@ -13,14 +13,14 @@ from tests.test_environment_initialization import fixture
 def test_six_stage_pipeline_and_resume(tmp_path, monkeypatch):
     beat = "Amy stands behind the counter and lines up clay mugs."
     replies = [
-        {"story": beat},
+        beat,
         {"beats": [{"beat_number": 1, "beat_text": beat}]},
         {"characters": [character("Amy")]},
         fixture(),
         response(),
         {"valid": True, "issues": [], "continuity": {}},
     ]
-    model = Mock(side_effect=[json.dumps(reply) for reply in replies])
+    model = Mock(side_effect=[reply if isinstance(reply, str) else json.dumps(reply) for reply in replies])
     monkeypatch.setattr(minimax, "ask_llm", model)
     identity = dict(duration=8, count=1, megapixels=0.2, story=beat,
                     instructions="", subjects="", canon="", exclusions=[],

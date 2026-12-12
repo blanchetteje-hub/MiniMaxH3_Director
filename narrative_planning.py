@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 
 from prompt_loader import render_prompt
+from llm_json import decode, unique_object as _unique_object
 
 
 class PlanningError(RuntimeError):
@@ -52,28 +53,20 @@ def build_beats_messages(story, expanded_story, duration, count, *, subjects="",
     ]
 
 
-def _unique_object(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"Duplicate JSON key: {key}")
-        result[key] = value
-    return result
-
-
 def _object(raw, key):
     if isinstance(raw, str):
-        raw = json.loads(raw, object_pairs_hook=_unique_object)
+        raw = decode(raw, stage="P2")
     if not isinstance(raw, dict) or set(raw) != {key}:
         raise ValueError(f"Expected exactly one JSON object with key {key!r}")
     return raw[key]
 
 
 def parse_expansion(raw):
-    story = _object(raw, "story")
-    if not isinstance(story, str) or not story.strip():
-        raise ValueError("story must be a non-empty string")
-    return story.strip()
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError("P1 must return non-empty prose")
+    if raw.lstrip().startswith(("{", "[", "```")):
+        raise ValueError("P1 must return prose without a JSON or Markdown wrapper")
+    return raw.strip()
 
 
 def parse_beats(raw, count):
@@ -163,7 +156,7 @@ def expand_story(story, duration, count, *, llm_request, path, subjects="", cano
         fingerprint = input_hash(messages, bypass=bypass)
         accepted = read_accepted(path, fingerprint)
         if accepted is not None:
-            return parse_expansion({"story": accepted})
+            return parse_expansion(accepted)
         expanded = story.strip() if bypass else parse_expansion(
             _request(messages, "story_expansion", llm_request, history_metadata))
         _atomic_text(path, expanded + "\n")
@@ -174,7 +167,7 @@ def expand_story(story, duration, count, *, llm_request, path, subjects="", cano
 
 
 def create_beats(messages, count, *, llm_request, history_metadata=None):
-    """P2: one exact-schema call; no audit, repair or predecessor regeneration."""
+    """P2: one exact-schema call; syntax-only repair, no predecessor regeneration."""
     try:
         return parse_beats(_request(messages, "story_to_beats", llm_request, history_metadata), count)
     except Exception as error:
@@ -214,7 +207,7 @@ def main():
             with redirect_stdout(sys.stderr):
                 story = expand_story(story, duration, args.count, llm_request=minimax.ask_llm,
                                      path=args.output, **context)
-            print(json.dumps({"story": story}, indent=2, ensure_ascii=False))
+            print(story)
             return
     else:
         expanded = minimax.load_text_file(args.expanded_story)

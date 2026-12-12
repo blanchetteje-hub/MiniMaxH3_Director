@@ -3,7 +3,8 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
-from narrative_planning import _atomic_text, _unique_object
+from narrative_planning import _atomic_text
+from llm_json import decode
 from prompt_loader import render_prompt
 
 PURPOSE = "director_h3_validation"
@@ -88,7 +89,7 @@ def build_messages(beat, next_beat, characters, references, opening_state, envir
 
 def parse_result(raw):
     if isinstance(raw, str):
-        raw = json.loads(raw, object_pairs_hook=_unique_object)
+        raw = decode(raw, stage="D3")
     if not isinstance(raw, dict) or type(raw.get("valid")) is not bool:
         raise ValueError("D3 must return a boolean cinematic verdict")
     issues = raw.get("issues")

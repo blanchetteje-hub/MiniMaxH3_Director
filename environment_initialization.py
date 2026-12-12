@@ -3,13 +3,12 @@ import hashlib
 import json
 from pathlib import Path
 
-from narrative_planning import PlanningError, _atomic_text, _unique_object
+from narrative_planning import PlanningError, _atomic_text
+from llm_json import decode, unique_object as _unique_object
 from prompt_loader import render_prompt
 
-CAPABILITY_FIELDS = {"container", "consumable", "openable", "lockable"}
-
 PURPOSE = "environment_architect"
-VERSION = 5
+VERSION = 6
 _KINDS = {
     "fixture": ("anchors", "fixture", "fixed"),
     "fixed_support": ("anchors", "fixture_support", "fixed"),
@@ -89,7 +88,7 @@ def _saved_to_wire(raw):
 def parse_result(raw, *, saved=False):
     """Validate the compact relative map, not speculative three-dimensional geometry."""
     if isinstance(raw, str):
-        raw = json.loads(raw, object_pairs_hook=_unique_object)
+        raw = json.loads(raw, object_pairs_hook=_unique_object) if saved else decode(raw, stage="P5")
     if saved:
         raw = _saved_to_wire(raw)
     required = _LOCATION_KEYS | {"overall_location", "items"}
@@ -102,8 +101,8 @@ def parse_result(raw, *, saved=False):
         raise ValueError("items must be an array")
     names = set()
     for item in raw["items"]:
-        if not isinstance(item, dict) or not _ITEM_KEYS <= set(item) or set(item) - _ITEM_KEYS - {"capabilities"}:
-            raise ValueError(f"Item requires {sorted(_ITEM_KEYS)} and optional capabilities")
+        if not isinstance(item, dict) or set(item) != _ITEM_KEYS:
+            raise ValueError(f"Item requires {sorted(_ITEM_KEYS)}")
         row = {key: _text(item[key], f"item.{key}") for key in ("name", "description")}
         name_key = row["name"].casefold()
         if name_key in names:
@@ -114,11 +113,6 @@ def parse_result(raw, *, saved=False):
             raise ValueError(f"Invalid kind for {row['name']}: {kind}")
         group, role, mobility = _KINDS[kind]
         row.update(world_state_role=role, mobility=mobility)
-        if "capabilities" in item:
-            caps = item["capabilities"]
-            if not isinstance(caps, dict) or set(caps) - CAPABILITY_FIELDS or any(type(v) is not bool for v in caps.values()):
-                raise ValueError(f"Invalid capabilities for {row['name']}")
-            row["capabilities"] = dict(caps)
         result[group].append(row)
     return {
         "overall_location": overall,
@@ -130,7 +124,7 @@ def parse_result(raw, *, saved=False):
 
 def initialize(story, expanded_story, beats, subject_definitions="", canonical_data="", *,
                visual_style="", llm_request, path=None, reuse_saved=True, history_metadata=None):
-    """Run once or reuse an exact-input, validated artifact; never auto-repair or retry."""
+    """Run once or reuse an exact-input, validated artifact; syntax-only repair, no retry."""
     try:
         messages = build_messages(story, expanded_story, beats, subject_definitions, canonical_data,
                                   visual_style=visual_style)

@@ -31,7 +31,7 @@ def fixture():
         "items": [
             item("Oak entrance door", "door", "1.6 m wide, 2.4 m high",
                  "west wall 1 m north of southwest corner", "Heavy oak, iron latch and bolt",
-                 "fixture", capabilities={"openable": True, "lockable": True}),
+                 "fixture"),
             item("Bar", "counter", "4 m long, 0.8 m deep, 1.05 m high",
                  "north side 1.2 m from north wall; runs east-west; faces south",
                  "Worn oak", "fixed_support"),
@@ -86,7 +86,7 @@ class EnvironmentInitializationTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), original)
 
     def test_invalid_map_and_duplicate_keys_rejected(self):
-        for change in ("duplicate", "missing_description", "empty_description", "unsupported_kind", "bad_capability", "extra_field"):
+        for change in ("duplicate", "missing_description", "empty_description", "unsupported_kind", "obsolete_capability", "extra_field"):
             value = fixture()
             items = value["items"]
             if change == "duplicate":
@@ -100,7 +100,7 @@ class EnvironmentInitializationTests(unittest.TestCase):
             elif change == "unsupported_kind":
                 items[0]["kind"] = "chair"
             else:
-                items[0]["capabilities"]["openable"] = "yes"
+                items[0]["capabilities"] = {"openable": True}
             with self.subTest(change=change), self.assertRaises(ValueError):
                 env.parse_result(value)
         with self.assertRaisesRegex(ValueError, "Duplicate JSON key"):

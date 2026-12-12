@@ -28,9 +28,9 @@ def test_invalid_beat_contract(invalid):
         p.parse_beats(invalid, 1)
 
 
-def test_transport_uses_exact_p1_template_and_raw_json(tmp_path):
+def test_transport_uses_exact_p1_template_and_raw_prose(tmp_path):
     response = Mock(status_code=200, text="")
-    response.json.return_value = {"choices": [{"message": {"content": json.dumps({"story": EXPANDED})}, "finish_reason": "stop"}]}
+    response.json.return_value = {"choices": [{"message": {"content": EXPANDED}, "finish_reason": "stop"}]}
     with patch.object(minimax.requests, "post", return_value=response) as post, patch.object(minimax, "append_prompt_history") as history:
         assert p.expand_story(STORY, 24, 3, llm_request=minimax.ask_llm,
                               path=tmp_path / "expanded.txt") == EXPANDED
@@ -42,7 +42,7 @@ def test_transport_uses_exact_p1_template_and_raw_json(tmp_path):
 
 
 def test_planning_requests_are_stage_owned_and_single_attempt(tmp_path):
-    model = Mock(side_effect=[{"story": EXPANDED}, BEATS])
+    model = Mock(side_effect=[EXPANDED, BEATS])
     expanded = p.expand_story(STORY, 24, 3, llm_request=model, path=tmp_path / "expanded.txt")
     messages = p.build_beats_messages(STORY, expanded, 24, 3)
     assert p.create_beats(messages, 3, llm_request=model) == TEXTS
