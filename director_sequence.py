@@ -129,7 +129,10 @@ def main():
     refs = minimax.load_text_file(args.subjects, required=False)
     if args.references:
         refs += "\n" + Path(args.references).read_text(encoding="utf-8")
-    run(minimax.load_beats(args.beats), load(args.characters), load(args.environment),
+    from character_initialization import reference_definitions
+    characters = load(args.characters)
+    refs = reference_definitions(characters, refs)
+    run(minimax.load_beats(args.beats), characters, load(args.environment),
         refs, args.duration, args.output_dir, llm_request=minimax.ask_llm,
         visual_style=minimax.normalize_visual_style(args.visual_style),
         no_music=args.no_music, attempts=args.attempts,

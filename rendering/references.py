@@ -221,6 +221,20 @@ def authored_sources(engine, references):
     return sources
 
 
+def assigned_sources(characters, pictures):
+    """Project P4's persisted ownership into G1 identity inputs, never infer it."""
+    from character_initialization import validate_artifact
+    validate_artifact(characters, implicit_pictures=pictures)
+    result = {}
+    for number, name in characters.get("picture_assignments", {}).items():
+        source = pictures[number]
+        path = Path(source["path"])
+        if not path.is_file() or file_digest(path) != source["sha256"]:
+            raise ValueError(f"Missing or changed implicit Picture {number}: {path}")
+        result[name] = [source]
+    return result
+
+
 def main():
     import minimax as engine
 
@@ -238,12 +252,21 @@ def main():
         parser.add_argument(f"--image{number}")
     parser.add_argument("--preview", action="store_true")
     args = parser.parse_args()
-    engine.configure_reference_image_overrides(args)
+    overrides = engine.configure_reference_image_overrides(args)
     references = engine.load_text_file(args.subjects, required=False)
     style = engine.normalize_visual_style(args.visual_style)
-    reference_plan = plan(read(args.characters), read(args.environment), visual_style=style,
+    characters = read(args.characters)
+    authored = authored_sources(engine, references)
+    pictures = independent_sources(engine, references, overrides)
+    if characters.get("picture_assignments"):
+        from character_initialization import reference_definitions
+        reference_definitions(characters, references)
+        authored, pictures = assigned_sources(characters, pictures), {}
+    elif pictures and not any(line.strip() and not line.lstrip().startswith("#") for line in references.splitlines()):
+        raise ValueError("Implicit images require character canon with Picture assignments")
+    reference_plan = plan(characters, read(args.environment), visual_style=style,
                           megapixels=args.megapixels, steps=args.steps, seed=args.seed,
-                          authored=authored_sources(engine, references),
+                          authored=authored, pictures=pictures,
                           loras=[list(item) for item in engine.normalize_lora_list(args.lora)],
                           backend_signature=digest(engine.load_workflow(engine.INITIAL_WORKFLOW_FILE)))
     if args.preview:
@@ -253,10 +276,6 @@ def main():
     engine.verify_global_loras(args.lora)
     manifest = execute(reference_plan, args.output_dir, ComfyBackend(engine))
     print(f"G1 complete: {len(manifest['assets'])} reference assets in {args.output_dir}/manifest.json")
-
-
-if __name__ == "__main__":
-    main()
 
 
 def independent_sources(engine, subjects, overrides):
@@ -271,3 +290,7 @@ def independent_sources(engine, subjects, overrides):
             raise ValueError(f"Invalid Picture {number}: {error}")
         result[str(number)] = dict(image_name=image, path=path, sha256=file_digest(path))
     return result
+
+
+if __name__ == "__main__":
+    main()

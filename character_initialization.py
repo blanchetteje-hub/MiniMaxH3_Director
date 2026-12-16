@@ -23,10 +23,26 @@ class CharacterInitializationError(RuntimeError):
     """P4 failed; stop rather than regenerate accepted upstream artifacts."""
 
 
-def build_messages(story, expanded_story, beats, subject_definitions="", canonical_data=""):
+def picture_slots(numbers):
+    """Canonicalize the authored image slots, not the order of CLI arguments."""
+    numbers = tuple(numbers)
+    if any(type(n) is not int and (not isinstance(n, str) or not re.fullmatch(r"[1-6]", n))
+           for n in numbers):
+        raise ValueError("Implicit Picture slots must be distinct integers between 1 and 6")
+    slots = tuple(sorted(int(n) for n in numbers))
+    if len(set(slots)) != len(slots) or any(not 1 <= n <= 6 for n in slots):
+        raise ValueError("Implicit Picture slots must be distinct integers between 1 and 6")
+    return slots
+
+
+def build_messages(story, expanded_story, beats, subject_definitions="", canonical_data="", *, implicit_pictures=()):
     """Assemble the two exact messages sent by production."""
-    return [
-        {"role": "system", "content": render_prompt(PURPOSE, "system")},
+    slots = picture_slots(implicit_pictures)
+    system = render_prompt(PURPOSE, "system")
+    if slots:
+        system += "\n\n" + render_prompt("implicit_subject_assignment", "system")
+    messages = [
+        {"role": "system", "content": system},
         {"role": "user", "content": render_prompt(
             PURPOSE, "user",
             STORY=story, SUBJECTS=subject_definitions,
@@ -34,6 +50,10 @@ def build_messages(story, expanded_story, beats, subject_definitions="", canonic
             BEATS="\n".join(f"{i}. {beat}" for i, beat in enumerate(beats, 1)),
         )},
     ]
+    if slots:
+        messages[1]["content"] += "\n\n" + render_prompt(
+            "implicit_subject_assignment", "user", PICTURES=", ".join(f"<Picture {n}>" for n in slots))
+    return messages
 
 
 def _text(value, label, *, empty=False):
@@ -55,12 +75,16 @@ def _specific_text(value, label, *, allow_na=False, allow_none=False):
     return value
 
 
-def parse_result(raw, authored_names=()):
+def parse_result(raw, authored_names=(), *, implicit_pictures=()):
     """Validate exact wire shape; return canon and opening-presence projections."""
     if isinstance(raw, str):
         raw = decode(raw, stage="P4")
-    if not isinstance(raw, dict) or set(raw) != {"characters"} or not isinstance(raw["characters"], list):
-        raise ValueError("Expected one JSON object containing a characters array")
+    slots = picture_slots(implicit_pictures)
+    if slots and authored_names:
+        raise ValueError("Implicit Picture assignments cannot coexist with authored Subjects")
+    required = {"characters", "image_subjects"} if slots else {"characters"}
+    if not isinstance(raw, dict) or set(raw) != required or not isinstance(raw["characters"], list):
+        raise ValueError(f"Expected one JSON object with keys {sorted(required)}")
     authored = {name.casefold(): name for name in authored_names}
     seen, characters, presence = set(), [], []
     fields = ["age", "clothing", "gender"]
@@ -108,12 +132,33 @@ def parse_result(raw, authored_names=()):
         presence.append({"name": name, "status": status, "initial_state": initial_state, "reason": reason})
     if missing := set(authored) - seen:
         raise ValueError("Missing authored Subjects: " + ", ".join(authored[key] for key in sorted(missing)))
-    return {"fields": fields, "characters": characters, "opening_presence": presence}
+    result = {"fields": fields, "characters": characters, "opening_presence": presence}
+    if slots:
+        names = raw["image_subjects"]
+        if not isinstance(names, list) or len(names) != len(slots):
+            raise ValueError("Not enough eligible main characters for supplied images; define subjects.txt for incidental Pictures")
+        if any(not isinstance(name, str) or name not in {row["name"] for row in characters} for name in names):
+            raise ValueError("Implicit image Subjects must use exact canonical character names")
+        if len(set(names)) != len(names):
+            raise ValueError("Implicit image Subjects must be distinct characters")
+        result["picture_assignments"] = dict(zip(map(str, slots), names))
+    return result
 
 
-def _from_checkpoint(saved, authored_names):
+def _from_checkpoint(saved, authored_names, implicit_pictures=None):
     """Revalidate the single stored artifact against the same contract."""
-    if set(saved) != {"version", "source_sha256", "fields", "characters", "opening_presence"}:
+    required = {"version", "source_sha256", "fields", "characters", "opening_presence"}
+    assignments = saved.get("picture_assignments", {})
+    if not isinstance(assignments, dict):
+        raise ValueError("Invalid implicit Picture assignments")
+    slots = picture_slots(assignments)
+    if implicit_pictures is not None and slots != picture_slots(implicit_pictures):
+        raise ValueError("Character canon lacks matching implicit Picture assignments; regenerate P4 or choose matching images")
+    if slots:
+        required.add("picture_assignments")
+        if authored_names:
+            raise ValueError("Implicit Picture assignments cannot coexist with authored Subjects")
+    if set(saved) != required or set(assignments) != set(map(str, slots)):
         raise ValueError("Invalid character initialization checkpoint")
     if not isinstance(saved["characters"], list) or not isinstance(saved["opening_presence"], list):
         raise ValueError("Invalid character initialization checkpoint lists")
@@ -130,25 +175,47 @@ def _from_checkpoint(saved, authored_names):
             **{key: opening[key] for key in _PRESENCE},
             "other_facts": {key: val for key, val in record.items() if key not in _CORE},
         })
-    parsed = parse_result({"characters": rows}, authored_names)
+    wire = {"characters": rows}
+    if slots:
+        wire["image_subjects"] = [assignments[str(n)] for n in slots]
+    parsed = parse_result(wire, authored_names, implicit_pictures=slots)
     if any(parsed[key] != saved[key] for key in parsed):
         raise ValueError("Character initialization checkpoint normalization mismatch")
     return saved
 
 
-def validate_artifact(saved, authored_names=()):
+def validate_artifact(saved, authored_names=(), *, implicit_pictures=None):
     """Validate accepted P4 canon for explicit reuse (never invoke inference)."""
     if (not isinstance(saved, dict) or saved.get("version") != VERSION
             or not re.fullmatch(r"[0-9a-f]{64}", str(saved.get("source_sha256", "")))):
         raise ValueError("Unsupported or invalid character canon artifact")
-    return _from_checkpoint(saved, authored_names)
+    return _from_checkpoint(saved, authored_names, implicit_pictures)
 
 
-def load_artifact(path, authored_names=()):
+def load_artifact(path, authored_names=(), *, implicit_pictures=None):
     return validate_artifact(
         json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=_unique_object),
-        authored_names,
+        authored_names, implicit_pictures=implicit_pictures,
     )
+
+
+def reference_definitions(artifact, authored_text):
+    """Project the persisted implicit ownership into the existing D1/D3 contract."""
+    assignments = artifact.get("picture_assignments")
+    if not assignments:
+        return authored_text
+    if any(line.strip() and not line.lstrip().startswith("#") for line in authored_text.splitlines()):
+        raise ValueError("Implicit Picture assignments cannot override explicit reference definitions")
+    validate_artifact(artifact)
+    cast = {record["name"]: record for record in artifact["characters"]}
+    lines = []
+    for n in picture_slots(assignments):
+        name = assignments[str(n)]
+        record = cast[name]
+        facts = "; ".join(f"{key.replace('_', ' ')}: {value}" for key, value in record.items()
+                          if key != "name")
+        lines.append(f"<Subject {n}> is {name}, referenced in <Picture {n}>. {facts}.")
+    return "\n".join(lines)
 
 
 def _save(path, data):
@@ -169,11 +236,16 @@ def _save(path, data):
 
 
 def initialize(story, expanded_story, beats, subject_definitions="", canonical_data="", *,
-               authored_names=(), llm_request, path, reuse_saved=True, history_metadata=None):
+               authored_names=(), llm_request, path, reuse_saved=True, history_metadata=None, implicit_pictures=()):
     """Execute P4 once, or reuse a validated exact-input checkpoint. Never retry."""
     try:
         authored_names = tuple(authored_names)
-        messages = build_messages(story, expanded_story, beats, subject_definitions, canonical_data)
+        slots = picture_slots(implicit_pictures)
+        if slots and (authored_names or any(line.strip() and not line.lstrip().startswith("#")
+                                            for line in subject_definitions.splitlines())):
+            raise ValueError("Implicit Picture assignment requires no explicit Subject or Picture definitions")
+        messages = build_messages(story, expanded_story, beats, subject_definitions, canonical_data,
+                                  implicit_pictures=slots)
         source_hash = hashlib.sha256(json.dumps(
             {"version": VERSION, "messages": messages, "authored_names": list(authored_names)},
             ensure_ascii=False, sort_keys=True,
@@ -185,14 +257,14 @@ def initialize(story, expanded_story, beats, subject_definitions="", canonical_d
             except FileNotFoundError:
                 pass
         if isinstance(saved, dict) and saved.get("version") == VERSION and saved.get("source_sha256") == source_hash:
-            artifact = validate_artifact(saved, authored_names)
+            artifact = validate_artifact(saved, authored_names, implicit_pictures=slots)
         else:
             raw = llm_request(
                 messages, response_format=None, parse_json_response=False,
                 single_content_attempt=True, max_retries=1, complete_prompt=True,
                 history_metadata={**(history_metadata or {}), "purpose": PURPOSE},
             )
-            artifact = {"version": VERSION, "source_sha256": source_hash, **parse_result(raw, authored_names)}
+            artifact = {"version": VERSION, "source_sha256": source_hash, **parse_result(raw, authored_names, implicit_pictures=slots)}
             _save(path, artifact)
         # The existing WorldState seeding interface consumes two presence lists.
         authored = {name.casefold() for name in authored_names}
@@ -225,6 +297,7 @@ def main():
     parser.add_argument("--beats", default=minimax.BEATS_FILE)
     parser.add_argument("--subjects", default=minimax.SUBJECT_DEFINITIONS_FILE)
     parser.add_argument("--canonical-data", default=minimax.CANONICAL_DATA_FILE)
+    parser.add_argument("--picture-slots", nargs="+", type=int, default=[], help="Implicit image slot numbers (no authored definitions)")
     parser.add_argument("--output", help="Execute once and write the accepted result here. Omit to preview messages only.")
     args = parser.parse_args()
     story, _ = minimax.parse_story_beat_instructions(minimax.load_text_file(args.story))
@@ -235,13 +308,13 @@ def main():
     if not story or not beats:
         parser.error("An authored story and accepted beats are required.")
     if args.output is None:
-        print(json.dumps(build_messages(story, expanded_story, beats, subjects, canon), indent=2, ensure_ascii=False))
+        print(json.dumps(build_messages(story, expanded_story, beats, subjects, canon, implicit_pictures=args.picture_slots), indent=2, ensure_ascii=False))
         return
     with redirect_stdout(sys.stderr):
         result, _, _ = initialize(
             story, expanded_story, beats, subjects, canon,
             authored_names=[row["name"] for row in minimax.parse_subject_registry(subjects).values()],
-            llm_request=minimax.ask_llm, path=args.output, reuse_saved=False,
+            llm_request=minimax.ask_llm, path=args.output, reuse_saved=False, implicit_pictures=args.picture_slots,
         )
     print(json.dumps(result, indent=2, ensure_ascii=False))
 

@@ -1,0 +1,9 @@
+=== SYSTEM ===
+IMPLICIT SUBJECT DISCOVERY (only when no authored definitions were supplied):
+Each supplied Picture is a character identity image, not an independent location, object, or composition reference. Determine the main characters from the authored story in order of first narrative introduction, using the expanded story and beats to resolve unnamed or indirectly introduced identities. Do not count incidental background people, extras, or objects as main characters. Do not invent a character to fill an image slot. The images are numbered in ascending CLI slot order; the first eligible main character owns the first supplied image, the second owns the second, and so on. Additional characters still belong in the full canonical cast but will receive generated references. Do not infer visual facts from the image pixels; the story and canonical descriptions are your text inputs.
+
+For this mode only, the outer JSON object must have exactly two keys: "characters" (the unchanged, complete cast array defined above) and "image_subjects" (an array of exact canonical character names in assignment order, at most one name per supplied Picture). If fewer eligible main characters exist than supplied Pictures, return only the eligible names; the caller will reject the mismatch. All names must be distinct and appear in the characters array. Do not return Picture numbers or extra per-character fields.
+=== USER ===
+IMPLICIT CHARACTER PICTURES (ascending slot order)
+{{PICTURES}}
+Return the complete cast and ordered image_subjects array in one JSON object.

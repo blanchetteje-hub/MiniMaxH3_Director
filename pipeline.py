@@ -46,7 +46,7 @@ def load_subjects(args, engine, saved=None):
     return engine.load_text_file(engine.SUBJECT_DEFINITIONS_FILE, required=False)
 
 
-def load_planning_artifacts(args, engine, subjects):
+def load_planning_artifacts(args, engine, subjects, implicit_pictures=()):
     """Resolve and validate all required upstream artifacts before creating a run."""
     source = Path(args.planning_run).resolve() if args.planning_run else None
     paths = (
@@ -65,7 +65,7 @@ def load_planning_artifacts(args, engine, subjects):
             raise ValueError(f"--direct-and-generate: invalid prerequisite {path}: {exc}") from exc
     beats = load(paths[0], lambda path: planning.parse_beats(references.read(path), args.total_segments)
                  if source else engine.require_existing_beats(str(path), args.total_segments))
-    characters = load(paths[1], lambda path: character_initialization.load_artifact(path, names))
+    characters = load(paths[1], lambda path: character_initialization.load_artifact(path, names, implicit_pictures=implicit_pictures))
     environment = load(paths[2], environment_initialization.load_artifact)
     return beats, {"characters": characters, "environment": environment}
 
@@ -79,6 +79,7 @@ def collect_inputs(args, engine):
         raise ValueError("Positive finite duration, count and megapixels required")
     direct = getattr(args, "direct_and_generate", False)
     source_manifest = Path(args.planning_run) / "inputs.json" if direct and args.planning_run else None
+    implicit_pictures = {}
     if source_manifest and source_manifest.is_file():
         # A production run already has the exact subject/Picture bindings used
         # to build its canon. Do not silently substitute today's project files.
@@ -88,7 +89,9 @@ def collect_inputs(args, engine):
         story, instructions, subjects = saved["story"], saved["instructions"], saved["subjects"]
         canon, exclusions = saved["canon"], saved["exclusions"]
         authored, pictures = saved["authored"], saved.get("pictures", {})
-        for source in itertools.chain(itertools.chain.from_iterable(authored.values()), pictures.values()):
+        implicit_pictures = saved.get("implicit_pictures", {})
+        for source in itertools.chain(itertools.chain.from_iterable(authored.values()), pictures.values(),
+                                      implicit_pictures.values()):
             path = Path(source["path"])
             if not path.is_file() or references.file_digest(path) != source["sha256"]:
                 raise ValueError(f"Missing or changed authored Picture prerequisite: {path}")
@@ -108,23 +111,31 @@ def collect_inputs(args, engine):
         exclusions = engine.load_phrase_exclusions(engine.PHRASE_EXCLUSIONS_FILE)
         loras = [list(x) for x in engine.normalize_lora_list(args.lora)]
         no_music = args.no_music
-        # Authored reference inputs are resolved before expensive planning.
+        # Any authored definition file/CLI text selects explicit mode, even a
+        # Picture-only file. Without definitions the supplied slots belong to
+        # main characters, but only P4 can decide their names.
+        explicit = any(line.strip() and not line.lstrip().startswith("#") for line in subjects.splitlines())
         authored = references.authored_sources(engine, subjects)
         pictures = references.independent_sources(engine, subjects, overrides or {})
-        import re
-        for number in pictures:
-            if not re.search(rf"(?im)^\s*<Picture\s+{number}>", subjects):
-                subjects += f"\n<Picture {number}> is an independent authored visual reference."
+        if not explicit:
+            implicit_pictures, pictures = pictures, {}
+        else:
+            import re
+            for number in pictures:
+                if not re.search(rf"(?im)^\s*<Picture\s+{number}>", subjects):
+                    subjects += f"\n<Picture {number}> is an independent authored visual reference."
     existing = bool(args.existing_beats)
     manual = engine.require_existing_beats(engine.BEATS_FILE, count) if existing else None
     reused = None
     if direct:
-        manual, reused = load_planning_artifacts(args, engine, subjects)
+        manual, reused = load_planning_artifacts(args, engine, subjects, implicit_pictures)
     identity = dict(version=1, story=story, instructions=instructions, subjects=subjects,
                     canon=canon, exclusions=exclusions, duration=duration, count=count,
                     megapixels=quality, steps=args.steps, seed=args.seed, style=style,
                     no_music=no_music, loras=loras, authored=authored, pictures=pictures,
                     bypass=args.skip_story_expansion, existing_beats=manual)
+    if implicit_pictures:
+        identity["implicit_pictures"] = implicit_pictures
     if reused is not None:
         identity["reused_planning"] = reused
     return identity
@@ -191,6 +202,7 @@ def execute_run(args, engine, root, identity, runtime):
     story, instructions, subjects = identity["story"], identity["instructions"], identity["subjects"]
     canon, exclusions = identity["canon"], identity["exclusions"]
     style, loras, authored = identity["style"], identity["loras"], identity["authored"]
+    implicit_pictures = identity.get("implicit_pictures", {})
     manual = identity["existing_beats"]
     if "reused_planning" in identity and manual is None:
         raise ValueError("Direct-and-generate manifest is missing accepted beats")
@@ -230,7 +242,7 @@ def execute_run(args, engine, root, identity, runtime):
         print("Reusing accepted P2/P4/P5 artifacts; skipping P1/P2/P4/P5 inference", flush=True)
         reused = identity["reused_planning"]
         names = [row["name"] for row in engine.parse_subject_registry(subjects).values()]
-        characters = character_initialization.validate_artifact(reused["characters"], names)
+        characters = character_initialization.validate_artifact(reused["characters"], names, implicit_pictures=implicit_pictures)
         environment = environment_initialization.project_artifact(reused["environment"])
         references.save(root/"characters.json", characters)
         references.save(root/"environment.json", reused["environment"])
@@ -238,10 +250,13 @@ def execute_run(args, engine, root, identity, runtime):
         print("P4: character canon", flush=True)
         characters, _, _ = character_initialization.initialize(story, expanded, beats, subjects, canon,
             authored_names=[row["name"] for row in engine.parse_subject_registry(subjects).values()],
-            llm_request=engine.ask_llm, path=root/"characters.json")
+            llm_request=engine.ask_llm, path=root/"characters.json", implicit_pictures=implicit_pictures)
         print("P5: environment canon", flush=True)
         environment = environment_initialization.initialize(story, expanded, beats, subjects, canon,
             visual_style=style, llm_request=engine.ask_llm, path=root/"environment.json")
+    subjects = character_initialization.reference_definitions(characters, subjects)
+    if implicit_pictures:
+        authored = references.assigned_sources(characters, implicit_pictures)
     def direct(on_accepted=None):
         director_sequence.run(beats, characters, environment, subjects, duration, root/"director",
             llm_request=engine.ask_llm, visual_style=style, no_music=identity["no_music"],

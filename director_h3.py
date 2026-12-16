@@ -289,6 +289,8 @@ def main():
     references = minimax.load_text_file(args.subjects, required=False)
     if args.references:
         references += "\n" + Path(args.references).read_text(encoding="utf-8")
+    from character_initialization import reference_definitions
+    references = reference_definitions(chars, references)
     inputs = (beats[args.beat - 1], args.duration, chars["characters"], opening, env["setting_description"], references)
     options = dict(beat_number=args.beat, visual_style=minimax.normalize_visual_style(args.visual_style),
                    no_music=args.no_music)

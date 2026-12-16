@@ -24,6 +24,14 @@ Arguments are clip seconds, clip count, optional megapixels (default 0.2). Six s
 
 The CLI prints the run directory under `data/runs`. Final video is `final.mp4` there. Resume with `--run PATH` pointing to the printed directory. Without either flag, matching inputs select a deterministic directory. Run checkpoints retain source inputs, accepted prompts, reference assets, job identities and segment hashes.
 
+### Subject and Picture ownership
+
+When no Subject/Picture definitions are supplied (no nonblank `subjects.txt` or inline `--subjectN`), P4 discovers the main characters from the story. It assigns supplied `--imageN` identity references in ascending image-slot order to main characters in order of first narrative introduction. For example, if Susie is introduced first and John second, `--image1 susie.png --image2 john.png` binds the two images to those characters. Sparse image slots are allowed. Remaining characters get generated references. If images outnumber eligible main characters, P4 fails rather than guessing or creating extra identities.
+
+For incidental images, opening frames, objects, environments or manually chosen character associations, provide explicit definitions in `subjects.txt` (or inline Subject definitions). A Picture declaration alone is not a Subject. Explicit ownership is never replaced by implicit assignment.
+
+Implicit associations are saved as `picture_assignments` in `characters.json`; the run manifest holds the corresponding image paths and hashes. Resuming or using `--direct-and-generate --planning-run PATH` reuses those bindings without another P4 request. For standalone P4 generation, pass `--picture-slots 1 2` with no explicit definitions and save to the configured character canon path; use matching image slots when directly generating. If an older failed run used the legacy Picture-to-Subject fallback, rerun the original CLI command to create a new manifest rather than resuming the old inputs.
+
 ### Direct and generate
 
 Skip P1, P2, P4 and P5 inference and start a fresh run at D1/D3, followed by all G1–G5 rendering stages:

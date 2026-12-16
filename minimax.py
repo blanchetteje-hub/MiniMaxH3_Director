@@ -591,34 +591,18 @@ def parse_subject_registry(subject_definitions):
             line,
         )
         if match is None:
-            match = re.match(
-                r"(?i)^\s*(?:<\s*)?Picture\s+(?P<picture>\d+)\s*(?:>\s*)?"
-                r"(?:\(from\s+Shot\s+\d+\)\s+)?is\s+"
-                r"(?P<name>[A-Z][\w'’-]*(?:\s+[A-Z][\w'’-]*)*)"
-                r"(?:\s+and\s+aligns\s+with\s+the\s+\d+(?:\.\d+)?-second\s+"
-                r"mark\s+of\s+the\s+target\s+video)?\.\s*$",
-                line,
-            )
-            if match is not None:
-                subject_id = int(match.group("picture"))
-                name = match.group("name").strip()
-                picture_ids = [subject_id]
-                speaker_id = f"S{subject_id}"
-        else:
-            subject_id = int(match.group("subject"))
-            name = match.group("name").strip()
-            picture_ids = [
-                int(value)
-                for value in re.findall(r"(?i)<Picture\s+(\d+)>", line)
-            ]
-            picture_ids = list(dict.fromkeys(picture_ids))
-            speaker_id = (
-                f"S{speaker}"
-                if (speaker := next(iter(re.findall(r"(?i)\(S(\d+)\)", line)), None))
-                else f"S{subject_id}"
-            )
-        if match is None:
             continue
+        subject_id = int(match.group("subject"))
+        name = match.group("name").strip()
+        picture_ids = [
+            int(value)
+            for value in re.findall(r"(?i)<Picture\s+(\d+)>", line)
+        ]
+        speaker_id = (
+            f"S{speaker}"
+            if (speaker := next(iter(re.findall(r"(?i)\(S(\d+)\)", line)), None))
+            else f"S{subject_id}"
+        )
         picture_ids = list(dict.fromkeys(picture_ids))
         if subject_id in registry:
             raise ValueError(f"Duplicate subject ID: {subject_id}")

@@ -149,6 +149,8 @@ def main():
     refs = minimax.load_text_file(args.subjects, required=False)
     if args.references:
         refs += "\n" + Path(args.references).read_text(encoding="utf-8")
+    from character_initialization import reference_definitions
+    refs = reference_definitions(characters, refs)
     candidate = Path(args.prompt).read_text(encoding="utf-8")
     inputs = (beats[args.beat - 1], beats[args.beat] if args.beat < len(beats) else "",
               characters["characters"], refs, state, env["setting_description"], candidate)
