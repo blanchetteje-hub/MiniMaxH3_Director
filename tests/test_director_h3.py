@@ -135,10 +135,10 @@ def test_reference_in_retention_preserves_owner_before_validation():
     assert result["subject_definitions"] == REFERENCES
 
 
-def test_unowned_picture_fails_at_director_boundary():
+def test_unowned_picture_is_valid_at_director_boundary():
     raw = response()
     raw["retention_analysis"] = "Preserve <Picture 2>."
     model = Mock(return_value=json.dumps(raw))
-    with unittest.TestCase().assertRaisesRegex(director.DirectorH3Error, "exactly one authored Subject owner"):
-        director.direct(BEAT, 8, CHARACTERS, OPENING, ENVIRONMENT,
+    result = director.direct(BEAT, 8, CHARACTERS, OPENING, ENVIRONMENT,
                         REFERENCES + "\n<Picture 2> references the tavern.", llm_request=model, no_music=True)
+    assert "<Picture 2> references the tavern." in result["subject_definitions"]

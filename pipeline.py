@@ -52,7 +52,7 @@ def collect_inputs(args, engine):
     quality = float(args.megapixels)
     if not math.isfinite(duration) or duration <= 0 or count <= 0 or not math.isfinite(quality) or quality <= 0:
         raise ValueError("Positive finite duration, count and megapixels required")
-    engine.configure_reference_image_overrides(args)
+    overrides = engine.configure_reference_image_overrides(args)
     style = engine.normalize_visual_style(args.visual_style)
     story, instructions = load_story(args, engine)
     subjects = load_subjects(args, engine)
@@ -61,12 +61,17 @@ def collect_inputs(args, engine):
     loras = [list(x) for x in engine.normalize_lora_list(args.lora)]
     # Authored reference inputs are resolved before expensive planning.
     authored = references.authored_sources(engine, subjects)
+    pictures = references.independent_sources(engine, subjects, overrides or {})
+    import re
+    for number in pictures:
+        if not re.search(rf"(?im)^\s*<Picture\s+{number}>", subjects):
+            subjects += f"\n<Picture {number}> is an independent authored visual reference."
     existing = bool(args.existing_beats)
     manual = engine.require_existing_beats(engine.BEATS_FILE, count) if existing else None
     return dict(version=1, story=story, instructions=instructions, subjects=subjects,
                     canon=canon, exclusions=exclusions, duration=duration, count=count,
                     megapixels=quality, steps=args.steps, seed=args.seed, style=style,
-                    no_music=args.no_music, loras=loras, authored=authored,
+                    no_music=args.no_music, loras=loras, authored=authored, pictures=pictures,
                     bypass=args.skip_story_expansion, existing_beats=manual)
 
 
@@ -177,7 +182,7 @@ def execute_run(args, engine, root, identity, runtime):
         with runtime.comfy_session():
             print(f"G1/G2/G3/G4: resolving and rendering accepted prefix {number}", flush=True)
             plan = references.plan(characters, environment, visual_style=style, megapixels=quality,
-                steps=steps, seed=seed, authored=authored, loras=loras,
+                steps=steps, seed=seed, authored=authored, pictures=identity.get("pictures", {}), loras=loras,
                 backend_signature=signatures["initial"])
             if not manifest_path.exists() or number == 1:
                 references.execute(plan, manifest_path.parent, references.ComfyBackend(engine))

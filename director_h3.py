@@ -179,8 +179,8 @@ def build_subject_definitions(characters, references, detailed_description, *, r
     visible.update(int(n) for n in re.findall(r"(?i)<Subject\s+(\d+)>", used))
     for number in {int(n) for n in re.findall(r"(?i)<Picture\s+(\d+)>", used)}:
         owners = picture_owners.get(number, set())
-        if len(owners) != 1:
-            raise ValueError(f"Picture {number} requires exactly one authored Subject owner")
+        if len(owners) > 1:
+            raise ValueError(f"Picture {number} has ambiguous Subject ownership")
         visible.update(owners)
 
     lines = []
@@ -250,6 +250,7 @@ def direct(beat, duration, characters, opening_state, environment, references,
         from minimax import parse_subject_registry
         projected = parse_subject_registry(subject_text)
         bound = {number for row in projected.values() for number in row.get("picture_ids", [])}
+        bound.update(int(n) for n in re.findall(r"(?im)^\s*<Picture\s+(\d+)>", subject_text))
         used = {int(n) for n in re.findall(r"(?i)<Picture\s+(\d+)>", "\n".join([subject_text, *result.values()]))}
         if used - bound:
             raise ValueError(f"Unbound authored Picture tags: {sorted(used - bound)}")

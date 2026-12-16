@@ -54,7 +54,7 @@ def text(value, label):
 
 
 def plan(characters, environment, *, visual_style, megapixels, steps, seed,
-         authored=None, loras=(), backend_signature=""):
+         authored=None, pictures=None, loras=(), backend_signature=""):
     """Pure reference plan. Authored assets are identity sources, not slot IDs."""
     if type(megapixels) not in (int, float) or not math.isfinite(megapixels) or megapixels <= 0:
         raise ValueError("megapixels must be positive")
@@ -102,6 +102,8 @@ def plan(characters, environment, *, visual_style, megapixels, steps, seed,
         add("character", name, description, identities)
     if set(sources) - names:
         raise ValueError("Authored identity not in accepted character canon")
+    for number, source in sorted((pictures or {}).items(), key=lambda pair: int(pair[0])):
+        add("picture", f"Picture {number}", "Independent authored visual reference", [source])
     return {"version": 1, "jobs": jobs}
 
 
@@ -134,7 +136,7 @@ def execute(reference_plan, directory, backend):
         # Backend writes a temporary output; only verified media becomes accepted.
         with tempfile.TemporaryDirectory(dir=directory) as temp:
             candidate = Path(temp) / ("reference" + suffix)
-            if job["kind"] == "character" and job["identity_sources"]:
+            if job["kind"] in ("character", "picture") and job["identity_sources"]:
                 source = job["identity_sources"][0]
                 if file_digest(source["path"]) != source["sha256"]:
                     raise ValueError("Authored identity source changed")
@@ -255,3 +257,17 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def independent_sources(engine, subjects, overrides):
+    """Resolve explicit images not owned by a character, without inventing Subjects."""
+    owned = {n for row in engine.parse_subject_registry(subjects).values() for n in row["picture_ids"]}
+    result = {}
+    for number, image in overrides.items():
+        if number in owned:
+            continue
+        path, error = engine._validate_comfy_input_image(image, engine.COMFY_INPUT)
+        if error:
+            raise ValueError(f"Invalid Picture {number}: {error}")
+        result[str(number)] = dict(image_name=image, path=path, sha256=file_digest(path))
+    return result

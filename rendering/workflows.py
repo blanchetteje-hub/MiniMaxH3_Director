@@ -27,7 +27,7 @@ def split_prompt(prompt):
             for i, m in enumerate(matches)}
 
 
-def load_assets(manifest_path):
+def load_assets(manifest_path, *, include_pictures=False):
     path = Path(manifest_path).resolve()
     manifest = read(path)
     plan = manifest["plan"]
@@ -40,6 +40,7 @@ def load_assets(manifest_path):
     if len(ids) != len(jobs) or ids != set(manifest["assets"]):
         raise ValueError("G1 manifest is incomplete or contains unexpected assets")
     characters = {}
+    pictures = {}
     location = None
     for job in jobs:
         asset = manifest["assets"][job["id"]]
@@ -63,14 +64,19 @@ def load_assets(manifest_path):
             if key in characters:
                 raise ValueError("Duplicate character asset")
             characters[key] = record
+        elif job["kind"] == "picture":
+            number = int(job["name"].split()[-1])
+            if number in pictures:
+                raise ValueError("Duplicate independent Picture")
+            pictures[number] = record
         else:
             raise ValueError("Unsupported reference kind")
     if location is None:
         raise ValueError("Missing location reference")
-    return characters, location
+    return (characters, location, pictures) if include_pictures else (characters, location)
 
 
-def bind(prompt, characters, parse_registry):
+def bind(prompt, characters, parse_registry, *, pictures=None):
     """Assign dense per-segment slots, remap authored tags once, preserve prose."""
     sections = split_prompt(prompt)
     definitions = sections["subject_definitions"]
@@ -95,6 +101,12 @@ def bind(prompt, characters, parse_registry):
             if old in old_to_new and old_to_new[old] != slot:
                 raise ValueError(f"Ambiguous authored Picture {old}")
             old_to_new[old] = slot
+    for old, asset in sorted((pictures or {}).items()):
+        if old in old_to_new:
+            raise ValueError(f"Ambiguous independent Picture {old}")
+        slot = len(bindings) + 1
+        old_to_new[old] = slot
+        bindings.append({"picture_number": slot, "subject_id": None, **asset})
     used = {int(m[1]) for m in PICTURE.finditer(prompt)}
     if used - set(old_to_new):
         raise ValueError(f"Unbound authored Picture tags: {sorted(used - set(old_to_new))}")
@@ -105,6 +117,9 @@ def bind(prompt, characters, parse_registry):
     new_sections = split_prompt(remapped)
     lines = [] if new_sections["subject_definitions"] == "N/A" else [new_sections["subject_definitions"]]
     for binding in bindings:
+        if binding["subject_id"] is None:
+            lines.append(f"<Picture {binding['picture_number']}> is an independent authored visual reference.")
+            continue
         lines.append(f"<Picture {binding['picture_number']}> defines the identity, physical appearance and clothing of <Subject {binding['subject_id']}> ({binding['name']}).")
     lines.append("<Video 1> defines the static location layout and architecture, not characters, current action or camera framing.")
     start = SECTION.search(remapped)
@@ -127,7 +142,7 @@ def plan_jobs(director_dir, manifest_path, *, duration, megapixels, steps, seed,
     count = expected_count if accepted_count is None else accepted_count
     if type(completed) is not int or type(count) is not int or not 0 < count <= completed <= expected_count or (accepted_count is None and completed != expected_count):
         raise ValueError("Requested Director prefix is not accepted")
-    characters, location = load_assets(manifest_path)
+    characters, location, pictures = load_assets(manifest_path, include_pictures=True)
     jobs = []
     for number in range(1, count + 1):
         prefix = root / f"beat_{number:03d}"
@@ -141,7 +156,7 @@ def plan_jobs(director_dir, manifest_path, *, duration, megapixels, steps, seed,
         times = TIME.findall(split_prompt(prompt)["detailed_description"])
         if not times or sum(int(x)*m for x,m in zip(times[-1], (60000,1000,1))) != round(duration*1000):
             raise ValueError(f"Beat {number} duration does not match accepted prompt")
-        bound, bindings = bind(prompt, characters, parse_registry)
+        bound, bindings = bind(prompt, characters, parse_registry, pictures=pictures)
         mode = "initial" if number == 1 else "append"
         job = dict(segment=number, conditioning_mode=mode, duration=duration,
                    megapixels=megapixels, steps=steps, loras=loras,
@@ -175,7 +190,7 @@ def materialize(job, engine, *, previous_video=None):
     refs = {}
     for asset in job["pictures"]:
         verify_asset(asset)
-        refs[asset["name"]] = dict(name=asset["name"], picture_number=asset["picture_number"],
+        refs[str(asset["picture_number"])] = dict(name=asset["name"], picture_number=asset["picture_number"],
                                    image_name=asset["file"], image_path=asset["path"])
     kwargs = dict(steps=job["steps"], loras=job["loras"], noise_seed=job["seed"],
                   output_prefix=f"video/g2_{job['id'][:16]}/segment_{job['segment']:04d}",

@@ -53,7 +53,7 @@ def audit_run(root, case, *, decode=True):
     checkpoint = read(director / "checkpoint.json")
     require(checkpoint["completed"] == count, "Director checkpoint is incomplete")
     manifest_path = root / "references" / "manifest.json"
-    characters, location = load_assets(manifest_path)
+    characters, location, independent = load_assets(manifest_path, include_pictures=True)
     for image in case["images"]:
         name = image["name"].casefold()
         source = HERE / image["file"]
@@ -92,7 +92,7 @@ def audit_run(root, case, *, decode=True):
         names = set()
         for picture in job["pictures"]:
             name = picture["name"].casefold()
-            asset = characters[name]
+            asset = characters[name] if picture.get("subject_id") is not None else independent[int(picture["name"].split()[-1])]
             require(all(picture[key] == asset[key] for key in ("id", "path", "sha256", "file")),
                     f"Segment {n} character binding mismatch: {name}")
             names.add(name)
