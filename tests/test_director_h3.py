@@ -117,3 +117,28 @@ class DirectorH3Tests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_picture_only_reference_preserves_owner():
+    result = director.build_subject_definitions(CHARACTERS, REFERENCES,
+        "[Shot 1] The camera frames <Picture 1> as she reaches forward.")
+    assert result == REFERENCES
+
+
+def test_reference_in_retention_preserves_owner_before_validation():
+    raw = response()
+    raw["detailed_description"] = raw["detailed_description"].replace("Amy", "She")
+    raw["retention_analysis"] = "Preserve identity from <Picture 1>."
+    model = Mock(return_value=json.dumps(raw))
+    result = director.direct(BEAT, 8, CHARACTERS, OPENING, ENVIRONMENT, REFERENCES,
+                             llm_request=model, no_music=True)
+    assert result["subject_definitions"] == REFERENCES
+
+
+def test_unowned_picture_fails_at_director_boundary():
+    raw = response()
+    raw["retention_analysis"] = "Preserve <Picture 2>."
+    model = Mock(return_value=json.dumps(raw))
+    with unittest.TestCase().assertRaisesRegex(director.DirectorH3Error, "exactly one authored Subject owner"):
+        director.direct(BEAT, 8, CHARACTERS, OPENING, ENVIRONMENT,
+                        REFERENCES + "\n<Picture 2> references the tavern.", llm_request=model, no_music=True)

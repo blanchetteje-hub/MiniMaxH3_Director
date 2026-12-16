@@ -157,7 +157,7 @@ def format_canonical_character_sentence(record):
     return f"{name}: {'; '.join(facts)}." if facts else ""
 
 
-def build_subject_definitions(characters, references, detailed_description):
+def build_subject_definitions(characters, references, detailed_description, *, reference_text=""):
     """Project visible Subjects and P4 facts; never let D1 invent bindings."""
     from minimax import parse_subject_registry
 
@@ -171,6 +171,17 @@ def build_subject_definitions(characters, references, detailed_description):
     for sid, row in registry.items():
         for picture in row.get("picture_ids", []):
             picture_owners.setdefault(picture, set()).add(sid)
+
+    # Explicit media references are binding requirements, not assertions of
+    # on-screen presence. Preserve their owners even when the visual prose
+    # uses only a Picture tag, pronoun, or a reference in another H3 section.
+    used = detailed_description + "\n" + reference_text
+    visible.update(int(n) for n in re.findall(r"(?i)<Subject\s+(\d+)>", used))
+    for number in {int(n) for n in re.findall(r"(?i)<Picture\s+(\d+)>", used)}:
+        owners = picture_owners.get(number, set())
+        if len(owners) != 1:
+            raise ValueError(f"Picture {number} requires exactly one authored Subject owner")
+        visible.update(owners)
 
     lines = []
     for line in references.splitlines():
@@ -232,7 +243,16 @@ def direct(beat, duration, characters, opening_state, environment, references,
                           single_content_attempt=True, max_retries=1, complete_prompt=True,
                           history_metadata={**(history_metadata or {}), "purpose": PURPOSE, "beat": beat_number})
         result = parse_result(raw, duration, references, no_music=no_music)
-        subject_text = build_subject_definitions(characters, references, result["detailed_description"])
+        subject_text = build_subject_definitions(
+            characters, references, result["detailed_description"],
+            reference_text="\n".join(result[field] for field in MODEL_FIELDS if field != "detailed_description"))
+        # Enforce the same binding invariant as G2 before D3 can accept the beat.
+        from minimax import parse_subject_registry
+        projected = parse_subject_registry(subject_text)
+        bound = {number for row in projected.values() for number in row.get("picture_ids", [])}
+        used = {int(n) for n in re.findall(r"(?i)<Picture\s+(\d+)>", "\n".join([subject_text, *result.values()]))}
+        if used - bound:
+            raise ValueError(f"Unbound authored Picture tags: {sorted(used - bound)}")
         return {"subject_definitions": subject_text, **result}
     except Exception as error:
         raise DirectorH3Error(f"D1 failed: {error}") from error
