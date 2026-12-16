@@ -55,3 +55,38 @@ def test_advisory_continuity_preserves_prior_facts():
 def test_invalid_verdict(raw):
     with pytest.raises(ValueError):
         d3.parse_result(raw)
+
+
+def test_malformed_verdict_corrected_without_changing_candidate(tmp_path):
+    state = d3.seed_calibration_state(CAST, ENV)
+    original = copy.deepcopy(state)
+    malformed = {**VALID, "valid": "true",
+                 "continuity": {"characters": {"Guest": {"presence": "present"}}}}
+    model = Mock(side_effect=[json.dumps(malformed), json.dumps(VALID)])
+    result = d3.validate("Amy stands.", "", CAST["characters"], "", state,
+                         ENV["setting_description"], CANDIDATE, llm_request=model,
+                         diagnostics_dir=tmp_path)
+    assert result["valid"] is True
+    assert result["closing_state"] == original == state
+    assert model.call_count == 2
+    first, second = [call.args[0] for call in model.call_args_list]
+    assert second[:2] == first
+    assert second[2] == {"role": "assistant", "content": json.dumps(malformed)}
+    assert "boolean cinematic verdict" in second[3]["content"]
+    assert CANDIDATE in second[1]["content"]
+    rejected = json.loads(next(tmp_path.glob("*/attempt-1.json")).read_text())
+    assert rejected["response"] == json.dumps(malformed)
+
+
+def test_unhashable_issue_type_is_invalid_verdict():
+    raw = {**REJECT, "issues": [{**REJECT["issues"][0], "type": []}]}
+    with pytest.raises(ValueError, match="actionable cinematic issues"):
+        d3.parse_result(raw)
+
+
+def test_d3_transport_failure_does_not_retry():
+    model = Mock(side_effect=RuntimeError("offline"))
+    with pytest.raises(RuntimeError, match="offline"):
+        d3.validate("Amy stands.", "", CAST["characters"], "", d3.seed_calibration_state(CAST, ENV),
+                    ENV["setting_description"], CANDIDATE, llm_request=model)
+    model.assert_called_once()

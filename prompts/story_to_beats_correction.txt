@@ -1,3 +1,5 @@
+=== SYSTEM ===
+Correct only the rejected P2 response.
 === USER ===
 The preceding P2 response was rejected: {{ERROR}}
 Return a complete replacement JSON object with exactly {{COUNT}} chronological beats, numbered consecutively from 1 through {{COUNT}}. Preserve all original story constraints and the accepted working story. Redistribute narrative work rather than padding or truncating events. Verify the count and numbering before responding. Return JSON only, not a patch or explanation.

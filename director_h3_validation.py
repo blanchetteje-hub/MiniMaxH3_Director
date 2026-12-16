@@ -1,5 +1,6 @@
 """D3 cinematic validation and advisory closing-state continuity."""
 import json
+import uuid
 from copy import deepcopy
 from pathlib import Path
 
@@ -8,6 +9,7 @@ from llm_json import decode
 from prompt_loader import render_prompt
 
 PURPOSE = "director_h3_validation"
+MAX_VERDICT_ATTEMPTS = 3
 ISSUE_TYPES = {"beat_execution", "opening_state_conflict", "identity_presence",
                "physical_continuity", "unauthorized_change"}
 CHARACTER_FIELDS = {"presence", "location", "posture", "held_objects", "appearance_changes"}
@@ -98,7 +100,7 @@ def parse_result(raw):
     if raw["valid"] and issues:
         raise ValueError("Accepted cinematic cannot contain rejection issues")
     if not raw["valid"]:
-        if not issues or any(not isinstance(i, dict) or i.get("type") not in ISSUE_TYPES
+        if not issues or any(not isinstance(i, dict) or not isinstance(i.get("type"), str) or i["type"] not in ISSUE_TYPES
             or any(not isinstance(i.get(k), str) or not i[k].strip() for k in ("evidence", "correction"))
             for i in issues):
             raise ValueError("Rejected cinematic requires actionable cinematic issues")
@@ -106,18 +108,41 @@ def parse_result(raw):
 
 
 def validate(beat, next_beat, characters, references, opening_state, environment,
-             candidate, *, llm_request, beat_number=1):
-    messages = build_messages(beat, next_beat, characters, references, opening_state,
+             candidate, *, llm_request, beat_number=1, diagnostics_dir=None):
+    """Retry malformed verdicts only. A valid negative verdict belongs to D1."""
+    original = build_messages(beat, next_beat, characters, references, opening_state,
                               environment, candidate, beat_number=beat_number)
-    raw = llm_request(messages, response_format=None, parse_json_response=False,
-                      single_content_attempt=True, max_retries=1, complete_prompt=True,
-                      history_metadata={"purpose": PURPOSE, "beat": beat_number})
-    report = parse_result(raw)
-    if report["valid"]:
-        state, warnings = apply_continuity(opening_state, report["continuity"])
-    else:
-        state, warnings = deepcopy(opening_state), []
-    return {**report, "closing_state": state, "warnings": warnings}
+    messages = original
+    batch = Path(diagnostics_dir) / uuid.uuid4().hex if diagnostics_dir is not None else None
+    for attempt in range(1, MAX_VERDICT_ATTEMPTS + 1):
+        # Transport errors propagate; never mistake them for a cinematic rejection.
+        raw = llm_request(messages, response_format=None, parse_json_response=False,
+                          single_content_attempt=True, max_retries=1, complete_prompt=True,
+                          history_metadata={"purpose": PURPOSE, "beat": beat_number,
+                                            "verdict_attempt": attempt})
+        try:
+            report = parse_result(raw)
+        except ValueError as error:
+            if batch is not None:
+                _atomic_text(batch / f"attempt-{attempt}.json", json.dumps(
+                    {"beat": beat_number, "attempt": attempt, "error": str(error),
+                     "response": raw}, ensure_ascii=False, indent=2) + "\n")
+            print(f"D3 beat {beat_number}, verdict attempt {attempt}/{MAX_VERDICT_ATTEMPTS} rejected: {error}",
+                  flush=True)
+            if attempt == MAX_VERDICT_ATTEMPTS:
+                raise ValueError(f"D3 verdict unavailable after {MAX_VERDICT_ATTEMPTS} attempts: {error}") from error
+            rejected = raw if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False)
+            messages = original + [
+                {"role": "assistant", "content": rejected},
+                {"role": "user", "content": render_prompt(
+                    "director_h3_validation_correction", "user", ERROR=str(error))},
+            ]
+        else:
+            if report["valid"]:
+                state, warnings = apply_continuity(opening_state, report["continuity"])
+            else:
+                state, warnings = deepcopy(opening_state), []
+            return {**report, "closing_state": state, "warnings": warnings}
 
 
 def main():
@@ -160,10 +185,11 @@ def main():
         return 0
     try:
         with redirect_stdout(sys.stderr):
-            report = validate(*inputs, llm_request=minimax.ask_llm, beat_number=args.beat)
+            report = validate(*inputs, llm_request=minimax.ask_llm, beat_number=args.beat,
+                diagnostics_dir=Path(args.prompt).parent / "d3_rejections")
     except ValueError as error:
-        # A malformed response is not a negative semantic verdict. Do not retry,
-        # reinterpret prose, or fabricate state actions. The raw reply is logged.
+        # An exhausted validation request is not a negative cinematic verdict.
+        # Never reinterpret prose or fabricate state actions.
         report = {"valid": None, "issues": [], "continuity": {}, "warnings": [],
                   "error": f"D3 response or input rejected: {error}"}
     output = json.dumps(report, indent=2, ensure_ascii=False) + "\n"

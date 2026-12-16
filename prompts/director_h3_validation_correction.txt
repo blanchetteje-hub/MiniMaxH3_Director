@@ -1,0 +1,5 @@
+=== SYSTEM ===
+Return a structurally valid cinematic verdict for the unchanged candidate.
+=== USER ===
+The preceding D3 response could not be parsed or validated: {{ERROR}}
+Evaluate the same original candidate, beat, and opening continuity. Return one complete replacement JSON report following the original schema. "valid" must be a literal JSON boolean true or false, not a string, number, null, or verdict label. If true, return an empty issues array. If false, return at least one actionable issue using the permitted types and nonempty evidence and correction. Continuity is advisory; use empty maps if uncertain. Do not change or rewrite the candidate or invent a negative verdict to satisfy the schema. Return only the JSON object.
