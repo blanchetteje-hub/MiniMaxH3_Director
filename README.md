@@ -24,6 +24,31 @@ Arguments are clip seconds, clip count, optional megapixels (default 0.2). Six s
 
 The CLI prints the run directory under `data/runs`. Final video is `final.mp4` there. Resume with `--run PATH` pointing to the printed directory. Without either flag, matching inputs select a deterministic directory. Run checkpoints retain source inputs, accepted prompts, reference assets, job identities and segment hashes.
 
+### Direct and generate
+
+Skip P1, P2, P4 and P5 inference and start a fresh run at D1/D3, followed by all G1–G5 rendering stages:
+
+```bash
+python minimax.py 8 6 --direct-and-generate
+python minimax.py 8 6 --direct-and-generate --planning-run data/runs/PREVIOUS_RUN
+```
+
+Without `--planning-run`, the required inputs are `data/beats.txt`, `data/character_canon.json` and `data/environment_canon.json` (configured project paths). Generate the canon artifacts using the standalone P4/P5 stage commands with `--output`, or use a previous production run via `--planning-run PATH`. The latter reads its `beats.json`, `characters.json` and `environment.json` and, if present, its `inputs.json` to preserve authoring context, Subject/Picture bindings, style, LoRAs and music preference. Style and LoRAs can be overridden explicitly. Standalone artifacts use the current project authoring inputs and CLI options.
+
+All three planning artifacts must exist and pass their current stage validators, and the beat count must match the requested segment count. No missing or malformed canon is regenerated. The source files are not modified; validated artifacts are snapshotted in the new run, which can be resumed normally using `--run PATH`. Direction and rendering always start fresh, even when the supplied seed matches a previous run.
+
+### Repeat variants
+
+```bash
+python minimax.py 8 6 --repeat 3 --seed 42
+python minimax.py 8 6 --direct-and-generate --planning-run data/runs/PREVIOUS_RUN --repeat 3
+python minimax.py 8 6 --direct-and-generate --planning-run data/runs/PREVIOUS_RUN --repeat 0
+```
+
+`--repeat N` runs the selected full generation pipeline N times (default: one execution). An explicit repeat, even `--repeat 1`, creates fresh isolated run directories. Seeds advance from `--seed` (default 1); each variant records its render seed and corresponding provider-range LLM seed while retaining the configured sampling profiles. The source authoring inputs are resolved once per batch. `--repeat 0` runs until Ctrl+C; on interruption no new variant starts, queued render work is cancelled, and active parallel render work is allowed to settle before logs and GPU leases close. The CLI exits with status 130; completed variants and durable checkpoints remain available. Already-submitted ComfyUI jobs are not forcibly cancelled.
+
+Repeat is incompatible with explicit resume and partial-stage modes. A failed variant stops the batch rather than silently skipping the failure. Without `--repeat` or `--direct-and-generate`, the ordinary implicit-resume behavior is unchanged.
+
 The official pipeline is `pipeline.py`: P1 story expansion, P2 beat planning, P4 character canon, P5 environment canon, then D1 direction and D3 validation per beat. G1–G5 handle references, render jobs, ComfyUI execution, checkpoints and stitching. Remote mode can render accepted beats concurrently; configured AI runtime arbitrates local fallback and GPU access. Stage modules own prompts, parsing and validation; `minimax.py` is the CLI and shared backend. No model-specific formatter is in the active path. Structured stages share a conservative deterministic JSON syntax decoder; schema and semantic validation remain stage-owned. P1 returns plain prose.
 
 Existing beats are plain text (optional consecutive numbering); old phase and per-beat LoRA directives are retired. Use CLI `--lora` instead. Old UI, repair/refresh graphs, prompt salvage, and superseded tests are archived under `legacy/`. See `docs/ARCHITECTURE.md`.

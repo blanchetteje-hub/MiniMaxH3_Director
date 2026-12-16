@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 import math
+import itertools
 import uuid
 from run_logging import run_logs
 from pipeline_runtime import PipelineRuntime
@@ -45,6 +46,30 @@ def load_subjects(args, engine, saved=None):
     return engine.load_text_file(engine.SUBJECT_DEFINITIONS_FILE, required=False)
 
 
+def load_planning_artifacts(args, engine, subjects):
+    """Resolve and validate all required upstream artifacts before creating a run."""
+    source = Path(args.planning_run).resolve() if args.planning_run else None
+    paths = (
+        (source / "beats.json", source / "characters.json", source / "environment.json")
+        if source else tuple(map(Path, (engine.BEATS_FILE, engine.CHARACTER_CANON_FILE,
+                                        engine.ENVIRONMENT_CANON_FILE)))
+    )
+    for path in paths:
+        if not path.is_file():
+            raise ValueError(f"--direct-and-generate requires existing planning artifact: {path}")
+    names = [row["name"] for row in engine.parse_subject_registry(subjects).values()]
+    def load(path, loader):
+        try:
+            return loader(path)
+        except Exception as exc:
+            raise ValueError(f"--direct-and-generate: invalid prerequisite {path}: {exc}") from exc
+    beats = load(paths[0], lambda path: planning.parse_beats(references.read(path), args.total_segments)
+                 if source else engine.require_existing_beats(str(path), args.total_segments))
+    characters = load(paths[1], lambda path: character_initialization.load_artifact(path, names))
+    environment = load(paths[2], environment_initialization.load_artifact)
+    return beats, {"characters": characters, "environment": environment}
+
+
 def collect_inputs(args, engine):
     """Resolve authoring inputs only when initializing a run."""
     duration = float(args.segment_length)
@@ -52,30 +77,60 @@ def collect_inputs(args, engine):
     quality = float(args.megapixels)
     if not math.isfinite(duration) or duration <= 0 or count <= 0 or not math.isfinite(quality) or quality <= 0:
         raise ValueError("Positive finite duration, count and megapixels required")
-    overrides = engine.configure_reference_image_overrides(args)
-    style = engine.normalize_visual_style(args.visual_style)
-    story, instructions = load_story(args, engine)
-    subjects = load_subjects(args, engine)
-    canon = engine.load_canonical_data()
-    exclusions = engine.load_phrase_exclusions(engine.PHRASE_EXCLUSIONS_FILE)
-    loras = [list(x) for x in engine.normalize_lora_list(args.lora)]
-    # Authored reference inputs are resolved before expensive planning.
-    authored = references.authored_sources(engine, subjects)
-    pictures = references.independent_sources(engine, subjects, overrides or {})
-    import re
-    for number in pictures:
-        if not re.search(rf"(?im)^\s*<Picture\s+{number}>", subjects):
-            subjects += f"\n<Picture {number}> is an independent authored visual reference."
+    direct = getattr(args, "direct_and_generate", False)
+    source_manifest = Path(args.planning_run) / "inputs.json" if direct and args.planning_run else None
+    if source_manifest and source_manifest.is_file():
+        # A production run already has the exact subject/Picture bindings used
+        # to build its canon. Do not silently substitute today's project files.
+        saved = references.read(source_manifest)
+        if saved.get("version") != 1:
+            raise ValueError(f"Unsupported planning input manifest: {source_manifest}")
+        story, instructions, subjects = saved["story"], saved["instructions"], saved["subjects"]
+        canon, exclusions = saved["canon"], saved["exclusions"]
+        authored, pictures = saved["authored"], saved.get("pictures", {})
+        for source in itertools.chain(itertools.chain.from_iterable(authored.values()), pictures.values()):
+            path = Path(source["path"])
+            if not path.is_file() or references.file_digest(path) != source["sha256"]:
+                raise ValueError(f"Missing or changed authored Picture prerequisite: {path}")
+        style = engine.normalize_visual_style(args.visual_style if args.style_explicit else saved["style"])
+        loras = [list(x) for x in engine.normalize_lora_list(args.lora)] if args.lora_explicit else saved["loras"]
+        no_music = args.no_music or saved["no_music"]
+    else:
+        overrides = engine.configure_reference_image_overrides(args)
+        style = engine.normalize_visual_style(args.visual_style)
+        if direct and args.story is None:
+            raw = engine.load_text_file(engine.STORY_FILE, required=False)
+            story, instructions = engine.parse_story_beat_instructions(raw)
+        else:
+            story, instructions = load_story(args, engine)
+        subjects = load_subjects(args, engine)
+        canon = engine.load_canonical_data()
+        exclusions = engine.load_phrase_exclusions(engine.PHRASE_EXCLUSIONS_FILE)
+        loras = [list(x) for x in engine.normalize_lora_list(args.lora)]
+        no_music = args.no_music
+        # Authored reference inputs are resolved before expensive planning.
+        authored = references.authored_sources(engine, subjects)
+        pictures = references.independent_sources(engine, subjects, overrides or {})
+        import re
+        for number in pictures:
+            if not re.search(rf"(?im)^\s*<Picture\s+{number}>", subjects):
+                subjects += f"\n<Picture {number}> is an independent authored visual reference."
     existing = bool(args.existing_beats)
     manual = engine.require_existing_beats(engine.BEATS_FILE, count) if existing else None
-    return dict(version=1, story=story, instructions=instructions, subjects=subjects,
+    reused = None
+    if direct:
+        manual, reused = load_planning_artifacts(args, engine, subjects)
+    identity = dict(version=1, story=story, instructions=instructions, subjects=subjects,
                     canon=canon, exclusions=exclusions, duration=duration, count=count,
                     megapixels=quality, steps=args.steps, seed=args.seed, style=style,
-                    no_music=args.no_music, loras=loras, authored=authored, pictures=pictures,
+                    no_music=no_music, loras=loras, authored=authored, pictures=pictures,
                     bypass=args.skip_story_expansion, existing_beats=manual)
+    if reused is not None:
+        identity["reused_planning"] = reused
+    return identity
 
 
-def resolve_run(args, engine):
+def resolve_run(args, engine, identity=None):
     """The persisted manifest is authoritative for explicit resumes."""
     if args.run:
         root = Path(args.run).resolve()
@@ -86,10 +141,12 @@ def resolve_run(args, engine):
         if identity.get("version") != 1:
             raise ValueError("Unsupported run input version")
         return root, identity
-    identity = collect_inputs(args, engine)
+    if identity is None:
+        identity = collect_inputs(args, engine)
     root = Path(args.run_dir).resolve()
-    root = root / (uuid.uuid4().hex if args.new_run else references.digest(identity)[:24])
-    root.mkdir(parents=True, exist_ok=True)
+    fresh = args.new_run or "reused_planning" in identity
+    root = root / (uuid.uuid4().hex if fresh else references.digest(identity)[:24])
+    root.mkdir(parents=True, exist_ok=not fresh)
     manifest = root / "inputs.json"
     if manifest.exists():
         if references.read(manifest) != identity:
@@ -100,9 +157,27 @@ def resolve_run(args, engine):
 
 
 def run(args, engine):
-    root, identity = resolve_run(args, engine)
+    # Explicit repeats snapshot input once, then independently execute each
+    # variant. Normal invocations retain deterministic implicit resume.
+    if args.run or not getattr(args, "repeat_requested", False):
+        return run_once(args, engine)
+    base = collect_inputs(args, engine)
+    fresh_args = argparse.Namespace(**{**vars(args), "new_run": True})
+    last = None
+    indices = itertools.count() if args.repeat == 0 else range(args.repeat)
+    for index in indices:
+        seed = (base["seed"] + index) % 2**63
+        identity = {**base, "seed": seed, "llm_seed": (seed - 1) % engine.MAX_LLM_SEED + 1}
+        print(f"Execution {index + 1} (seed {seed})", flush=True)
+        last = run_once(fresh_args, engine, identity)
+    return last
+
+
+def run_once(args, engine, identity=None):
+    root, identity = resolve_run(args, engine, identity)
     with run_logs(root, engine):
         runtime = PipelineRuntime(engine, getattr(engine, "SETTINGS", {}).get("ai_runtime", {}))
+        runtime.llm_seed = identity.get("llm_seed")
         previous = getattr(engine, "ACTIVE_PIPELINE_RUNTIME", None)
         engine.ACTIVE_PIPELINE_RUNTIME = runtime
         try:
@@ -117,6 +192,8 @@ def execute_run(args, engine, root, identity, runtime):
     canon, exclusions = identity["canon"], identity["exclusions"]
     style, loras, authored = identity["style"], identity["loras"], identity["authored"]
     manual = identity["existing_beats"]
+    if "reused_planning" in identity and manual is None:
+        raise ValueError("Direct-and-generate manifest is missing accepted beats")
     steps, seed = identity["steps"], identity["seed"]
     print(f"Run directory: {root}", flush=True)
     context = dict(subjects=subjects, canonical_data=canon, beat_instructions=instructions)
@@ -149,13 +226,22 @@ def execute_run(args, engine, root, identity, runtime):
         planning._atomic_text(engine.BEATS_FILE, "\n".join(beats)+"\n")
         print(f"P2 complete: {root}/beats.json")
         return root
-    print("P4: character canon", flush=True)
-    characters, _, _ = character_initialization.initialize(story, expanded, beats, subjects, canon,
-        authored_names=[row["name"] for row in engine.parse_subject_registry(subjects).values()],
-        llm_request=engine.ask_llm, path=root/"characters.json")
-    print("P5: environment canon", flush=True)
-    environment = environment_initialization.initialize(story, expanded, beats, subjects, canon,
-        visual_style=style, llm_request=engine.ask_llm, path=root/"environment.json")
+    if "reused_planning" in identity:
+        print("Reusing accepted P2/P4/P5 artifacts; skipping P1/P2/P4/P5 inference", flush=True)
+        reused = identity["reused_planning"]
+        names = [row["name"] for row in engine.parse_subject_registry(subjects).values()]
+        characters = character_initialization.validate_artifact(reused["characters"], names)
+        environment = environment_initialization.project_artifact(reused["environment"])
+        references.save(root/"characters.json", characters)
+        references.save(root/"environment.json", reused["environment"])
+    else:
+        print("P4: character canon", flush=True)
+        characters, _, _ = character_initialization.initialize(story, expanded, beats, subjects, canon,
+            authored_names=[row["name"] for row in engine.parse_subject_registry(subjects).values()],
+            llm_request=engine.ask_llm, path=root/"characters.json")
+        print("P5: environment canon", flush=True)
+        environment = environment_initialization.initialize(story, expanded, beats, subjects, canon,
+            visual_style=style, llm_request=engine.ask_llm, path=root/"environment.json")
     def direct(on_accepted=None):
         director_sequence.run(beats, characters, environment, subjects, duration, root/"director",
             llm_request=engine.ask_llm, visual_style=style, no_music=identity["no_music"],
@@ -221,9 +307,16 @@ def execute_run(args, engine, root, identity, runtime):
                     if future.done():
                         future.result()
                 pending.append(pool.submit(render_accepted, number))
-            direct(publish)
-            for future in pending:
-                future.result()
+            try:
+                direct(publish)
+                for future in pending:
+                    future.result()
+            except BaseException:
+                # Stop queued work. The active prefix can finish and commit
+                # before the executor/GPU lease/run logs are closed.
+                for future in pending:
+                    future.cancel()
+                raise
     else:
         direct(render_accepted)
     package = references.read(jobs_path)
@@ -244,6 +337,12 @@ def parse_args(engine, argv=None):
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--new", dest="new_run", action="store_true")
     source.add_argument("--existing", dest="existing_beats", action="store_true")
+    source.add_argument("--direct-and-generate", action="store_true",
+                        help="Reuse accepted beats and canon; start fresh at D1/D3 and render")
+    parser.add_argument("--planning-run", metavar="PATH",
+                        help="Read beats.json, characters.json and environment.json from this run")
+    parser.add_argument("--repeat", type=int, metavar="N",
+                        help="Run N fresh variants with distinct seeds; 0 repeats until Ctrl+C")
     parser.add_argument("--story", metavar="TEXT", help="Inline story text; overrides story.txt for this run")
     parser.add_argument("--skip-story-expansion", action="store_true")
     parser.add_argument("--steps", type=int, default=None)
@@ -263,6 +362,23 @@ def parse_args(engine, argv=None):
         parser.add_argument(f"--subject{n}", metavar="TEXT",
                             help=f"Definition of Subject {n}, including explicit Picture binding if needed")
     args = parser.parse_args(argv)
+    args.style_explicit = args.visual_style is not None
+    args.lora_explicit = args.lora is not None
+    args.repeat_requested = args.repeat is not None
+    args.repeat = 1 if args.repeat is None else args.repeat
+    if args.repeat < 0:
+        parser.error("--repeat must be nonnegative")
+    if args.planning_run and not args.direct_and_generate:
+        parser.error("--planning-run requires --direct-and-generate")
+    if args.planning_run and (args.story is not None or any(
+            getattr(args, f"{kind}{n}") is not None for kind in ("image", "subject") for n in range(1, 7))):
+        parser.error("--planning-run reuses saved authoring inputs; do not supply story, Subjects or Pictures")
+    if args.direct_and_generate and (args.generate_beats is not None or args.generate_prompts is not None
+                                     or args.test_prompt_generation or args.director_only or args.skip_story_expansion):
+        parser.error("--direct-and-generate requires D1/D3 and full rendering")
+    if args.repeat_requested and (args.generate_beats is not None or args.generate_prompts is not None
+                                  or args.test_prompt_generation or args.director_only):
+        parser.error("--repeat requires a full rendering run")
     try:
         inline_subjects(args)
     except ValueError as exc:
@@ -270,7 +386,7 @@ def parse_args(engine, argv=None):
     if args.story is not None and not args.story.strip():
         parser.error("--story must not be empty")
     if args.run:
-        if (args.new_run or args.existing_beats or args.story is not None or
+        if (args.new_run or args.existing_beats or args.direct_and_generate or args.repeat_requested or args.story is not None or
                 inline_subjects(args) is not None or any(getattr(args, f"image{n}") is not None for n in range(1, 7)) or
                 any(value is not None for value in (args.segment_length, args.total_segments, args.megapixels,
                     args.steps, args.seed, args.visual_style, args.lora, args.generate_beats, args.generate_prompts)) or

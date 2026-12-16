@@ -2,6 +2,9 @@
 
 `minimax.py` is the CLI and shared engine adapter; `pipeline.py` is the only production orchestrator. The six LLM stage types are P1, P2, P4, P5, D1 and D3; D1 and D3 repeat for each beat. Stages own their complete prompts, parsing, and semantic validation. The transport returns raw model content without injecting schemas or repairing responses. Each structured stage uses the shared deterministic syntax decoder before its own semantic validation. D3 acceptance gates rendering. The existing pipeline runtime, render prefix checkpoints, immutable input manifest, authored reference handling and assembly are unchanged.
 
+The CLI's `--direct-and-generate` entry point loads stage-validated P2/P4/P5 artifacts from configured project files or a selected planning run, snapshots them in the input manifest, and enters the same D1/D3 → G1–G5 path with a fresh run root. P4/P5 expose inference-free artifact validators; no planning fallback or second render implementation exists. `--repeat N` wraps this entry point or the regular pipeline, allocating a new manifest and run root per variant, with incremented render seeds and provider-range LLM seeds. Resume remains manifest-driven. Parallel cancellation cancels not-yet-started render futures and drains active work before releasing run resources.
+
+
 | Component | Responsibility |
 | --- | --- |
 | narrative_planning | P1/P2 |

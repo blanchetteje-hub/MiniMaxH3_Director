@@ -1509,7 +1509,8 @@ def ask_llm(
     presence_penalty = llm_settings["presence_penalty"]
     frequency_penalty = llm_settings["frequency_penalty"]
     repeat_penalty = llm_settings["repeat_penalty"]
-    configured_seed = llm_settings.get("seed")
+    run_seed = getattr(ACTIVE_PIPELINE_RUNTIME, "llm_seed", None)
+    configured_seed = llm_settings.get("seed") if run_seed is None else run_seed
     seed = generate_random_llm_seed() if configured_seed is None else configured_seed
     thinking_budget_tokens = llm_settings["thinking_budget_tokens"]
     reasoning_budget_message = llm_settings["reasoning_budget_message"]

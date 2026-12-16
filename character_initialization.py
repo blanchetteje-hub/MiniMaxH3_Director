@@ -136,6 +136,21 @@ def _from_checkpoint(saved, authored_names):
     return saved
 
 
+def validate_artifact(saved, authored_names=()):
+    """Validate accepted P4 canon for explicit reuse (never invoke inference)."""
+    if (not isinstance(saved, dict) or saved.get("version") != VERSION
+            or not re.fullmatch(r"[0-9a-f]{64}", str(saved.get("source_sha256", "")))):
+        raise ValueError("Unsupported or invalid character canon artifact")
+    return _from_checkpoint(saved, authored_names)
+
+
+def load_artifact(path, authored_names=()):
+    return validate_artifact(
+        json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=_unique_object),
+        authored_names,
+    )
+
+
 def _save(path, data):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -170,7 +185,7 @@ def initialize(story, expanded_story, beats, subject_definitions="", canonical_d
             except FileNotFoundError:
                 pass
         if isinstance(saved, dict) and saved.get("version") == VERSION and saved.get("source_sha256") == source_hash:
-            artifact = _from_checkpoint(saved, authored_names)
+            artifact = validate_artifact(saved, authored_names)
         else:
             raw = llm_request(
                 messages, response_format=None, parse_json_response=False,

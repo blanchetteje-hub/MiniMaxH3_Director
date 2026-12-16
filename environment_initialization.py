@@ -1,6 +1,7 @@
 """P5: one environment map, one inference, deterministic reference description."""
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from narrative_planning import PlanningError, _atomic_text
@@ -122,6 +123,29 @@ def parse_result(raw, *, saved=False):
     }
 
 
+def validate_artifact(saved):
+    """Validate accepted P5 canon for explicit reuse (never invoke inference)."""
+    if (not isinstance(saved, dict) or saved.get("version") != VERSION
+            or not re.fullmatch(r"[0-9a-f]{64}", str(saved.get("source_sha256", "")))):
+        raise ValueError("Unsupported or invalid environment canon artifact")
+    result = parse_result({key: saved[key] for key in ("overall_location", "location_state")}, saved=True)
+    if saved != {"version": VERSION, "source_sha256": saved["source_sha256"], **result}:
+        raise ValueError("Environment checkpoint does not match its canonical map")
+    return saved
+
+
+def load_artifact(path):
+    return validate_artifact(
+        json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
+    )
+
+
+def project_artifact(saved):
+    """D1/G1 consume the canonical map without checkpoint metadata."""
+    return {key: value for key, value in validate_artifact(saved).items()
+            if key not in ("version", "source_sha256")}
+
+
 def initialize(story, expanded_story, beats, subject_definitions="", canonical_data="", *,
                visual_style="", llm_request, path=None, reuse_saved=True, history_metadata=None):
     """Run once or reuse an exact-input, validated artifact; syntax-only repair, no retry."""
@@ -138,11 +162,7 @@ def initialize(story, expanded_story, beats, subject_definitions="", canonical_d
             except FileNotFoundError:
                 pass
         if isinstance(saved, dict) and saved.get("version") == VERSION and saved.get("source_sha256") == source_hash:
-            result = parse_result({key: saved[key] for key in ("overall_location", "location_state")}, saved=True)
-            expected = {"version": VERSION, "source_sha256": source_hash, **result}
-            if saved != expected:
-                raise ValueError("Environment checkpoint does not match its canonical map")
-            return result
+            return project_artifact(saved)
         raw = llm_request(messages, response_format=None, parse_json_response=False,
                           single_content_attempt=True, max_retries=1, complete_prompt=True,
                           history_metadata={**(history_metadata or {}), "purpose": PURPOSE})
