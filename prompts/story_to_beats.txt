@@ -5,7 +5,7 @@ Preserve every explicit authored event, participant, target, destination and out
 
 Write concise, concrete narrative prose for what takes place in each clip; camera choreography, clip-relative timestamps, identity registration, persistent-state simulation, and audio are the Director's later responsibilities. Refer to named characters consistently and unnamed participants by their natural story roles. Follow the authored beat constraints and phrase exclusions.
 
-Return exactly the requested count, in chronological order, with consecutive integer beat_number values starting at 1 and non-empty single-line beat_text strings. Each beat owns its own visible narrative work. Return JSON only.
+Return exactly the requested count, in chronological order, with consecutive integer beat_number values starting at 1 and non-empty single-line beat_text strings. Each beat owns its own visible narrative work. Before responding, verify that the array contains exactly the requested number of entries and that the final beat_number equals that count. Redistribute narrative work across clips if necessary; never pad with empty or duplicate beats. Return JSON only.
 Return exactly one complete JSON object with this structure (repeat the beat entry for every requested beat):
 {
   "beats": [

@@ -218,11 +218,10 @@ def execute_run(args, engine, root, identity, runtime):
         beat_path = root/"beats.json"
         accepted = planning.read_accepted(beat_path, fingerprint)
         if accepted is None:
-            beats = planning.create_beats(messages, count, llm_request=engine.ask_llm)
-            issues = engine.validate_generated_beat_instructions(beats, instructions)
-            issues += engine.validate_generated_beat_exclusions(beats, exclusions)
-            if issues:
-                raise planning.PlanningError("; ".join(issues))
+            beats = planning.create_beats(messages, count, llm_request=engine.ask_llm,
+                validate=lambda beats: (engine.validate_generated_beat_instructions(beats, instructions)
+                    + engine.validate_generated_beat_exclusions(beats, exclusions)),
+                diagnostics_dir=root/"p2_rejections")
             references.save(beat_path, {"beats":[{"beat_number":n,"beat_text":b} for n,b in enumerate(beats,1)]})
             planning.save_checkpoint(beat_path, fingerprint)
         else:

@@ -48,3 +48,37 @@ def test_planning_requests_are_stage_owned_and_single_attempt(tmp_path):
     assert p.create_beats(messages, 3, llm_request=model) == TEXTS
     assert [call.kwargs["history_metadata"]["purpose"] for call in model.call_args_list] == ["story_expansion", "story_to_beats"]
     assert all(call.kwargs["complete_prompt"] and call.kwargs["max_retries"] == 1 for call in model.call_args_list)
+
+
+def test_p2_corrects_count_and_retains_rejection(tmp_path):
+    model = Mock(side_effect=[{"beats": BEATS["beats"][:2]}, BEATS])
+    messages = p.build_beats_messages(STORY, EXPANDED, 24, 3)
+    assert p.create_beats(messages, 3, llm_request=model, diagnostics_dir=tmp_path) == TEXTS
+    assert model.call_count == 2
+    correction = model.call_args.args[0]
+    assert correction[:2] == messages
+    assert "received 2" in correction[-1]["content"]
+    report = json.loads(next(tmp_path.glob("*/attempt-1.json")).read_text())
+    assert report["response"]["beats"] == BEATS["beats"][:2]
+
+
+def test_p2_stops_after_three_rejections(tmp_path):
+    model = Mock(return_value={"beats": []})
+    with pytest.raises(p.PlanningError, match="after 3 attempts"):
+        p.create_beats([], 3, llm_request=model, diagnostics_dir=tmp_path)
+    assert model.call_count == 3
+    assert len(list(tmp_path.glob("*/attempt-*.json"))) == 3
+
+
+def test_p2_corrects_constraint_failure():
+    model = Mock(return_value=BEATS)
+    validate = Mock(side_effect=[["Missing authored action"], []])
+    assert p.create_beats([], 3, llm_request=model, validate=validate) == TEXTS
+    assert "Missing authored action" in model.call_args.args[0][-1]["content"]
+
+
+def test_p2_transport_failure_is_not_semantic_retry():
+    model = Mock(side_effect=RuntimeError("offline"))
+    with pytest.raises(p.PlanningError, match="request failed"):
+        p.create_beats([], 3, llm_request=model)
+    model.assert_called_once()

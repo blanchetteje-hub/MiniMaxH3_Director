@@ -1,4 +1,4 @@
-"""P1 and P2: two independent single-inference planning operations."""
+"""P1 and P2: independent planning operations."""
 
 import hashlib
 import json
@@ -71,8 +71,10 @@ def parse_expansion(raw):
 
 def parse_beats(raw, count):
     rows = _object(raw, "beats")
-    if not isinstance(rows, list) or len(rows) != count:
-        raise ValueError(f"Expected exactly {count} beats")
+    if not isinstance(rows, list):
+        raise ValueError(f"Expected exactly {count} beats in an array; received {type(rows).__name__}")
+    if len(rows) != count:
+        raise ValueError(f"Expected exactly {count} beats; received {len(rows)}")
     result = []
     for number, row in enumerate(rows, 1):
         if not isinstance(row, dict) or set(row) != {"beat_number", "beat_text"}:
@@ -166,12 +168,39 @@ def expand_story(story, duration, count, *, llm_request, path, subjects="", cano
         raise PlanningError(f"Story expansion (P1) failed: {error}") from error
 
 
-def create_beats(messages, count, *, llm_request, history_metadata=None):
-    """P2: one exact-schema call; syntax-only repair, no predecessor regeneration."""
-    try:
-        return parse_beats(_request(messages, "story_to_beats", llm_request, history_metadata), count)
-    except Exception as error:
-        raise PlanningError(f"Beat creation (P2) failed: {error}") from error
+def create_beats(messages, count, *, llm_request, history_metadata=None,
+                 validate=None, diagnostics_dir=None):
+    """P2 owns bounded semantic correction; transport failures are not content failures."""
+    import uuid
+    original = list(messages)
+    candidate_messages = original
+    batch = Path(diagnostics_dir) / uuid.uuid4().hex if diagnostics_dir is not None else None
+    for attempt in range(1, 4):
+        try:
+            raw = _request(candidate_messages, "story_to_beats", llm_request,
+                           {**(history_metadata or {}), "attempt": attempt})
+        except Exception as error:
+            raise PlanningError(f"Beat creation (P2) request failed: {error}") from error
+        try:
+            beats = parse_beats(raw, count)
+            issues = validate(beats) if validate is not None else []
+            if issues:
+                raise ValueError("; ".join(issues))
+            return beats
+        except ValueError as error:
+            rejected = raw if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False)
+            if batch is not None:
+                _atomic_text(batch / f"attempt-{attempt}.json", json.dumps(
+                    {"attempt": attempt, "expected_count": count, "error": str(error),
+                     "response": raw}, indent=2, ensure_ascii=False) + "\n")
+            print(f"P2 attempt {attempt}/3 rejected: {error}", flush=True)
+            if attempt == 3:
+                raise PlanningError(f"Beat creation (P2) failed after 3 attempts: {error}") from error
+            candidate_messages = original + [
+                {"role": "assistant", "content": rejected},
+                {"role": "user", "content": render_prompt(
+                    "story_to_beats_correction", "user", COUNT=str(count), ERROR=str(error))},
+            ]
 
 
 def main():
@@ -216,11 +245,10 @@ def main():
                                         phrase_exclusions=exclusions, **context)
         if args.output:
             with redirect_stdout(sys.stderr):
-                beats = create_beats(messages, args.count, llm_request=minimax.ask_llm)
-            issues = minimax.validate_generated_beat_instructions(beats, instructions)
-            issues += minimax.validate_generated_beat_exclusions(beats, exclusions)
-            if issues:
-                raise PlanningError("; ".join(issues))
+                beats = create_beats(messages, args.count, llm_request=minimax.ask_llm,
+                    validate=lambda beats: (minimax.validate_generated_beat_instructions(beats, instructions)
+                        + minimax.validate_generated_beat_exclusions(beats, exclusions)),
+                    diagnostics_dir=Path(args.output).parent / "p2_rejections")
             result = {"beats": [{"beat_number": number, "beat_text": text}
                                 for number, text in enumerate(beats, 1)]}
             serialized = json.dumps(result, indent=2, ensure_ascii=False)
