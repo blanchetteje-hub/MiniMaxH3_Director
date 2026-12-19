@@ -245,7 +245,7 @@ def main():
     parser.add_argument("--output-dir", default="data/render_references")
     parser.add_argument("--visual-style", default=engine.DEFAULT_VISUAL_STYLE)
     parser.add_argument("--megapixels", type=float, default=engine.DEFAULT_GENERATED_PROMPT_MEGAPIXELS)
-    parser.add_argument("--steps", type=int, default=6)
+    parser.add_argument("--steps", type=int, default=engine.DEFAULT_GENERATED_PROMPT_STEPS)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--lora", action="append", type=engine.parse_lora_spec, default=[])
     for number in range(1, 7):

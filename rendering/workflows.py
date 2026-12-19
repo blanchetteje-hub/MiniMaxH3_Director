@@ -225,7 +225,7 @@ def main():
     parser.add_argument("--beats", default=engine.BEATS_FILE)
     parser.add_argument("--duration", type=float, required=True)
     parser.add_argument("--megapixels", type=float, default=engine.DEFAULT_GENERATED_PROMPT_MEGAPIXELS)
-    parser.add_argument("--steps", type=int, default=6)
+    parser.add_argument("--steps", type=int, default=engine.DEFAULT_GENERATED_PROMPT_STEPS)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--lora", action="append", type=engine.parse_lora_spec, default=[])
     parser.add_argument("--preview", action="store_true", help="Plan only; do not write jobs or stage images")

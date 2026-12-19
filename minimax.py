@@ -112,6 +112,7 @@ EXPANDED_STORY_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["EXPANDED_STORY
 DEFAULT_GENERATED_PROMPT_SEGMENT_LENGTH = SETTINGS["runtime"]["DEFAULT_GENERATED_PROMPT_SEGMENT_LENGTH"]
 
 DEFAULT_GENERATED_PROMPT_MEGAPIXELS = SETTINGS["runtime"]["DEFAULT_GENERATED_PROMPT_MEGAPIXELS"]
+DEFAULT_GENERATED_PROMPT_STEPS = SETTINGS["runtime"]["DEFAULT_GENERATED_PROMPT_STEPS"]
 
 PROMPT_HISTORY_LOCK = threading.Lock()
 
@@ -2494,7 +2495,7 @@ def character_reference_resolution(
 def prepare_character_reference_workflow(
     character_description,
     megapixels,
-    steps=6,
+    steps=DEFAULT_GENERATED_PROMPT_STEPS,
     loras=None,
     noise_seed=None,
     picture_number=None,
@@ -2582,7 +2583,7 @@ def prepare_character_reference_workflow(
 def prepare_location_reference_workflow(
     setting_description,
     megapixels,
-    steps=6,
+    steps=DEFAULT_GENERATED_PROMPT_STEPS,
     loras=None,
     noise_seed=None,
 ):
@@ -2698,7 +2699,7 @@ def prepare_initial_workflow(
     megapixels,
     h3_prompt,
     segment_number,
-    steps=6,
+    steps=DEFAULT_GENERATED_PROMPT_STEPS,
     loras=None,
     lora_override=None,
     noise_seed=None,
@@ -2777,7 +2778,7 @@ def prepare_append_workflow(
     h3_prompt,
     previous_video_path,
     segment_number,
-    steps=6,
+    steps=DEFAULT_GENERATED_PROMPT_STEPS,
     loras=None,
     lora_override=None,
     excluded_picture_ids=None,

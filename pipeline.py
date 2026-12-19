@@ -410,7 +410,7 @@ def parse_args(engine, argv=None):
         args.prompts_only = args.test_prompt_generation
         return args
     args.megapixels = engine.DEFAULT_GENERATED_PROMPT_MEGAPIXELS if args.megapixels is None else args.megapixels
-    args.steps = 6 if args.steps is None else args.steps
+    args.steps = engine.DEFAULT_GENERATED_PROMPT_STEPS if args.steps is None else args.steps
     args.seed = 1 if args.seed is None else args.seed
     args.visual_style = engine.DEFAULT_VISUAL_STYLE if args.visual_style is None else args.visual_style
     args.lora = [] if args.lora is None else args.lora

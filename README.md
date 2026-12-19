@@ -20,7 +20,7 @@ python minimax.py 8 6 --new --story "A traveler discovers a hidden village in th
 
 Inline story text overrides `story.txt` for that run, does not modify it, and is recorded in the run's input manifest. To resume, use `python minimax.py --run PATH` without authoring overrides. Optional subject, canon and exclusion files still apply if populated.
 
-Arguments are clip seconds, clip count, optional megapixels (default 0.2). Six sampling steps by default. Use `--image1 PATH` through `--image6 PATH` for authored Picture identities. `--existing` reads the saved beats exactly; `--skip-story-expansion` bypasses P1. `--test-prompt-generation` stops after D1/D3. `--generate-beats COUNT SECONDS` writes beats only.
+Arguments are clip seconds, clip count, optional megapixels (default 0.2). Four sampling steps by default (configured in `settings.json`; override with `--steps`). Use `--image1 PATH` through `--image6 PATH` for authored Picture identities. `--existing` reads the saved beats exactly; `--skip-story-expansion` bypasses P1. `--test-prompt-generation` stops after D1/D3. `--generate-beats COUNT SECONDS` writes beats only.
 
 The CLI prints the run directory under `data/runs`. Final video is `final.mp4` there. Resume with `--run PATH` pointing to the printed directory. Without either flag, matching inputs select a deterministic directory. Run checkpoints retain source inputs, accepted prompts, reference assets, job identities and segment hashes.
 

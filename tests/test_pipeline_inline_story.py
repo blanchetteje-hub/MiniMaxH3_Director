@@ -11,10 +11,15 @@ class InlineStoryTests(unittest.TestCase):
     def setUp(self):
         self.engine = Mock()
         self.engine.DEFAULT_GENERATED_PROMPT_MEGAPIXELS = 0.2
+        self.engine.DEFAULT_GENERATED_PROMPT_STEPS = 4
         self.engine.DEFAULT_VISUAL_STYLE = "cinematic"
         self.engine.LORA_DIRECTORY = "loras"
         self.engine.STORY_FILE = "story.txt"
         self.engine.parse_story_beat_instructions.side_effect = lambda raw: (raw, "")
+
+    def test_steps_default_and_override(self):
+        self.assertEqual(parse_args(self.engine, ["8", "6"]).steps, 4)
+        self.assertEqual(parse_args(self.engine, ["8", "6", "--steps", "6"]).steps, 6)
 
     def test_inline_story_overrides_file(self):
         args = parse_args(self.engine, ["8", "6", "--new", "--story", "A traveler arrives."])
