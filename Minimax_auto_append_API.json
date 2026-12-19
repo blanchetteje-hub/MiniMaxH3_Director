@@ -9,7 +9,9 @@
     },
     "class_type": "ComfyMathExpression",
     "_meta": {
-      "title": "Math Expression"
+      "title": "Math Expression",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "74": {
@@ -18,7 +20,9 @@
     },
     "class_type": "VAELoader",
     "_meta": {
-      "title": "Load Audio VAE"
+      "title": "Load Audio VAE",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "76": {
@@ -27,7 +31,9 @@
     },
     "class_type": "VAELoader",
     "_meta": {
-      "title": "Load Video VAE"
+      "title": "Load Video VAE",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "77": {
@@ -38,16 +44,9 @@
     },
     "class_type": "CLIPLoader",
     "_meta": {
-      "title": "Load CLIP"
-    }
-  },
-  "78": {
-    "inputs": {
-      "sampler_name": "lcm"
-    },
-    "class_type": "KSamplerSelect",
-    "_meta": {
-      "title": "KSamplerSelect"
+      "title": "Load CLIP",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "81": {
@@ -56,7 +55,9 @@
     },
     "class_type": "RandomNoise",
     "_meta": {
-      "title": "RandomNoise"
+      "title": "RandomNoise",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "82": {
@@ -66,7 +67,9 @@
     },
     "class_type": "UNETLoader",
     "_meta": {
-      "title": "Load Diffusion Model"
+      "title": "Load Diffusion Model",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "89": {
@@ -80,7 +83,9 @@
     },
     "class_type": "PathchSageAttentionKJ",
     "_meta": {
-      "title": "Patch Sage Attention KJ"
+      "title": "Patch Sage Attention KJ",
+      "cnr_id": "comfyui-kjnodes",
+      "ver": "ab72eda7ffad6280422d71ab7d54d3fb87c0ba18"
     }
   },
   "90": {
@@ -95,7 +100,9 @@
     },
     "class_type": "MiniMaxH3TurboLoRA",
     "_meta": {
-      "title": "MiniMax-H3 Turbo LoRA"
+      "title": "MiniMax-H3 Turbo LoRA",
+      "cnr_id": "comfyui-minimax-h3-turbo",
+      "ver": "4274783a23afcfdbea3b4876cb79effd6c510785"
     }
   },
   "114": {
@@ -104,7 +111,9 @@
     },
     "class_type": "LoadImage",
     "_meta": {
-      "title": "Reference Image 1"
+      "title": "Reference Image 1",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "116": {
@@ -113,7 +122,9 @@
     },
     "class_type": "LoadImage",
     "_meta": {
-      "title": "Reference Image 2"
+      "title": "Reference Image 2",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "137": {
@@ -122,7 +133,9 @@
     },
     "class_type": "LoadImage",
     "_meta": {
-      "title": "Reference Image 4"
+      "title": "Reference Image 4",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "138": {
@@ -131,7 +144,9 @@
     },
     "class_type": "LoadImage",
     "_meta": {
-      "title": "Reference Image 5"
+      "title": "Reference Image 5",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "139": {
@@ -140,7 +155,9 @@
     },
     "class_type": "LoadImage",
     "_meta": {
-      "title": "Reference Image 6"
+      "title": "Reference Image 6",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "141": {
@@ -154,7 +171,9 @@
     },
     "class_type": "ResolutionSelector",
     "_meta": {
-      "title": "Resolution Selector"
+      "title": "Resolution Selector",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "148": {
@@ -170,7 +189,9 @@
     },
     "class_type": "BasicGuider",
     "_meta": {
-      "title": "Basic Guider"
+      "title": "Basic Guider",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "151": {
@@ -186,7 +207,9 @@
     },
     "class_type": "VAEDecode",
     "_meta": {
-      "title": "VAE Decode"
+      "title": "VAE Decode",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "152": {
@@ -194,6 +217,7 @@
       "fps": 24,
       "bit_depth": 8,
       "color_space": "sRGB",
+      "chroma_subsampling": "auto",
       "codec": "none",
       "images": [
         "151",
@@ -206,7 +230,9 @@
     },
     "class_type": "CreateVideo",
     "_meta": {
-      "title": "Create Video"
+      "title": "Create Video",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "153": {
@@ -224,7 +250,9 @@
     },
     "class_type": "BasicScheduler",
     "_meta": {
-      "title": "BasicScheduler"
+      "title": "BasicScheduler",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "154": {
@@ -238,7 +266,7 @@
         0
       ],
       "sampler": [
-        "78",
+        "201",
         0
       ],
       "sigmas": [
@@ -252,7 +280,9 @@
     },
     "class_type": "SamplerCustomAdvanced",
     "_meta": {
-      "title": "SamplerCustomAdvanced"
+      "title": "SamplerCustomAdvanced",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "155": {
@@ -266,7 +296,9 @@
     },
     "class_type": "LoraLoaderModelOnly",
     "_meta": {
-      "title": "Load LoRA"
+      "title": "Load LoRA",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "156": {
@@ -282,7 +314,9 @@
     },
     "class_type": "VAEDecodeAudio",
     "_meta": {
-      "title": "VAE Decode Audio"
+      "title": "VAE Decode Audio",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "157": {
@@ -298,18 +332,23 @@
     },
     "class_type": "SaveVideo",
     "_meta": {
-      "title": "Save Video"
+      "title": "Save Video",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "163": {
     "inputs": {
       "text": "subject_definitions: <Subject 1> is Amy, a confident woman referenced in <Picture 1>. <Picture 1> defines Amy's facial identity, facial structure, hair, clothing, body proportions, and distinguishing features.\n<Subject 2> is Will (S2).\n<Subject 3> is Amber (S3).\n<Subject 4> is Zombie1 (S4).\n\ndetailed_description:\n\nAt 00:01.000, Zombie1 crashes through the front door with a thud and splat of blood.\n\nAt 00:02.500, Amy flips bright yellow eggs in a skillet while Will giggles at cereal on a side table; both laugh as Zombie1 shambles past.\n\nAt 00:04.200, Amy grabs Amber’s wrist and pulls Will toward the back closet door, her eyes narrowed.\n\nAt 00:06.300, Amy slams the heavy closet panel shut behind Amy and Will, closing it with a thud that echoes through the kitchen.\n\noverall_soundscape: front door crashes with a thud and splat of blood, eggs sizzle in the skillet, Will giggles while eating cereal, laughter from Amy and Will as the zombie shambles past, heavy closet panel slams shut with an echoing thud\n\nnon_diegetic_music: A syncopated drum beat with muted brass underscores the zombie’s thud, swelling to a tense snare roll as the closet panel slams shut.\n\nSPOKEN DIALOGUE: None. No intelligible spoken words, vocalized language, or singing occur in this segment.",
       "seed": 1703,
-      "autorefresh": "No"
+      "autorefresh": "No",
+      "save_to_metadata": "No"
     },
     "class_type": "DPRandomGenerator",
     "_meta": {
-      "title": "Prompt"
+      "title": "Prompt",
+      "cnr_id": "comfyui-dynamicprompts",
+      "ver": "6aaf4c05ce78089c270a8909bc2f5e51a8e8aaab"
     }
   },
   "166": {
@@ -358,7 +397,9 @@
     },
     "class_type": "MiniMaxH3ReferenceToVideo",
     "_meta": {
-      "title": "Conditioner"
+      "title": "Conditioner",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "167": {
@@ -374,7 +415,9 @@
     },
     "class_type": "VHS_LoadVideoPath",
     "_meta": {
-      "title": "Load Video (Path)"
+      "title": "Load Video (Path)",
+      "cnr_id": "comfyui-videohelpersuite",
+      "ver": "4d907bee61e92c2e65af3bd6383a4e4d356126d1"
     }
   },
   "173": {
@@ -383,7 +426,9 @@
     },
     "class_type": "LoadImage",
     "_meta": {
-      "title": "Reference Image 3"
+      "title": "Reference Image 3",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "180": {
@@ -396,7 +441,9 @@
     },
     "class_type": "ImageSelector",
     "_meta": {
-      "title": "ImageSelector"
+      "title": "ImageSelector",
+      "cnr_id": "comfyui-image-selector",
+      "ver": "058846b177626a226590d355a342ae8f364591ac"
     }
   },
   "181": {
@@ -408,7 +455,9 @@
     },
     "class_type": "PreviewImage",
     "_meta": {
-      "title": "Preview Image"
+      "title": "Preview Image",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "182": {
@@ -421,7 +470,9 @@
     },
     "class_type": "WASImageBatchReverse",
     "_meta": {
-      "title": "Image Batch Reverse"
+      "title": "Image Batch Reverse",
+      "cnr_id": "was-node-suite-comfyui",
+      "ver": "cf5001e51a39d95c4f88386572776a4f6445e597"
     }
   },
   "187": {
@@ -437,7 +488,9 @@
     },
     "class_type": "VAEEncode",
     "_meta": {
-      "title": "VAE Encode"
+      "title": "VAE Encode",
+      "cnr_id": "comfy-core",
+      "ver": "0.45.0"
     }
   },
   "188": {
@@ -459,7 +512,9 @@
     },
     "class_type": "ImageBatchMulti",
     "_meta": {
-      "title": "Image Batch Multi"
+      "title": "Image Batch Multi",
+      "cnr_id": "comfyui-kjnodes",
+      "ver": "ab72eda7ffad6280422d71ab7d54d3fb87c0ba18"
     }
   },
   "198": {
@@ -468,7 +523,9 @@
     },
     "class_type": "FloatConstant",
     "_meta": {
-      "title": "Length"
+      "title": "Length",
+      "cnr_id": "comfyui-kjnodes",
+      "ver": "ab72eda7ffad6280422d71ab7d54d3fb87c0ba18"
     }
   },
   "199": {
@@ -477,16 +534,29 @@
     },
     "class_type": "FloatConstant",
     "_meta": {
-      "title": "Quality"
+      "title": "Quality",
+      "cnr_id": "comfyui-kjnodes",
+      "ver": "ab72eda7ffad6280422d71ab7d54d3fb87c0ba18"
     }
   },
   "200": {
     "inputs": {
-      "value": 6
+      "value": 4
     },
     "class_type": "INTConstant",
     "_meta": {
-      "title": "Steps"
+      "title": "Steps",
+      "cnr_id": "comfyui-kjnodes",
+      "ver": "ab72eda7ffad6280422d71ab7d54d3fb87c0ba18"
+    }
+  },
+  "201": {
+    "inputs": {},
+    "class_type": "MiniMaxH3TurboSampler",
+    "_meta": {
+      "title": "MiniMax-H3 Turbo Sampler (4-step)",
+      "cnr_id": "comfyui-minimax-h3-turbo",
+      "ver": "4274783a23afcfdbea3b4876cb79effd6c510785"
     }
   }
 }
