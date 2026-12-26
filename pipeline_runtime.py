@@ -35,16 +35,17 @@ def auth_headers(key):
 
 class PipelineRuntime:
     def __init__(self, engine, config, *, auth_path=None):
+        """Select the provider and initialize its runtime when needed."""
         self.engine = engine
         self.provider = config.get("provider", "remote")
         config = {**config, **load_auth(auth_path)}
         self.remote_key = config.get("remote_key", "")
         self.local_key = config.get("local_key", "")
         self.manager = None
-        if config.get("enabled"):
+        if self.provider == "local" or config.get("enabled"):
             from ai_runtime import AIRuntime
             options = dict(config)
-            options.pop("enabled")
+            options.pop("enabled", None)
             options.setdefault("remote_url", engine.LLM_HOST_URL + "/v1/chat/completions")
             options.setdefault("comfy_url", engine.COMFY_URL)
             for key in ("local_model", "strata_preset", "comfy_start", "comfy_stop"):
@@ -52,8 +53,6 @@ class PipelineRuntime:
                 if value:
                     options[key] = value
             self.manager = AIRuntime(**options)
-        elif self.provider == "local":
-            raise ValueError("Local mode requires enabled AI runtime configuration")
         if self.provider not in ("remote", "local"):
             raise ValueError("Pipeline provider must be remote or local")
 

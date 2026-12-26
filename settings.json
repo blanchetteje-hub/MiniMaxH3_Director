@@ -14,8 +14,8 @@
   },
   "paths": {
     "CONSOLE_LOG_FILE": "logs/console_logs.txt",
-    "INITIAL_WORKFLOW_FILE": "Minimax_auto_API.json",
-    "APPEND_WORKFLOW_FILE": "Minimax_auto_append_API.json",
+    "INITIAL_WORKFLOW_FILE": "definitive_v1.json",
+    "APPEND_WORKFLOW_FILE": "definitive_v1.json",
     "STORY_FILE": "data/story.txt",
     "BEATS_FILE": "data/beats.txt",
     "PHRASE_EXCLUSIONS_FILE": "data/phrase_exclusions.txt",

@@ -25,12 +25,33 @@ from types import MappingProxyType
 from PIL import Image, UnidentifiedImageError
 from narrative_planning import PlanningError
 
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings.json"), encoding="utf-8") as _settings_file:
-    SETTINGS = json.load(_settings_file)
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_settings(path):
+    """Load a complete settings file before deriving runtime defaults."""
+    with open(path, encoding="utf-8") as settings_file:
+        return json.load(settings_file)
+
+
+_cli_settings = None
+if __name__ == "__main__":
+    # The full parser uses defaults derived from settings at import time.
+    _settings_parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    _settings_parser.add_argument("--settings", metavar="PATH")
+    _cli_settings, _ = _settings_parser.parse_known_args()
+    _cli_settings = _cli_settings.settings
+
+try:
+    SETTINGS = _load_settings(
+        _cli_settings if _cli_settings is not None else os.path.join(SCRIPT_DIR, "settings.json")
+    )
+except (OSError, ValueError) as error:
+    if __name__ != "__main__":
+        raise
+    _settings_parser.error(f"could not load settings: {error}")
 
 ACTIVE_PIPELINE_RUNTIME = None
-
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 CONSOLE_LOG_FILE = os.path.join(SCRIPT_DIR, SETTINGS["paths"]["CONSOLE_LOG_FILE"])
 
@@ -352,6 +373,7 @@ def load_phrase_exclusions(path=PHRASE_EXCLUSIONS_FILE):
     return exclusions
 
 def load_workflow(path):
+    """Load the API template and expose its controls to the render builders."""
     try:
         with open(path, "r", encoding="utf-8") as f:
             workflow = json.load(f)
@@ -366,8 +388,63 @@ def load_workflow(path):
     if not isinstance(workflow, dict):
         raise RuntimeError(f"Workflow must contain a JSON object: {path}")
 
+    if os.path.basename(path) == "definitive_v1.json":
+        _configure_definitive_workflow(workflow)
     apply_reference_image_overrides(workflow, f"workflow '{path}'")
     return workflow
+
+def _configure_definitive_workflow(workflow):
+    """Adapt the Definitive V1 export to the pipeline's named controls."""
+    titles = {
+        "74": AUDIO_VAE_NODE_NAME,
+        "76": VIDEO_VAE_NODE_NAME,
+        "81": NOISE_NODE_NAME,
+        "166": INITIAL_REFERENCE_CONDITIONING_NODE_NAME,
+        "148": "Basic Guider",
+        "153": SCHEDULER_NODE_NAME,
+        "154": "SamplerCustomAdvanced",
+        "151": "VAE Decode",
+        "156": "VAE Decode Audio",
+        "152": "Create Video",
+        "157": SAVE_VIDEO_NODE_NAME,
+        "278": LOAD_VIDEO_NODE_NAME,
+        "280": H3_GUIDE_NODE_NAME,
+        "66": RESOLUTION_NODE_NAME,
+    }
+    for node_id, title in titles.items():
+        workflow[node_id]["_meta"] = {"title": title}
+
+    # Start with plain Ref2V. The append builder reconnects the native guide
+    # after binding the predecessor, and the path loader accepts local files.
+    workflow["87"]["inputs"]["any_input"] = ["166", 0]
+    workflow["278"]["class_type"] = "VHS_LoadVideoPath"
+    workflow["152"]["inputs"]["fps"] = FRAME_RATE
+
+    controls = {
+        "1090": (DURATION_NODE_NAME, DURATION_NODE_CLASS, {"value": 8}),
+        "1091": (MATH_NODE_NAME, "ComfyMathExpression", {
+            "expression": f"max(5, round(a * {FRAME_RATE})) + (5 - (max(5, round(a * {FRAME_RATE})) % 17)) % 17",
+            "values.a": ["1090", 0],
+        }),
+        "1092": (PROMPT_NODE_NAME, "DPRandomGenerator", {
+            "text": "", "seed": 0, "autorefresh": "No", "save_to_metadata": "No",
+        }),
+        "1093": (QUALITY_NODE_NAME, "FloatConstant", {"value": 2}),
+        "1094": (STEPS_NODE_NAME, "INTConstant", {"value": 4}),
+        "1095": (LORA_NODE_NAME, "LoraLoaderModelOnly", {
+            "model": ["90", 0], "lora_name": "", "strength_model": 1,
+        }),
+    }
+    for number, title in enumerate(REFERENCE_IMAGE_NODE_NAMES, start=1096):
+        controls[str(number)] = (title, "LoadImage", {"image": "0.jpg"})
+    for node_id, (title, node_class, inputs) in controls.items():
+        workflow[node_id] = {
+            "class_type": node_class, "inputs": inputs, "_meta": {"title": title},
+        }
+    workflow["166"]["inputs"].update(length=["1091", 1], prompt=["1092", 0])
+    workflow["66"]["inputs"]["megapixels"] = ["1093", 0]
+    workflow["153"]["inputs"]["steps"] = ["1094", 0]
+    workflow["1082"]["inputs"]["model"] = ["1095", 0]
 
 def configure_reference_image_overrides(arguments):
     """Set the six optional command-line image overrides for this process."""
@@ -863,11 +940,7 @@ def connect_location_reference_video(
     )
     inputs = conditioning.setdefault("inputs", {})
     inputs["ref_videos.ref_video_0"] = [loader_id, 0]
-    # Spatial memory only: do not let the location clip's generated soundtrack
-    # influence story audio.
-    inputs.pop("ref_video_audios.ref_video_audio_0", None)
-    if isinstance(inputs.get("ref_video_audios"), dict):
-        inputs["ref_video_audios"].pop("ref_video_audio_0", None)
+    # Bind only the location's frames, leaving independent audio references intact.
     return loader_id
 
 def _ensure_append_guide_node(workflow, workflow_label):
@@ -903,7 +976,7 @@ def _ensure_append_guide_node(workflow, workflow_label):
     return node_id, node
 
 def connect_append_workflow_inputs(workflow, workflow_label):
-    """Use Ref2V only for Pictures and native Add Guide for continuation."""
+    """Use native Add Guide for continuation and prefer explicit audio references."""
     conditioning_id, conditioning = find_workflow_node(
         workflow,
         INITIAL_REFERENCE_CONDITIONING_NODE_NAME,
@@ -923,11 +996,27 @@ def connect_append_workflow_inputs(workflow, workflow_label):
 
     inputs = conditioning.setdefault("inputs", {})
     inputs.pop("ref_videos.ref_video_0", None)
-    inputs.pop("ref_video_audios.ref_video_audio_0", None)
     if isinstance(inputs.get("ref_videos"), dict):
         inputs["ref_videos"].pop("ref_video_0", None)
-    if isinstance(inputs.get("ref_video_audios"), dict):
-        inputs["ref_video_audios"].pop("ref_video_audio_0", None)
+
+    # Remove legacy predecessor audio from Ref2V while retaining independent
+    # sources in both flat and nested dynamic inputs.
+    conditioning_audio = []
+    for name, value in inputs.items():
+        if name == "audio_vae" or "audio" not in name:
+            continue
+        if isinstance(value, dict):
+            conditioning_audio.extend((value, key) for key in value)
+        else:
+            conditioning_audio.append((inputs, name))
+    has_audio_reference = False
+    for container, key in conditioning_audio:
+        connection = container[key]
+        if isinstance(connection, list) and len(connection) == 2:
+            if str(connection[0]) == load_video_id:
+                del container[key]
+            elif str(connection[0]) in workflow:
+                has_audio_reference = True
 
     guide["inputs"].update({
         "positive": [conditioning_id, 0],
@@ -935,17 +1024,19 @@ def connect_append_workflow_inputs(workflow, workflow_label):
         "audio_vae": [audio_vae_id, 0],
         "latent": [conditioning_id, 1],
         "image": [load_video_id, 0],
-        "audio": [load_video_id, 2],
         "frame_idx": 0,
     })
-    connect_named_connection(
-        workflow,
-        "Basic Guider",
-        "conditioning",
-        H3_GUIDE_NODE_NAME,
-        0,
-        workflow_label,
-    )
+    if has_audio_reference:
+        guide["inputs"].pop("audio", None)
+    else:
+        guide["inputs"]["audio"] = [load_video_id, 2]
+    _, guider = find_workflow_node(workflow, "Basic Guider", workflow_label)
+    source_id, _ = guider["inputs"]["conditioning"]
+    source = workflow.get(source_id, {})
+    if source.get("class_type") == "VRAM_Debug":
+        source["inputs"]["any_input"] = [guide_id, 0]
+    else:
+        guider["inputs"]["conditioning"] = [guide_id, 0]
     connect_named_connection(
         workflow,
         "SamplerCustomAdvanced",
@@ -992,26 +1083,10 @@ def validate_workflow(workflow, workflow_label, is_append=False):
     find_workflow_node(
         workflow, LOAD_VIDEO_NODE_NAME, workflow_label, "VHS_LoadVideoPath"
     )
-    _, conditioning = find_workflow_node(
-        workflow,
-        INITIAL_REFERENCE_CONDITIONING_NODE_NAME,
-        workflow_label,
-        "MiniMaxH3ReferenceToVideo",
-    )
     connect_append_workflow_inputs(workflow, workflow_label)
     find_workflow_node(
         workflow, H3_GUIDE_NODE_NAME, workflow_label, "MiniMaxH3AddGuide"
     )
-    for stale_name in (
-        "ref_videos.ref_video_0",
-        "ref_video_audios.ref_video_audio_0",
-    ):
-        if stale_name in conditioning.get("inputs", {}):
-            raise WorkflowConfigurationError(
-                f"{workflow_label} still routes previous video through Ref2V input "
-                f"{stale_name!r}; append continuation must use native Add Guide."
-            )
-
     required_connections = (
         (MATH_NODE_NAME, "values.a", DURATION_NODE_NAME, 0),
         (INITIAL_REFERENCE_CONDITIONING_NODE_NAME, "length", MATH_NODE_NAME, 1),
@@ -1020,7 +1095,6 @@ def validate_workflow(workflow, workflow_label, is_append=False):
         (H3_GUIDE_NODE_NAME, "vae", VIDEO_VAE_NODE_NAME, 0),
         (H3_GUIDE_NODE_NAME, "latent", INITIAL_REFERENCE_CONDITIONING_NODE_NAME, 1),
         (H3_GUIDE_NODE_NAME, "image", LOAD_VIDEO_NODE_NAME, 0),
-        ("Basic Guider", "conditioning", H3_GUIDE_NODE_NAME, 0),
         ("SamplerCustomAdvanced", "latent_image", INITIAL_REFERENCE_CONDITIONING_NODE_NAME, 1),
         ("Create Video", "images", "VAE Decode", 0),
         ("Create Video", "audio", "VAE Decode Audio", 0),
@@ -1030,6 +1104,14 @@ def validate_workflow(workflow, workflow_label, is_append=False):
         validate_named_connection(
             workflow, *args, workflow_label=workflow_label
         )
+    guide_id, _ = find_workflow_node(workflow, H3_GUIDE_NODE_NAME, workflow_label)
+    _, guider = find_workflow_node(workflow, "Basic Guider", workflow_label)
+    connection = guider["inputs"]["conditioning"]
+    source = workflow.get(connection[0], {})
+    if source.get("class_type") == "VRAM_Debug":
+        connection = source["inputs"]["any_input"]
+    if connection != [guide_id, 0]:
+        raise WorkflowConfigurationError(f"{workflow_label} guider must receive Add Guide output 0.")
 
 def normalize_lora_list(loras):
     normalized = []
@@ -2992,9 +3074,13 @@ def require_existing_beats(path, total_segments):
 
 
 def main(argv=None):
+    """Parse the pipeline arguments and start the requested run."""
     import pipeline
     engine = sys.modules[__name__]
-    return pipeline.run(pipeline.parse_args(engine, argv), engine)
+    args = pipeline.parse_args(engine, argv)
+    if args.settings != _cli_settings:
+        raise SystemExit("Specify the full --settings PATH flag when launching minimax.py.")
+    return pipeline.run(args, engine)
 
 
 if __name__ == "__main__":

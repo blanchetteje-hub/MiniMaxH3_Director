@@ -345,6 +345,8 @@ def execute_run(args, engine, root, identity, runtime):
 
 def parse_args(engine, argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--settings", metavar="PATH",
+                        help="Load this settings file (default: settings.json beside minimax.py)")
     parser.add_argument("segment_length", type=float, nargs="?")
     parser.add_argument("total_segments", type=int, nargs="?")
     parser.add_argument("megapixels", type=float, nargs="?", default=None)

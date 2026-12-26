@@ -63,3 +63,4 @@ tests/requirements-test.txt
 
 # Local Strata credentials
 /auth.json
+/settings.toby.json
