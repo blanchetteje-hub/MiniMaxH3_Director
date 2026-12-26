@@ -16,6 +16,7 @@ Example:
         remote_model="qwen3.8-flash-next-iq3_s",
         local_model="qwen3.8-flash-next-iq3_s",
         strata_preset="/home/j/.config/strata/launch-presets/iq3_s-128k.json",
+        strata_start="/home/j/AI/run_strata.sh",
         comfy_start="/home/j/AI/run_comfyui.sh",
     )
     result = runtime.ask("Return a JSON object", "Describe this outfit",
@@ -31,6 +32,7 @@ from contextlib import contextmanager
 import fcntl
 import json
 import logging
+import math
 import mimetypes
 import os
 from pathlib import Path
@@ -56,9 +58,11 @@ class AIRuntime:
     def __init__(self, *, provider="remote", remote_url="", remote_model="",
                  remote_key="", local_url="http://127.0.0.1:1234/v1/chat/completions",
                  local_model="", local_key="", strata_preset="", strata_exe="strata",
+                 strata_start="", strata_timeout=None,
                  comfy_url="http://127.0.0.1:8188", comfy_start="", comfy_stop="",
                  codex_exe="codex", codex_model="", timeout=300, startup_timeout=240,
                  state_dir=None):
+        """<summary>Configure inference providers and GPU service launchers.</summary>"""
         if provider not in ("codex", "remote", "local"):
             raise ValueError("provider must be codex, remote or local")
         if provider != "local" and not remote_url:
@@ -67,6 +71,12 @@ class AIRuntime:
             raise ValueError("strata_preset must be an absolute file path")
         if not local_model:
             raise ValueError("local_model required")
+        if strata_timeout is not None and (
+            type(strata_timeout) not in (int, float)
+            or not math.isfinite(strata_timeout)
+            or strata_timeout <= 0
+        ):
+            raise ValueError("STRATA_TIMEOUT must be a positive number of seconds")
         if (urlsplit(local_url).hostname not in ("localhost", "127.0.0.1")
                 or urlsplit(local_url).scheme != "http"):
             raise ValueError("local_url must be localhost HTTP")
@@ -75,11 +85,13 @@ class AIRuntime:
         self.local_url, self.local_model, self.local_key = local_url, local_model, local_key
         self.strata_preset = Path(strata_preset).expanduser()
         self.strata_exe = strata_exe
+        self.strata_start = Path(strata_start).expanduser() if strata_start else None
         self.comfy_url = comfy_url.rstrip("/")
         self.comfy_start = Path(comfy_start).expanduser() if comfy_start else None
         self.comfy_stop = Path(comfy_stop).expanduser() if comfy_stop else None
         self.codex_exe, self.codex_model = codex_exe, codex_model
         self.timeout, self.startup_timeout = timeout, startup_timeout
+        self.strata_timeout = startup_timeout if strata_timeout is None else strata_timeout
         self.state_dir = Path(state_dir).expanduser() if state_dir else Path.home() / ".ai_runtime"
         self.lock_path = self.state_dir / "gpu.lock"
         self.cooldown_file = self.state_dir / "codex_cooldown.json"
@@ -275,16 +287,57 @@ class AIRuntime:
             except (HTTPError, URLError, TimeoutError):
                 return False
 
+    def _start_strata_script(self, script):
+        """<summary>Run the script and wait for the configured local model.</summary>"""
+        if not script.is_absolute() or not script.is_file():
+            raise FileNotFoundError(f"Expected an absolute path to a Strata script: {script}")
+        if self._local_ready():
+            return
+
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        with (self.state_dir / "strata_startup.log").open("a") as output:
+            process = subprocess.Popen(
+                ["bash", str(script)], cwd=script.parent, stdin=subprocess.DEVNULL,
+                stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+
+        def ready():
+            """<summary>Detect script errors and check whether inference is available.</summary>"""
+            status = process.poll()
+            if status not in (None, 0):
+                raise RuntimeError(f"Strata startup script exited with status {status}")
+            return self._local_ready()
+
+        try:
+            self._wait(ready, self.strata_timeout, "Strata model from startup script")
+        except BaseException:
+            # Stop the failed launch and any children still in its process group
+            # before the preset launcher attempts to claim the same GPU and port.
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+            raise
+
     def _start_strata(self):
+        """<summary>Start Strata with the optional script or the configured preset.</summary>"""
+        if self.strata_start:
+            try:
+                self._start_strata_script(self.strata_start)
+                return
+            except (OSError, RuntimeError) as error:
+                LOG.warning("Strata script %s failed; trying preset: %s", self.strata_start, error)
+
         if not self.strata_preset.is_file():
             raise FileNotFoundError(self.strata_preset)
         port = urlsplit(self.local_url).port
         if port is None:
             raise ValueError("local_url needs a port")
+        deadline = time.monotonic() + self.strata_timeout
         self._command([self.strata_exe, "launch", "--preset", self.strata_preset.stem,
                        "--port", str(port), "--access", "local",
-                       "--no-tui", "--yes"], timeout=self.startup_timeout)
-        self._wait(self._local_ready, 30, "Strata model")
+                       "--no-tui", "--yes"], timeout=self.strata_timeout)
+        self._wait(self._local_ready, max(0, deadline - time.monotonic()), "Strata model")
 
     def _comfy_ready(self):
         try:

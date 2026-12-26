@@ -369,7 +369,10 @@ def parse_args(engine, argv=None):
     parser.add_argument("--run", help="Resume the exact printed run directory")
     parser.add_argument("--generate-beats", nargs=2, type=float, metavar=("COUNT","SECONDS"))
     parser.add_argument("--generate-prompts", type=int)
-    parser.add_argument("--test-prompt-generation", action="store_true")
+    parser.add_argument("--prompts-only", action="store_true",
+                        help="Generate and validate all prompts without rendering video")
+    parser.add_argument("--test-prompt-generation", dest="prompts_only",
+                        action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--director-only", action="store_true")
     parser.add_argument("--lora", action="append", default=None, type=engine.parse_lora_spec)
     parser.add_argument("--lora_dir", default=engine.LORA_DIRECTORY)
@@ -390,10 +393,10 @@ def parse_args(engine, argv=None):
             getattr(args, f"{kind}{n}") is not None for kind in ("image", "subject") for n in range(1, 7))):
         parser.error("--planning-run reuses saved authoring inputs; do not supply story, Subjects or Pictures")
     if args.direct_and_generate and (args.generate_beats is not None or args.generate_prompts is not None
-                                     or args.test_prompt_generation or args.director_only or args.skip_story_expansion):
+                                     or args.prompts_only or args.director_only or args.skip_story_expansion):
         parser.error("--direct-and-generate requires D1/D3 and full rendering")
     if args.repeat_requested and (args.generate_beats is not None or args.generate_prompts is not None
-                                  or args.test_prompt_generation or args.director_only):
+                                  or args.prompts_only or args.director_only):
         parser.error("--repeat requires a full rendering run")
     try:
         inline_subjects(args)
@@ -409,7 +412,6 @@ def parse_args(engine, argv=None):
                 args.skip_story_expansion or args.no_music or args.director_only):
             parser.error("--run restores saved inputs; do not supply authoring arguments")
         args.beats_only = False
-        args.prompts_only = args.test_prompt_generation
         return args
     args.megapixels = engine.DEFAULT_GENERATED_PROMPT_MEGAPIXELS if args.megapixels is None else args.megapixels
     args.steps = engine.DEFAULT_GENERATED_PROMPT_STEPS if args.steps is None else args.steps
@@ -432,7 +434,7 @@ def parse_args(engine, argv=None):
     if args.steps <= 0 or not 0 <= args.seed < 2**63:
         parser.error("Invalid steps or seed")
     args.beats_only = args.generate_beats is not None
-    args.prompts_only = bool(args.generate_prompts or args.test_prompt_generation or args.director_only)
+    args.prompts_only = bool(args.generate_prompts or args.prompts_only or args.director_only)
     if args.director_only:
         args.existing_beats = True
     if args.run and args.new_run:

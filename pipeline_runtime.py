@@ -46,9 +46,11 @@ class PipelineRuntime:
             from ai_runtime import AIRuntime
             options = dict(config)
             options.pop("enabled", None)
+            if "STRATA_TIMEOUT" in options:
+                options["strata_timeout"] = options.pop("STRATA_TIMEOUT")
             options.setdefault("remote_url", engine.LLM_HOST_URL + "/v1/chat/completions")
             options.setdefault("comfy_url", engine.COMFY_URL)
-            for key in ("local_model", "strata_preset", "comfy_start", "comfy_stop"):
+            for key in ("local_model", "strata_preset", "strata_start", "comfy_start", "comfy_stop"):
                 value = os.environ.get("MINIMAX_" + key.upper())
                 if value:
                     options[key] = value

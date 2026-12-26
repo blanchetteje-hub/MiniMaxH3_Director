@@ -1,10 +1,12 @@
 {
   "ai_runtime": {
+    "STRATA_TIMEOUT": 240,
     "provider": "remote",
     "remote_url": "http://192.168.0.203:1234/v1/chat/completions",
     "remote_model": "qwen3.8-flash-next-iq3_s",
     "local_model": "qwen3.8-flash-next-iq3_s",
     "strata_preset": "/home/j/.config/strata/launch-presets/iq3_s-128k.json",
+    "strata_start": "/home/j/AI/run_unc_strata.sh",
     "comfy_start": "/home/j/AI/run_comfyui.sh"
   },
   "runtime": {
