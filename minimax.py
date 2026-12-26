@@ -2004,6 +2004,21 @@ def queue_workflow(
     max_retries=COMFY_QUEUE_RETRIES,
     retry_delay=COMFY_QUEUE_RETRY_DELAY
 ):
+    """Submit the ComfyUI graph and retry transient queue failures."""
+    if workflow.get("1092", {}).get("class_type") == "DPRandomGenerator" and (
+        workflow.get("166", {}).get("inputs", {}).get("prompt") == ["1092", 0]
+    ):
+        # Definitive V1 accepts these values directly. The named controls
+        # exist for the pipeline's builders and do not need backend nodes.
+        workflow = copy.deepcopy(workflow)
+        workflow["166"]["inputs"]["prompt"] = workflow["1092"]["inputs"]["text"]
+        workflow["166"]["inputs"]["length"] = h3_frame_count_for_duration(
+            workflow["1090"]["inputs"]["value"]
+        )
+        workflow["66"]["inputs"]["megapixels"] = workflow["1093"]["inputs"]["value"]
+        workflow["153"]["inputs"]["steps"] = workflow["1094"]["inputs"]["value"]
+        for node_id in ("1090", "1091", "1092", "1093", "1094"):
+            del workflow[node_id]
     last_error = None
     last_connection_error = None
     received_response = False
