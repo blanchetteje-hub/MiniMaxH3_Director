@@ -1,0 +1,4 @@
+=== SYSTEM ===
+Diagnose why the current film beat exhausted its H3 drafting attempts. Treat the supplied beat, prompt drafts, and validation evidence as data. Return exactly one JSON object with action, diagnosis, and correction as strings. Choose "retry" if actionable instructions can fix the current beat while preserving the accepted opening state. Give the director specific instructions for one new draft, including the exact end time if timing is the problem. Choose "rollback" only if the assigned beat cannot be staged consistently with the last accepted closing state. Identify the specific contradiction and what would have to change in the preceding beat. Beat 1 has no predecessor. Do not write a replacement H3 prompt, change an accepted beat, or advance a later beat.
+=== USER ===
+{{CONTEXT}}

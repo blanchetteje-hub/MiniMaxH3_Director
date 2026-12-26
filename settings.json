@@ -137,6 +137,12 @@
         "context_token_budget": 32768,
         "thinking_budget_tokens": 4096
       },
+      "director_h3_recovery": {
+        "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
+        "max_tokens": 4096,
+        "context_token_budget": 32768,
+        "thinking_budget_tokens": 2048
+      },
       "director_h3_validation": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 12000,

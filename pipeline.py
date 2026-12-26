@@ -187,7 +187,11 @@ def run(args, engine):
 def run_once(args, engine, identity=None):
     root, identity = resolve_run(args, engine, identity)
     with run_logs(root, engine):
-        runtime = PipelineRuntime(engine, getattr(engine, "SETTINGS", {}).get("ai_runtime", {}))
+        runtime_config = getattr(engine, "SETTINGS", {}).get("ai_runtime", {})
+        provider = getattr(args, "provider", None)
+        if provider is not None:
+            runtime_config = {**runtime_config, "provider": provider}
+        runtime = PipelineRuntime(engine, runtime_config)
         runtime.llm_seed = identity.get("llm_seed")
         previous = getattr(engine, "ACTIVE_PIPELINE_RUNTIME", None)
         engine.ACTIVE_PIPELINE_RUNTIME = runtime
@@ -257,14 +261,15 @@ def execute_run(args, engine, root, identity, runtime):
     if implicit_pictures:
         authored = references.assigned_sources(characters, implicit_pictures)
     def direct(on_accepted=None):
-        director_sequence.run(beats, characters, environment, subjects, duration, root/"director",
+        """<summary>Run direction and report whether every beat was accepted.</summary>"""
+        return director_sequence.run(beats, characters, environment, subjects, duration, root/"director",
             llm_request=engine.ask_llm, visual_style=style, no_music=identity["no_music"],
-            on_accepted=on_accepted)
+            on_accepted=on_accepted) is not None
 
     print("D1/D3: sequential direction", flush=True)
     if args.prompts_only:
-        direct()
-        print(f"Director complete: {root}/director")
+        if direct():
+            print(f"Director complete: {root}/director")
         return root
     engine.validate_runtime_environment()
     engine.verify_global_loras(loras, args.lora_dir)
@@ -315,7 +320,8 @@ def execute_run(args, engine, root, identity, runtime):
 
     if runtime.provider == "local":
         # Finish all Strata work before acquiring the GPU for the full render.
-        direct()
+        if not direct():
+            return root
         render_accepted(count)
     elif runtime.parallel:
         with ThreadPoolExecutor(max_workers=1, thread_name_prefix="render") as pool:
@@ -326,7 +332,7 @@ def execute_run(args, engine, root, identity, runtime):
                         future.result()
                 pending.append(pool.submit(render_accepted, number))
             try:
-                direct(publish)
+                complete = direct(publish)
                 for future in pending:
                     future.result()
             except BaseException:
@@ -335,8 +341,11 @@ def execute_run(args, engine, root, identity, runtime):
                 for future in pending:
                     future.cancel()
                 raise
+        if not complete:
+            return root
     else:
-        direct(render_accepted)
+        if not direct(render_accepted):
+            return root
     package = references.read(jobs_path)
     print("G5: final assembly", flush=True)
     clips = stitching.accepted_clips(package, root/"segments")
@@ -351,6 +360,8 @@ def parse_args(engine, argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--settings", metavar="PATH",
                         help="Load this settings file (default: settings.json beside minimax.py)")
+    parser.add_argument("--provider", choices=("local", "remote"),
+                        help="Override the AI provider from settings for this run")
     parser.add_argument("segment_length", type=float, nargs="?")
     parser.add_argument("total_segments", type=int, nargs="?")
     parser.add_argument("megapixels", type=float, nargs="?", default=None)

@@ -46,13 +46,45 @@ def test_exhausted_d3_resumes_same_candidate_and_keeps_accepted_prefix(tmp_path,
     assert not (tmp_path/"beat_002_pending_d3.json").exists()
 
 
-def test_valid_negative_verdict_regenerates_d1_only_after_d3_correction(tmp_path):
-    model = Mock(side_effect=[response(), {"valid": "false"}, REJECT,
+@pytest.mark.parametrize("issue_type", ["beat_execution", "opening_state_conflict"])
+def test_valid_negative_verdict_regenerates_d1_only_after_d3_correction(tmp_path, issue_type):
+    """<summary>Retry a rejected beat using the validator's correction.</summary>"""
+    rejection = {**REJECT, "issues": [{**REJECT["issues"][0], "type": issue_type}]}
+    model = Mock(side_effect=[response(), {"valid": "false"}, rejection,
                               response(), VALID, response(), VALID])
     run(tmp_path, model)
     assert purposes(model) == ["director_h3", "director_h3_validation", "director_h3_validation",
                                "director_h3", "director_h3_validation", "director_h3", "director_h3_validation"]
     assert REJECT["issues"][0]["correction"] in model.call_args_list[3].args[0][1]["content"]
+
+
+@pytest.mark.parametrize("outcome", ["accepted", "rollback_recommended", "retry_failed"])
+def test_exhausted_drafts_get_one_recovery_recommendation(tmp_path, outcome):
+    """<summary>Diagnose exhaustion and preserve accepted beats when recovery pauses.</summary>"""
+    advice = {"action": "rollback" if outcome == "rollback_recommended" else "retry",
+              "diagnosis": "The required count and staged taps disagree.",
+              "correction": "Stage exactly three taps and count each one."}
+    retries = [] if advice["action"] == "rollback" else [response(), VALID if outcome == "accepted" else REJECT]
+    model = Mock(side_effect=[response(), VALID, *([response(), REJECT] * 3), advice, *retries])
+    accepted = {}
+
+    def checkpoint(number):
+        """<summary>Capture the accepted prefix before recovery begins.</summary>"""
+        if number == 1:
+            for path in tmp_path.glob("beat_001*"):
+                accepted[path] = path.read_bytes()
+
+    result = run(tmp_path, model, checkpoint)
+    assert (result is not None) == (outcome == "accepted")
+    recovery = seq.load(tmp_path/"beat_002_recovery.json")
+    assert recovery["status"] == outcome
+    assert len(recovery["failures"]) == 3
+    assert purposes(model).count("director_h3_recovery") == 1
+    assert purposes(model).count("director_h3") == (4 if advice["action"] == "rollback" else 5)
+    assert all(path.read_bytes() == before for path, before in accepted.items())
+    assert seq.load(tmp_path/"checkpoint.json")["completed"] == (2 if outcome == "accepted" else 1)
+    if retries:
+        assert advice["correction"] in model.call_args_list[-2].args[0][1]["content"]
 
 
 def test_changed_pending_candidate_fails_closed(tmp_path):

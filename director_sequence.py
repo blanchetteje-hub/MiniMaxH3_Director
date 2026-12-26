@@ -5,9 +5,16 @@ import json
 from pathlib import Path
 import sys
 
+from requests.exceptions import ConnectionError as RequestsConnectionError, Timeout as RequestsTimeout
+
 from director_h3 import direct, format_h3
 from director_h3_validation import validate, seed_calibration_state, _opening_facts, parse_result, apply_continuity
+from llm_json import decode
 from narrative_planning import _atomic_text
+from prompt_loader import render_prompt
+
+
+RECOVERY_PURPOSE = "director_h3_recovery"
 
 
 def load(path):
@@ -41,9 +48,41 @@ def pending_candidate(prefix, fingerprint, attempts):
     return 1, None
 
 
+def diagnose_failure(context, llm_request, beat_number):
+    """<summary>Ask for one actionable correction or a rollback recommendation.</summary>"""
+    messages = [
+        {"role": "system", "content": render_prompt(RECOVERY_PURPOSE, "system")},
+        {"role": "user", "content": render_prompt(
+            RECOVERY_PURPOSE, "user", CONTEXT=json.dumps(context, ensure_ascii=False))},
+    ]
+    raw = llm_request(messages, response_format=None, parse_json_response=False,
+                      single_content_attempt=True, max_retries=1, complete_prompt=True,
+                      history_metadata={"purpose": RECOVERY_PURPOSE, "beat": beat_number})
+    result = decode(raw, stage="D1 recovery") if isinstance(raw, str) else raw
+    if not isinstance(result, dict) or set(result) != {"action", "diagnosis", "correction"}:
+        raise ValueError("Recovery must return action, diagnosis and correction")
+    if (result["action"] not in ("retry", "rollback")
+            or any(not isinstance(result[key], str) or not result[key].strip()
+                   for key in ("diagnosis", "correction"))):
+        raise ValueError("Recovery needs a retry or rollback action and nonempty supporting text")
+    if result["action"] == "rollback" and beat_number == 1:
+        raise ValueError("Beat 1 has no accepted predecessor to roll back")
+    return result
+
+
+def is_connection_failure(error):
+    """<summary>Recognize connection errors wrapped by the inference stages.</summary>"""
+    while error is not None:
+        if isinstance(error, (ConnectionError, TimeoutError, RequestsConnectionError, RequestsTimeout)):
+            return True
+        error = error.__cause__
+    return False
+
+
 def run(beats, characters, environment, references, duration, directory, *,
         llm_request, visual_style, no_music=False, attempts=3, first_prompt=None,
         first_report=None, on_accepted=None):
+    """<summary>Save accepted prompts in order or pause at the last accepted beat.</summary>"""
     if not beats or attempts < 1:
         raise ValueError("A nonempty beat plan and positive attempt count are required")
     if first_report is not None and "continuity" not in first_report:
@@ -83,10 +122,53 @@ def run(beats, characters, environment, references, duration, directory, *,
         prefix = directory / f"beat_{n:03d}"
         next_beat = beats[n] if n < len(beats) else ""
         feedback = ""
+        failures = []
         pending_path = Path(str(prefix) + "_pending_d3.json")
-        start_attempt, pending = pending_candidate(prefix, fingerprint, attempts)
-        for attempt in range(start_attempt, attempts + 1):
-            print(f"Beat {n}/{len(beats)}, attempt {attempt}/{attempts}", flush=True)
+        recovery_path = Path(str(prefix) + "_recovery.json")
+        recovery = load(recovery_path) if recovery_path.is_file() else None
+        start_attempt, pending = pending_candidate(prefix, fingerprint, attempts + 1)
+        if recovery and recovery["status"] == "retrying" and pending is None:
+            start_attempt = attempts + 1
+        elif pending is None:
+            # An older run may have stopped immediately after saving this verdict.
+            for attempt in range(attempts, 0, -1):
+                prior_report = Path(str(prefix) + f"_attempt_{attempt}_validation.json")
+                if prior_report.is_file():
+                    issues = load(prior_report)["issues"]
+                    if any(issue["type"] == "opening_state_conflict" for issue in issues):
+                        feedback = json.dumps(issues, ensure_ascii=False)
+                    break
+        for attempt in range(start_attempt, attempts + 2):
+            recovering = attempt == attempts + 1
+            if recovering:
+                if attempt != start_attempt or not recovery:
+                    previous = directory / f"beat_{n-1:03d}_h3.txt"
+                    context = dict(beat_number=n, beat=beats[n-1], next_beat=next_beat,
+                                   duration=duration, opening_state=state, characters=cast,
+                                   environment=setting, references=references, no_music=no_music,
+                                   visual_style=visual_style, failures=failures,
+                                   previous_beat=beats[n-2] if n > 1 else None,
+                                   previous_prompt=previous.read_text(encoding="utf-8") if n > 1 else None)
+                    print(f"Beat {n}: diagnosing exhausted retries", flush=True)
+                    try:
+                        recommendation = diagnose_failure(context, llm_request, n)
+                    except Exception as error:
+                        save(recovery_path, dict(status="diagnosis_failed", error=str(error),
+                                                 failures=failures, checkpoint_completed=n-1))
+                        if is_connection_failure(error):
+                            raise
+                        print(f"Beat {n}: recovery diagnosis unavailable. See {recovery_path}", flush=True)
+                        return None
+                    recovery = dict(**recommendation, failures=failures, checkpoint_completed=n-1,
+                                    status="retrying" if recommendation["action"] == "retry" else "rollback_recommended")
+                    save(recovery_path, recovery)
+                    if recovery["action"] == "rollback":
+                        print(f"Beat {n}: rollback recommended. See {recovery_path}", flush=True)
+                        return None
+                feedback = recovery["correction"]
+                print(f"Beat {n}/{len(beats)}, recovery attempt", flush=True)
+            else:
+                print(f"Beat {n}/{len(beats)}, attempt {attempt}/{attempts}", flush=True)
             if n == 1 and attempt == 1 and first_prompt is not None and pending is None:
                 candidate = first_prompt
                 report = parse_result({k: first_report[k] for k in ("valid", "issues", "continuity")})
@@ -106,8 +188,16 @@ def run(beats, characters, environment, references, duration, directory, *,
                             setting, references, llm_request=llm_request, beat_number=n,
                             visual_style=visual_style, no_music=no_music, feedback=feedback))
                     except Exception as error:
-                        save(str(prefix) + f"_attempt_{attempt}_error.json", {"stage": "D1", "error": str(error)})
+                        failure = dict(attempt=attempt, stage="D1", error=str(error))
+                        save(str(prefix) + f"_attempt_{attempt}_error.json", failure)
                         print(str(error), file=sys.stderr)
+                        if is_connection_failure(error):
+                            raise
+                        if recovering:
+                            save(recovery_path, {**recovery, "status": "retry_failed", "retry_failure": failure})
+                            print(f"Beat {n}: recovery draft failed. See {recovery_path}", flush=True)
+                            return None
+                        failures.append(failure)
                         feedback = str(error)
                         continue
                     _atomic_text(str(prefix) + f"_attempt_{attempt}_h3.txt", candidate)
@@ -119,14 +209,23 @@ def run(beats, characters, environment, references, duration, directory, *,
                                       diagnostics_dir=directory/"d3_rejections"/f"beat_{n:03d}_d1_{attempt}")
                 except Exception as error:
                     save(str(prefix) + f"_attempt_{attempt}_error.json", {"stage": "D3", "error": str(error)})
+                    if recovering and not is_connection_failure(error):
+                        failure = dict(attempt=attempt, stage="D3", error=str(error))
+                        save(recovery_path, {**recovery, "status": "retry_failed", "retry_failure": failure})
+                        print(f"Beat {n}: recovery verdict unavailable. See {recovery_path}", flush=True)
+                        return None
                     raise RuntimeError(f"Beat {n}: D3 verdict unavailable; candidate saved without regeneration") from error
             save(str(prefix) + f"_attempt_{attempt}_validation.json", report)
             if not report["valid"]:
                 pending_path.unlink(missing_ok=True)
                 feedback = json.dumps(report["issues"], ensure_ascii=False)
                 print(feedback, file=sys.stderr)
-                if any(i["type"] == "opening_state_conflict" for i in report["issues"]):
-                    raise RuntimeError(f"Beat {n}: upstream opening state conflict; checkpoint preserved")
+                failure = dict(attempt=attempt, stage="D3", candidate=candidate, issues=report["issues"])
+                if recovering:
+                    save(recovery_path, {**recovery, "status": "retry_failed", "retry_failure": failure})
+                    print(f"Beat {n}: recovery draft rejected. See {recovery_path}", flush=True)
+                    return None
+                failures.append(failure)
                 continue
             state = report["closing_state"]
             for warning in report["warnings"]:
@@ -136,12 +235,12 @@ def run(beats, characters, environment, references, duration, directory, *,
             save(str(prefix) + "_state.json", state)
             save(checkpoint, {"input_sha256": fingerprint, "completed": n, "world_state": state})
             pending_path.unlink(missing_ok=True)
+            if recovering:
+                save(recovery_path, {**recovery, "status": "accepted"})
             print(f"Beat {n} accepted; WorldState checkpoint saved.", flush=True)
             if on_accepted is not None:
                 on_accepted(n)
             break
-        else:
-            raise RuntimeError(f"Beat {n} failed after {attempts} attempts; rerun to resume")
     return state
 
 

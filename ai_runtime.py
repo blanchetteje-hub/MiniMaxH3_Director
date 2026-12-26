@@ -30,6 +30,7 @@ from __future__ import annotations
 import base64
 from contextlib import contextmanager
 import fcntl
+import ipaddress
 import json
 import logging
 import math
@@ -69,7 +70,7 @@ class AIRuntime:
             raise ValueError("remote_url required for remote/codex mode")
         if not strata_preset or not Path(strata_preset).expanduser().is_absolute():
             raise ValueError("strata_preset must be an absolute file path")
-        if not local_model:
+        if not local_model and provider != "local":
             raise ValueError("local_model required")
         if strata_timeout is not None and (
             type(strata_timeout) not in (int, float)
@@ -82,6 +83,8 @@ class AIRuntime:
             raise ValueError("local_url must be localhost HTTP")
         self.provider = provider
         self.remote_url, self.remote_model, self.remote_key = remote_url, remote_model, remote_key
+        self._loopback_url = local_url
+        self._configured_local_model = local_model
         self.local_url, self.local_model, self.local_key = local_url, local_model, local_key
         self.strata_preset = Path(strata_preset).expanduser()
         self.strata_exe = strata_exe
@@ -273,27 +276,68 @@ class AIRuntime:
                 raise RuntimeError("Strata still holds GPU resources: " + repr(busy))
             time.sleep(1)
 
+    def _local_network_urls(self):
+        """<summary>Build candidate URLs from addresses assigned to this host.</summary>"""
+        try:
+            interfaces = json.loads(self._command(["ip", "-j", "address", "show", "up"], timeout=3))
+        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired):
+            return
+        endpoint = urlsplit(self._loopback_url)
+        for interface in interfaces:
+            for info in interface.get("addr_info", []):
+                address = ipaddress.ip_address(info["local"])
+                if address.is_loopback or (address.version == 6 and address.is_link_local):
+                    continue
+                host = f"[{address}]" if address.version == 6 else str(address)
+                netloc = f"{host}:{endpoint.port}" if endpoint.port is not None else host
+                yield endpoint._replace(netloc=netloc).geturl()
+
     def _local_ready(self):
-        base = self.local_url.removesuffix("/v1/chat/completions").rstrip("/")
+        """<summary>Prefer loopback, then try this host's network addresses in local mode.</summary>"""
+        if self._strata_endpoint_ready(self._loopback_url):
+            self.local_url = self._loopback_url
+            return True
+        if self.provider == "local":
+            for url in self._local_network_urls():
+                if self._strata_endpoint_ready(url):
+                    if self.local_url != url:
+                        LOG.warning("Strata unavailable on loopback; using local network endpoint %s", url)
+                    self.local_url = url
+                    return True
+        return False
+
+    def _strata_endpoint_ready(self, endpoint):
+        """<summary>Select an available model and check whether the endpoint is ready.</summary>"""
+        base = endpoint.removesuffix("/v1/chat/completions").rstrip("/")
         try:
             data = self._http(base + "/v1/models", key=self.local_key, timeout=3)
-            return any(isinstance(row, dict) and row.get("id") == self.local_model
-                       for row in data.get("data", []))
         except RuntimeError:
+            if not self._configured_local_model:
+                return False
             try:
                 headers = {"Authorization": "Bearer " + self.local_key} if self.local_key else {}
                 with urlopen(Request(base + "/health", headers=headers), timeout=3) as response:
+                    if response.status == 200:
+                        self.local_model = self._configured_local_model
                     return response.status == 200
             except (HTTPError, URLError, TimeoutError):
                 return False
+        models = [row["id"] for row in data.get("data", [])
+                  if isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"].strip()]
+        if self._configured_local_model in models:
+            self.local_model = self._configured_local_model
+            return True
+        if self.provider == "local" and models:
+            if self.local_model != models[0]:
+                LOG.warning("Using model served by local Strata: %s", models[0])
+            self.local_model = models[0]
+            return True
+        return False
 
     def _start_strata_script(self, script):
-        """<summary>Run the script and wait for the configured local model.</summary>"""
+        """<summary>Run the startup script and wait for a usable local model.</summary>"""
         if not script.is_absolute() or not script.is_file():
             raise FileNotFoundError(f"Expected an absolute path to a Strata script: {script}")
-        if self._local_ready():
-            return
-
         self.state_dir.mkdir(parents=True, exist_ok=True)
         with (self.state_dir / "strata_startup.log").open("a") as output:
             process = subprocess.Popen(
@@ -321,6 +365,8 @@ class AIRuntime:
 
     def _start_strata(self):
         """<summary>Start Strata with the optional script or the configured preset.</summary>"""
+        if (self.provider == "local" or self.strata_start) and self._local_ready():
+            return
         if self.strata_start:
             try:
                 self._start_strata_script(self.strata_start)
@@ -330,7 +376,7 @@ class AIRuntime:
 
         if not self.strata_preset.is_file():
             raise FileNotFoundError(self.strata_preset)
-        port = urlsplit(self.local_url).port
+        port = urlsplit(self._loopback_url).port
         if port is None:
             raise ValueError("local_url needs a port")
         deadline = time.monotonic() + self.strata_timeout
