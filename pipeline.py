@@ -313,7 +313,11 @@ def execute_run(args, engine, root, identity, runtime):
             sequence.run(package, root/"segments", renderer, previous_package=previous_package)
             references.save(jobs_path, package)
 
-    if runtime.parallel:
+    if runtime.provider == "local":
+        # Finish all Strata work before acquiring the GPU for the full render.
+        direct()
+        render_accepted(count)
+    elif runtime.parallel:
         with ThreadPoolExecutor(max_workers=1, thread_name_prefix="render") as pool:
             pending = []
             def publish(number):

@@ -116,8 +116,8 @@
       },
       "story_to_beats": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
-        "max_tokens": 8192,
-        "context_token_budget": 16384,
+        "max_tokens": 16384,
+        "context_token_budget": 32768,
         "thinking_budget_tokens": 8192
       },
       "character_initialization": {
@@ -134,6 +134,7 @@
       "director_h3": {
         "profile": "SMART_EXTRACTOR_LLM_SETTINGS",
         "max_tokens": 8192,
+        "context_token_budget": 32768,
         "thinking_budget_tokens": 4096
       },
       "director_h3_validation": {
