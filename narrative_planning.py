@@ -12,7 +12,11 @@ from llm_json import decode, unique_object as _unique_object
 
 
 class PlanningError(RuntimeError):
-    """A planning operation failed; requires explicit intervention, not backsteps."""
+    """A planning operation failed."""
+
+
+class BeatRetriesExhausted(PlanningError):
+    """P2 exhausted its semantic correction budget."""
 
 
 def _dimensions(duration, count):
@@ -150,13 +154,13 @@ def save_checkpoint(path, fingerprint):
 
 
 def expand_story(story, duration, count, *, llm_request, path, subjects="", canonical_data="",
-                 beat_instructions="", bypass=False, history_metadata=None):
+                 beat_instructions="", bypass=False, history_metadata=None, force=False):
     """P1: persist accepted prose, independent of any subsequent P2 failure."""
     try:
         messages = build_expansion_messages(story, duration, count, subjects=subjects,
             canonical_data=canonical_data, beat_instructions=beat_instructions)
         fingerprint = input_hash(messages, bypass=bypass)
-        accepted = read_accepted(path, fingerprint)
+        accepted = None if force else read_accepted(path, fingerprint)
         if accepted is not None:
             return parse_expansion(accepted)
         expanded = story.strip() if bypass else parse_expansion(
@@ -195,7 +199,7 @@ def create_beats(messages, count, *, llm_request, history_metadata=None,
                      "response": raw}, indent=2, ensure_ascii=False) + "\n")
             print(f"P2 attempt {attempt}/3 rejected: {error}", flush=True)
             if attempt == 3:
-                raise PlanningError(f"Beat creation (P2) failed after 3 attempts: {error}") from error
+                raise BeatRetriesExhausted(f"Beat creation (P2) failed after 3 attempts: {error}") from error
             candidate_messages = original + [
                 {"role": "assistant", "content": rejected},
                 {"role": "user", "content": render_prompt(

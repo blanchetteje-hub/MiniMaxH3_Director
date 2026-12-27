@@ -38,3 +38,26 @@ def test_six_stage_pipeline_and_resume(tmp_path, monkeypatch):
     model.side_effect = AssertionError("Accepted checkpoint should not call the model")
     assert pipeline.execute_run(args, minimax, tmp_path, identity, None) == tmp_path
     model.assert_not_called()
+
+
+def test_p2_exhaustion_restarts_p1_until_success(tmp_path, monkeypatch):
+    beat = "Amy stands behind the counter and lines up clay mugs."
+    revised = "Amy arranges clay mugs behind the counter."
+    invalid = json.dumps({"beats": []})
+    valid = json.dumps({"beats": [{"beat_number": 1, "beat_text": revised}]})
+    model = Mock(side_effect=[beat, invalid, invalid, invalid,
+                              revised, invalid, invalid, invalid, revised, valid])
+    monkeypatch.setattr(minimax, "ask_llm", model)
+    monkeypatch.setattr(minimax, "BEATS_FILE", str(tmp_path / "export.txt"))
+    identity = dict(duration=8, count=1, megapixels=0.2, story=beat,
+                    instructions="", subjects="", canon="", exclusions=[],
+                    style="cinematic", loras=[], authored={}, existing_beats=None,
+                    steps=4, seed=42, bypass=False, no_music=True)
+    args = SimpleNamespace(beats_only=True, prompts_only=False)
+    assert pipeline.execute_run(args, minimax, tmp_path, identity, None) == tmp_path
+    assert [call.kwargs["history_metadata"]["purpose"] for call in model.call_args_list] == (
+        ["story_expansion", "story_to_beats", "story_to_beats", "story_to_beats"] * 2
+        + ["story_expansion", "story_to_beats"])
+    assert (tmp_path / "expanded_story.txt").read_text().strip() == revised
+    assert (tmp_path / "export.txt").read_text().strip() == revised
+    assert len(list((tmp_path / "p2_rejections").glob("*/attempt-*.json"))) == 6

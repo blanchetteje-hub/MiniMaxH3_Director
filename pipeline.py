@@ -214,22 +214,31 @@ def execute_run(args, engine, root, identity, runtime):
     print(f"Run directory: {root}", flush=True)
     context = dict(subjects=subjects, canonical_data=canon, beat_instructions=instructions)
     if manual is None:
-        expanded = planning.expand_story(story, duration*count, count, llm_request=engine.ask_llm,
-            path=root/"expanded_story.txt", bypass=identity['bypass'], **context)
-        messages = planning.build_beats_messages(story, expanded, duration*count, count,
-            phrase_exclusions=exclusions, **context)
-        fingerprint = planning.input_hash(messages)
-        beat_path = root/"beats.json"
-        accepted = planning.read_accepted(beat_path, fingerprint)
-        if accepted is None:
-            beats = planning.create_beats(messages, count, llm_request=engine.ask_llm,
-                validate=lambda beats: (engine.validate_generated_beat_instructions(beats, instructions)
-                    + engine.validate_generated_beat_exclusions(beats, exclusions)),
-                diagnostics_dir=root/"p2_rejections")
-            references.save(beat_path, {"beats":[{"beat_number":n,"beat_text":b} for n,b in enumerate(beats,1)]})
-            planning.save_checkpoint(beat_path, fingerprint)
-        else:
-            beats = planning.parse_beats(accepted, count)
+        restart = False
+        while True:
+            try:
+                expanded = planning.expand_story(story, duration*count, count, llm_request=engine.ask_llm,
+                    path=root/"expanded_story.txt", bypass=identity['bypass'], force=restart, **context)
+                messages = planning.build_beats_messages(story, expanded, duration*count, count,
+                    phrase_exclusions=exclusions, **context)
+                fingerprint = planning.input_hash(messages)
+                beat_path = root/"beats.json"
+                accepted = None if restart else planning.read_accepted(beat_path, fingerprint)
+                if accepted is None:
+                    beats = planning.create_beats(messages, count, llm_request=engine.ask_llm,
+                        validate=lambda beats: (engine.validate_generated_beat_instructions(beats, instructions)
+                            + engine.validate_generated_beat_exclusions(beats, exclusions)),
+                        diagnostics_dir=root/"p2_rejections")
+                    references.save(beat_path, {"beats":[{"beat_number":n,"beat_text":b} for n,b in enumerate(beats,1)]})
+                    planning.save_checkpoint(beat_path, fingerprint)
+                else:
+                    beats = planning.parse_beats(accepted, count)
+                break
+            except planning.BeatRetriesExhausted as error:
+                restart = True
+                print(f"P2 exhausted retries; restarting planning from "
+                      f"{'authored story (P1 bypassed)' if identity['bypass'] else 'P1'}: {error}", flush=True)
+
     else:
         expanded = story
         beats = manual
