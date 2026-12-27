@@ -46,7 +46,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from uuid import uuid4
 
 LOG = logging.getLogger(__name__)
@@ -98,6 +98,7 @@ class AIRuntime:
         self.state_dir = Path(state_dir).expanduser() if state_dir else Path.home() / ".ai_runtime"
         self.lock_path = self.state_dir / "gpu.lock"
         self.cooldown_file = self.state_dir / "codex_cooldown.json"
+        self.strata_session_file = self.state_dir / "strata_script_session.json"
         self.comfy_process = None
         self._depth = 0
         self._mode = None
@@ -116,7 +117,7 @@ class AIRuntime:
         except HTTPError as error:
             detail = error.read(400).decode("utf-8", "replace")
             raise RuntimeError(f"{url}: HTTP {error.code}: {detail}") from error
-        except (URLError, TimeoutError, ValueError) as error:
+        except (OSError, ValueError) as error:
             raise RuntimeError(f"{url}: {error}") from error
 
     @staticmethod
@@ -245,6 +246,7 @@ class AIRuntime:
         return info["running"]
 
     def _stop_strata(self):
+        """<summary>Unload the configured preset and any script-owned Strata workers.</summary>"""
         running = self._strata_running()
         expected = self.strata_preset.stem.lower().replace("_", "-")
         matches = [r for r in running if isinstance(r, dict)
@@ -256,7 +258,66 @@ class AIRuntime:
             self._command([self.strata_exe, "launch", "--stop",
                            "--preset", self.strata_preset.stem])
             self._wait(lambda: not self._strata_running(), 45, "Strata unload")
+        self._stop_strata_script()
         self._wait_strata_gpu_release()
+
+    @staticmethod
+    def _process_stat(pid):
+        """<summary>Read a Linux process state, session ID, and start time.</summary>"""
+        fields = Path(f"/proc/{pid}/stat").read_text().rsplit(") ", 1)[1].split()
+        return fields[0], int(fields[3]), int(fields[19])
+
+    def _stop_strata_script(self):
+        """<summary>Stop only the current user's recorded Strata launch session.</summary>"""
+        try:
+            session = json.loads(self.strata_session_file.read_text())
+        except FileNotFoundError:
+            return
+        boot_id = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        leader = session["pid"]
+        if session["boot_id"] != boot_id or leader <= 1 or leader == os.getsid(0):
+            self.strata_session_file.unlink()
+            return
+
+        def members():
+            """<summary>Find live members while rejecting a reused session leader PID.</summary>"""
+            try:
+                _, sid, start_time = self._process_stat(leader)
+                if sid != leader or start_time != session["start_time"]:
+                    return []
+            except FileNotFoundError:
+                # The shell may exit while its workers still hold the session ID.
+                pass
+            pids = []
+            for path in Path("/proc").glob("[0-9]*"):
+                try:
+                    if path.stat().st_uid != os.getuid():
+                        continue
+                    pid = int(path.name)
+                    state, sid, _ = self._process_stat(pid)
+                    if sid == leader and state != "Z":
+                        pids.append(pid)
+                except (FileNotFoundError, ProcessLookupError, PermissionError):
+                    continue
+            return pids
+
+        for stop_signal in (signal.SIGTERM, signal.SIGKILL):
+            pids = members()
+            if not pids:
+                break
+            for pid in pids:
+                try:
+                    if os.getsid(pid) == leader:
+                        os.kill(pid, stop_signal)
+                except ProcessLookupError:
+                    continue
+            try:
+                self._wait(lambda: not members(), 8, "script-owned Strata exit")
+                break
+            except RuntimeError:
+                if stop_signal == signal.SIGKILL:
+                    raise
+        self.strata_session_file.unlink()
 
     def _wait_strata_gpu_release(self):
         end = time.monotonic() + 30
@@ -320,7 +381,7 @@ class AIRuntime:
                     if response.status == 200:
                         self.local_model = self._configured_local_model
                     return response.status == 200
-            except (HTTPError, URLError, TimeoutError):
+            except OSError:
                 return False
         models = [row["id"] for row in data.get("data", [])
                   if isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"].strip()]
@@ -339,6 +400,7 @@ class AIRuntime:
         if not script.is_absolute() or not script.is_file():
             raise FileNotFoundError(f"Expected an absolute path to a Strata script: {script}")
         self.state_dir.mkdir(parents=True, exist_ok=True)
+        self._stop_strata_script()
         with (self.state_dir / "strata_startup.log").open("a") as output:
             process = subprocess.Popen(
                 ["bash", str(script)], cwd=script.parent, stdin=subprocess.DEVNULL,
@@ -352,14 +414,22 @@ class AIRuntime:
             return self._local_ready()
 
         try:
+            _, _, start_time = self._process_stat(process.pid)
+            boot_id = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+            with tempfile.NamedTemporaryFile(mode="w", dir=self.state_dir, delete=False) as handle:
+                json.dump({"pid": process.pid, "start_time": start_time, "boot_id": boot_id}, handle)
+                temporary = Path(handle.name)
+            try:
+                os.replace(temporary, self.strata_session_file)
+            finally:
+                temporary.unlink(missing_ok=True)
             self._wait(ready, self.strata_timeout, "Strata model from startup script")
         except BaseException:
-            # Stop the failed launch and any children still in its process group
-            # before the preset launcher attempts to claim the same GPU and port.
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            # The model workers may be in a different process group within the session.
+            if self.strata_session_file.exists():
+                self._stop_strata_script()
+            elif process.poll() is None:
+                process.kill()
             process.wait()
             raise
 

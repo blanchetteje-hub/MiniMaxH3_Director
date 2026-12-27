@@ -26,9 +26,25 @@ class EnvironmentInitializationError(PlanningError):
     """Stop before direction: preserve accepted upstream planning artifacts."""
 
 
-def build_messages(story, expanded_story, beats, subject_definitions="", canonical_data="", *, visual_style=""):
+def build_messages(story, expanded_story, beats, subject_definitions="", canonical_data="", *,
+                   visual_style="", include_backgrounds=True):
+    """<summary>Request the opening map and the named background for each beat.</summary>"""
+    system = render_prompt(PURPOSE, "system")
+    if include_backgrounds:
+        system = system.replace("Do not add other fields.", "Add only the background fields specified below.")
+        system += (
+            "\nAlso return two required fields in the same JSON object. "
+            '"backgrounds" is an array of strings, each in the form "Background name | Description". '
+            "Include every distinct location where an accepted beat occurs, starting with the opening location. "
+            "Use one unique name per physical location and reuse that name when the story returns. "
+            "Each description is a complete empty-set snapshot for a 360-degree orbit: "
+            "architecture, dimensions, materials, lighting, landmarks, and routes, without characters or action. "
+            'The opening background name must match the top-level "name". '
+            '"beat_backgrounds" is an array containing exactly one background name per accepted beat, in order. '
+            "Assign the location where the beat is staged, not a location merely mentioned in dialogue."
+        )
     return [
-        {"role": "system", "content": render_prompt(PURPOSE, "system")},
+        {"role": "system", "content": system},
         {"role": "user", "content": render_prompt(
             PURPOSE, "user", STORY=story, SUBJECTS=subject_definitions,
             CANONICAL_DATA=canonical_data, EXPANDED_STORY=expanded_story,
@@ -86,13 +102,24 @@ def _saved_to_wire(raw):
     return {"overall_location": raw["overall_location"], **loc, "items": items}
 
 
-def parse_result(raw, *, saved=False):
+def parse_result(raw, *, saved=False, expected_count=None):
     """Validate the compact relative map, not speculative three-dimensional geometry."""
     if isinstance(raw, str):
         raw = json.loads(raw, object_pairs_hook=_unique_object) if saved else decode(raw, stage="P5")
-    if saved:
-        raw = _saved_to_wire(raw)
     required = _LOCATION_KEYS | {"overall_location", "items"}
+    background_keys = {"backgrounds", "beat_backgrounds"}
+    if saved:
+        saved_keys = {"overall_location", "location_state"}
+        if not isinstance(raw, dict) or set(raw) not in (saved_keys, saved_keys | background_keys):
+            raise ValueError("Invalid environment checkpoint")
+        raw = {**_saved_to_wire({key: raw[key] for key in ("overall_location", "location_state")}),
+               **{key: raw[key] for key in ("backgrounds", "beat_backgrounds") if key in raw}}
+    if isinstance(raw, dict) and set(raw) == required | background_keys:
+        raw = dict(raw)
+        backgrounds = parse_backgrounds(raw.pop("backgrounds"), raw.pop("beat_backgrounds"),
+                                        _text(raw["name"], "location.name"), expected_count)
+    else:
+        backgrounds = {}
     if not isinstance(raw, dict) or set(raw) != required:
         raise ValueError(f"Expected exactly {sorted(required)}")
     overall = _text(raw["overall_location"], "overall_location")
@@ -120,7 +147,36 @@ def parse_result(raw, *, saved=False):
         "starting_location": result["location"]["name"],
         "location_state": result,
         "setting_description": describe_location(result),
+        **backgrounds,
     }
+
+
+def parse_backgrounds(lines, assignments, opening, expected_count=None):
+    """<summary>Validate distinct pipe-delimited locations and their ordered beat assignments.</summary>"""
+    if not isinstance(lines, list) or not lines or not isinstance(assignments, list) or not assignments:
+        raise ValueError("Backgrounds and beat_backgrounds must be nonempty arrays")
+    names = {}
+    normalized = []
+    for line in lines:
+        if not isinstance(line, str) or line.count("|") != 1:
+            raise ValueError("Each background must use 'name | description'")
+        name, description = (_text(part, "background") for part in line.split("|"))
+        if name.casefold() in names:
+            raise ValueError(f"Duplicate background name: {name}")
+        names[name.casefold()] = name
+        normalized.append(f"{name} | {description}")
+    assigned = []
+    for name in assignments:
+        key = _text(name, "beat background").casefold()
+        if key not in names:
+            raise ValueError(f"Unknown beat background: {name}")
+        assigned.append(names[key])
+    if expected_count is not None and len(assigned) != expected_count:
+        raise ValueError(f"Expected one background for each of {expected_count} beats")
+    if (next(iter(names.values())) != opening or assigned[0] != opening
+            or set(assigned) != set(names.values())):
+        raise ValueError("Backgrounds must start with the opening location and each must be assigned")
+    return {"backgrounds": normalized, "beat_backgrounds": assigned}
 
 
 def validate_artifact(saved):
@@ -128,7 +184,9 @@ def validate_artifact(saved):
     if (not isinstance(saved, dict) or saved.get("version") != VERSION
             or not re.fullmatch(r"[0-9a-f]{64}", str(saved.get("source_sha256", "")))):
         raise ValueError("Unsupported or invalid environment canon artifact")
-    result = parse_result({key: saved[key] for key in ("overall_location", "location_state")}, saved=True)
+    result = parse_result({key: saved[key] for key in
+                           ("overall_location", "location_state", "backgrounds", "beat_backgrounds")
+                           if key in saved}, saved=True)
     if saved != {"version": VERSION, "source_sha256": saved["source_sha256"], **result}:
         raise ValueError("Environment checkpoint does not match its canonical map")
     return saved
@@ -152,21 +210,31 @@ def initialize(story, expanded_story, beats, subject_definitions="", canonical_d
     try:
         messages = build_messages(story, expanded_story, beats, subject_definitions, canonical_data,
                                   visual_style=visual_style)
-        source_hash = hashlib.sha256(json.dumps(
-            {"version": VERSION, "messages": messages}, ensure_ascii=False, sort_keys=True,
-        ).encode("utf-8")).hexdigest()
+        def source_digest(source_messages):
+            """<summary>Fingerprint the exact environment-planning inputs.</summary>"""
+            return hashlib.sha256(json.dumps(
+                {"version": VERSION, "messages": source_messages}, ensure_ascii=False, sort_keys=True,
+            ).encode("utf-8")).hexdigest()
+
+        source_hash = source_digest(messages)
         saved = None
         if path is not None and reuse_saved:
             try:
                 saved = json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
             except FileNotFoundError:
                 pass
-        if isinstance(saved, dict) and saved.get("version") == VERSION and saved.get("source_sha256") == source_hash:
-            return project_artifact(saved)
+        if isinstance(saved, dict) and saved.get("version") == VERSION:
+            accepted_hash = saved.get("source_sha256")
+            if accepted_hash == source_hash or (
+                "backgrounds" not in saved and accepted_hash == source_digest(build_messages(
+                    story, expanded_story, beats, subject_definitions, canonical_data,
+                    visual_style=visual_style, include_backgrounds=False))
+            ):
+                return project_artifact(saved)
         raw = llm_request(messages, response_format=None, parse_json_response=False,
                           single_content_attempt=True, max_retries=1, complete_prompt=True,
                           history_metadata={**(history_metadata or {}), "purpose": PURPOSE})
-        result = parse_result(raw)
+        result = parse_result(raw, expected_count=len(beats))
         if path is not None:
             artifact = {"version": VERSION, "source_sha256": source_hash, **result}
             _atomic_text(path, json.dumps(artifact, indent=2, ensure_ascii=False) + "\n")

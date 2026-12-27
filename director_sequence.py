@@ -93,10 +93,19 @@ def run(beats, characters, environment, references, duration, directory, *,
     checkpoint = directory / "checkpoint.json"
     inputs = ["visual-continuity-v1", beats, characters, environment, references, duration, visual_style, no_music]
     fingerprint = hashlib.sha256(json.dumps(inputs, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    assignments = environment.get("beat_backgrounds")
+    backgrounds = {line.split(" | ", 1)[0]: line for line in environment.get("backgrounds", [])}
+    if assignments is not None and (len(assignments) != len(beats) or set(assignments) != set(backgrounds)):
+        raise ValueError("Director requires one planned background per beat")
+    checkpoint_inputs = {"input_sha256": fingerprint}
+    if assignments is not None:
+        checkpoint_inputs["beat_backgrounds"] = assignments
     if checkpoint.exists():
         saved = load(checkpoint)
         if saved["input_sha256"] != fingerprint:
             raise ValueError("Checkpoint inputs changed; use a new output directory")
+        if saved.get("beat_backgrounds") != assignments:
+            raise ValueError("Checkpoint background assignments changed")
         completed = saved["completed"]
         state = saved["world_state"]
         if type(completed) is not int or not 0 <= completed <= len(beats):
@@ -111,7 +120,7 @@ def run(beats, characters, environment, references, duration, directory, *,
         completed = 0
         state = seed_calibration_state(characters, environment)
         save(directory / "opening_state.json", state)
-        save(checkpoint, {"input_sha256": fingerprint, "completed": 0, "world_state": state})
+        save(checkpoint, {**checkpoint_inputs, "completed": 0, "world_state": state})
 
     if on_accepted is not None:
         for n in range(1, completed + 1):
@@ -119,6 +128,14 @@ def run(beats, characters, environment, references, duration, directory, *,
     cast = characters["characters"]
     setting = environment["setting_description"]
     for n in range(completed + 1, len(beats) + 1):
+        if assignments is not None:
+            setting = backgrounds[assignments[n-1]]
+            if n > 1 and assignments[n-2] != assignments[n-1]:
+                setting += (
+                    f"\nThis beat starts on a hard cut from {assignments[n-2]}. "
+                    "Stage this beat in the new background. Prior positions in the previous background "
+                    "do not determine opening placement here. Preserve established character appearance and held objects."
+                )
         prefix = directory / f"beat_{n:03d}"
         next_beat = beats[n] if n < len(beats) else ""
         feedback = ""
@@ -233,7 +250,7 @@ def run(beats, characters, environment, references, duration, directory, *,
             _atomic_text(str(prefix) + "_h3.txt", candidate)
             save(str(prefix) + "_validation.json", report)
             save(str(prefix) + "_state.json", state)
-            save(checkpoint, {"input_sha256": fingerprint, "completed": n, "world_state": state})
+            save(checkpoint, {**checkpoint_inputs, "completed": n, "world_state": state})
             pending_path.unlink(missing_ok=True)
             if recovering:
                 save(recovery_path, {**recovery, "status": "accepted"})

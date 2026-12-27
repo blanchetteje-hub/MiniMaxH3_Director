@@ -12,6 +12,8 @@ import shutil
 import tempfile
 import os
 
+MAX_IMAGE_REFERENCES = 9
+
 
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False,
@@ -81,8 +83,14 @@ def plan(characters, environment, *, visual_style, megapixels, steps, seed,
         spec["seed"] = int(digest([seed, spec])[:16], 16) % (2**63 - 1) + 1
         jobs.append({"id": digest(spec), **spec})
 
-    add("location", text(environment["starting_location"], "location name"),
-        text(environment["setting_description"], "setting description"), [])
+    if "backgrounds" in environment:
+        for background in environment["backgrounds"]:
+            name, description = background.split(" | ", 1)
+            add("location", text(name, "background name"),
+                f"{name} | {text(description, 'background description')}", [])
+    else:
+        add("location", text(environment["starting_location"], "location name"),
+            text(environment["setting_description"], "setting description"), [])
     for row in rows:
         name = text(row["name"], "character name")
         key = name.casefold()
@@ -132,23 +140,28 @@ def execute(reference_plan, directory, backend):
             continue
         suffix = ".mp4" if job["kind"] == "location" else ".png"
         destination = directory / (job_id + suffix)
-        print(f"G1: {job['kind']} — {job['name']}", flush=True)
-        # Backend writes a temporary output; only verified media becomes accepted.
-        with tempfile.TemporaryDirectory(dir=directory) as temp:
-            candidate = Path(temp) / ("reference" + suffix)
-            if job["kind"] in ("character", "picture") and job["identity_sources"]:
-                source = job["identity_sources"][0]
-                if file_digest(source["path"]) != source["sha256"]:
-                    raise ValueError("Authored identity source changed")
-                # Keep authored pixels; encode as PNG for the existing asset contract.
-                from PIL import Image
-                with Image.open(source["path"]) as image:
-                    image.save(candidate, format="PNG")
-            else:
-                backend.render(job, candidate)
-            backend.verify(job, candidate)
-            checksum = file_digest(candidate)
-            os.replace(candidate, destination)
+        if job["kind"] == "location" and destination.is_file():
+            # Recover an orbit published just before an interrupted manifest write.
+            backend.verify(job, destination)
+            checksum = file_digest(destination)
+        else:
+            print(f"G1: {job['kind']} — {job['name']}", flush=True)
+            # Backend writes a temporary output; only verified media becomes accepted.
+            with tempfile.TemporaryDirectory(dir=directory) as temp:
+                candidate = Path(temp) / ("reference" + suffix)
+                if job["kind"] in ("character", "picture") and job["identity_sources"]:
+                    source = job["identity_sources"][0]
+                    if file_digest(source["path"]) != source["sha256"]:
+                        raise ValueError("Authored identity source changed")
+                    # Keep authored pixels; encode as PNG for the existing asset contract.
+                    from PIL import Image
+                    with Image.open(source["path"]) as image:
+                        image.save(candidate, format="PNG")
+                else:
+                    backend.render(job, candidate)
+                backend.verify(job, candidate)
+                checksum = file_digest(candidate)
+                os.replace(candidate, destination)
         manifest["assets"][job_id] = {"kind": job["kind"], "name": job["name"],
                                        "file": destination.name, "sha256": checksum}
         save(manifest_path, manifest)
@@ -248,7 +261,7 @@ def main():
     parser.add_argument("--steps", type=int, default=engine.DEFAULT_GENERATED_PROMPT_STEPS)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--lora", action="append", type=engine.parse_lora_spec, default=[])
-    for number in range(1, 7):
+    for number in range(1, MAX_IMAGE_REFERENCES + 1):
         parser.add_argument(f"--image{number}")
     parser.add_argument("--preview", action="store_true")
     args = parser.parse_args()

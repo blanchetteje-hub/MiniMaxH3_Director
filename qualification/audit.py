@@ -53,7 +53,13 @@ def audit_run(root, case, *, decode=True):
     checkpoint = read(director / "checkpoint.json")
     require(checkpoint["completed"] == count, "Director checkpoint is incomplete")
     manifest_path = root / "references" / "manifest.json"
-    characters, location, independent = load_assets(manifest_path, include_pictures=True)
+    characters, locations, independent = load_assets(
+        manifest_path, include_pictures=True, include_locations=True)
+    beat_locations = checkpoint.get("beat_backgrounds")
+    if beat_locations is None and len(locations) == 1:
+        beat_locations = [next(iter(locations))] * count
+    require(isinstance(beat_locations, list) and len(beat_locations) == count,
+            "Missing beat background assignments")
     for image in case["images"]:
         name = image["name"].casefold()
         source = HERE / image["file"]
@@ -88,7 +94,8 @@ def audit_run(root, case, *, decode=True):
             require(job[key] == case[key], f"Segment {n} generation parameter changed: {key}")
         require(job["seed"] == int(digest([case["seed"], n])[:16], 16) % (2**63 - 1) + 1,
                 f"Segment {n} render seed differs")
-        require(job["location"] == location, f"Segment {n} location reference mismatch")
+        require(job["location"] == locations.get(beat_locations[n-1].casefold()),
+                f"Segment {n} location reference mismatch")
         names = set()
         for picture in job["pictures"]:
             name = picture["name"].casefold()

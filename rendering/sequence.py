@@ -6,15 +6,17 @@ from rendering.references import digest, file_digest, read, save
 
 
 def validate_package(package):
+    """<summary>Verify append dependencies and hard cuts at location changes.</summary>"""
     if package.get("version") != 1 or not package.get("jobs"):
         raise ValueError("Expected a nonempty version-1 G2 render package")
     previous = None
     for number, job in enumerate(package["jobs"], 1):
-        if (job["segment"] != number or job["predecessor"] != previous
-                or job["conditioning_mode"] != ("initial" if number == 1 else "append")
+        append = previous is not None and previous.get("location") == job.get("location")
+        if (job["segment"] != number or job["predecessor"] != (previous["id"] if append else None)
+                or job["conditioning_mode"] != ("append" if append else "initial")
                 or digest({k:v for k,v in job.items() if k != "id"}) != job["id"]):
             raise ValueError(f"Invalid render job or predecessor chain at segment {number}")
-        previous = job["id"]
+        previous = job
 
 
 def run(package, directory, renderer, *, limit=None, previous_package=None):
@@ -54,7 +56,7 @@ def run(package, directory, renderer, *, limit=None, previous_package=None):
         graph_path = directory / f"segment_{number:03d}_workflow.json"
         pending = state["pending"]
         if pending is None:
-            graph = renderer.prepare(job, previous_video)
+            graph = renderer.prepare(job, previous_video if job["conditioning_mode"] == "append" else None)
             save(graph_path, graph)
             # Record submission intent before calling the server. If interrupted
             # before its ID is durable, fail closed instead of queueing twice.

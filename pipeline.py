@@ -27,7 +27,7 @@ def load_story(args, engine):
 def inline_subjects(args):
     """Normalize numbered CLI definitions into the existing H3 text contract."""
     definitions = []
-    for n in range(1, 7):
+    for n in range(1, references.MAX_IMAGE_REFERENCES + 1):
         value = getattr(args, f"subject{n}", None)
         if value is not None:
             value = value.strip()
@@ -289,7 +289,8 @@ def execute_run(args, engine, root, identity, runtime):
             plan = references.plan(characters, environment, visual_style=style, megapixels=quality,
                 steps=steps, seed=seed, authored=authored, pictures=identity.get("pictures", {}), loras=loras,
                 backend_signature=signatures["initial"])
-            if not manifest_path.exists() or number == 1:
+            if (not manifest_path.exists() or number == 1
+                    or len(references.read(manifest_path).get("assets", {})) < len(plan["jobs"])):
                 references.execute(plan, manifest_path.parent, references.ComfyBackend(engine))
             package = workflows.plan_jobs(root/"director", manifest_path,
                 duration=duration, megapixels=quality, steps=steps, seed=seed, loras=loras,
@@ -391,7 +392,7 @@ def parse_args(engine, argv=None):
     parser.add_argument("--director-only", action="store_true")
     parser.add_argument("--lora", action="append", default=None, type=engine.parse_lora_spec)
     parser.add_argument("--lora_dir", default=engine.LORA_DIRECTORY)
-    for n in range(1,7):
+    for n in range(1, references.MAX_IMAGE_REFERENCES + 1):
         parser.add_argument(f"--image{n}")
         parser.add_argument(f"--subject{n}", metavar="TEXT",
                             help=f"Definition of Subject {n}, including explicit Picture binding if needed")
@@ -405,7 +406,8 @@ def parse_args(engine, argv=None):
     if args.planning_run and not args.direct_and_generate:
         parser.error("--planning-run requires --direct-and-generate")
     if args.planning_run and (args.story is not None or any(
-            getattr(args, f"{kind}{n}") is not None for kind in ("image", "subject") for n in range(1, 7))):
+            getattr(args, f"{kind}{n}") is not None for kind in ("image", "subject")
+            for n in range(1, references.MAX_IMAGE_REFERENCES + 1))):
         parser.error("--planning-run reuses saved authoring inputs; do not supply story, Subjects or Pictures")
     if args.direct_and_generate and (args.generate_beats is not None or args.generate_prompts is not None
                                      or args.prompts_only or args.director_only or args.skip_story_expansion):
@@ -421,7 +423,8 @@ def parse_args(engine, argv=None):
         parser.error("--story must not be empty")
     if args.run:
         if (args.new_run or args.existing_beats or args.direct_and_generate or args.repeat_requested or args.story is not None or
-                inline_subjects(args) is not None or any(getattr(args, f"image{n}") is not None for n in range(1, 7)) or
+                inline_subjects(args) is not None or any(getattr(args, f"image{n}") is not None
+                    for n in range(1, references.MAX_IMAGE_REFERENCES + 1)) or
                 any(value is not None for value in (args.segment_length, args.total_segments, args.megapixels,
                     args.steps, args.seed, args.visual_style, args.lora, args.generate_beats, args.generate_prompts)) or
                 args.skip_story_expansion or args.no_music or args.director_only):

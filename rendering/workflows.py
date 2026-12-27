@@ -9,7 +9,7 @@ import math
 from pathlib import Path
 import re
 
-from rendering.references import digest, file_digest, read, save
+from rendering.references import MAX_IMAGE_REFERENCES, digest, file_digest, read, save
 
 PICTURE = re.compile(r"<Picture\s+(\d+)>", re.I)
 VIDEO = re.compile(r"<Video\s+(\d+)>", re.I)
@@ -27,7 +27,8 @@ def split_prompt(prompt):
             for i, m in enumerate(matches)}
 
 
-def load_assets(manifest_path, *, include_pictures=False):
+def load_assets(manifest_path, *, include_pictures=False, include_locations=False):
+    """<summary>Verify G1 assets and optionally return a mapping of all location orbits.</summary>"""
     path = Path(manifest_path).resolve()
     manifest = read(path)
     plan = manifest["plan"]
@@ -41,7 +42,7 @@ def load_assets(manifest_path, *, include_pictures=False):
         raise ValueError("G1 manifest is incomplete or contains unexpected assets")
     characters = {}
     pictures = {}
-    location = None
+    locations = {}
     for job in jobs:
         asset = manifest["assets"][job["id"]]
         if (digest({k: v for k, v in job.items() if k != "id"}) != job["id"]
@@ -56,9 +57,10 @@ def load_assets(manifest_path, *, include_pictures=False):
             raise ValueError(f"G1 asset changed or missing: {media}")
         record = {**asset, "id": job["id"], "path": str(media)}
         if job["kind"] == "location":
-            if location is not None:
-                raise ValueError("Expected exactly one location")
-            location = record
+            key = job["name"].casefold()
+            if key in locations:
+                raise ValueError(f"Duplicate location asset: {job['name']}")
+            locations[key] = record
         elif job["kind"] == "character":
             key = job["name"].casefold()
             if key in characters:
@@ -71,46 +73,58 @@ def load_assets(manifest_path, *, include_pictures=False):
             pictures[number] = record
         else:
             raise ValueError("Unsupported reference kind")
-    if location is None:
+    if not locations:
         raise ValueError("Missing location reference")
+    if not include_locations and len(locations) != 1:
+        raise ValueError("Multiple locations require a location mapping")
+    location = locations if include_locations else next(iter(locations.values()))
     return (characters, location, pictures) if include_pictures else (characters, location)
 
 
 def bind(prompt, characters, parse_registry, *, pictures=None):
-    """Assign dense per-segment slots, remap authored tags once, preserve prose."""
+    """<summary>Bind up to nine images while preserving text for every subject.</summary>"""
     sections = split_prompt(prompt)
     definitions = sections["subject_definitions"]
     registry = parse_registry(definitions)
     if VIDEO.search(prompt):
         raise ValueError("Accepted prompt already uses Video tags; explicit binding required")
-    slots = {}
-    old_to_new = {}
+    pictures = pictures or {}
+    # Reserve authored inputs first, then spend the remaining slots in subject order.
+    ordered = sorted(registry, key=lambda sid: not registry[sid].get("picture_ids"))
+    selected = set(ordered[:max(0, MAX_IMAGE_REFERENCES - len(pictures))])
+    names = set()
+    replacements = {}
     bindings = []
     for sid, record in registry.items():
         name = record["name"]
         key = name.casefold()
         if key not in characters:
             raise ValueError(f"No G1 character asset for {name}")
-        if key in slots:
+        if key in names:
             raise ValueError(f"Duplicate character binding: {name}")
-        slot = len(bindings) + 1
-        slots[key] = slot
-        asset = characters[key]
-        bindings.append({"picture_number": slot, "subject_id": sid, **asset})
+        names.add(key)
+        replacement = name
+        if sid in selected:
+            slot = len(bindings) + 1
+            bindings.append({"picture_number": slot, "subject_id": sid, **characters[key]})
+            replacement = f"<Picture {slot}>"
         for old in record.get("picture_ids", []):
-            if old in old_to_new and old_to_new[old] != slot:
+            if old in replacements:
                 raise ValueError(f"Ambiguous authored Picture {old}")
-            old_to_new[old] = slot
-    for old, asset in sorted((pictures or {}).items()):
-        if old in old_to_new:
+            replacements[old] = replacement
+    for old, asset in sorted(pictures.items()):
+        if old in replacements:
             raise ValueError(f"Ambiguous independent Picture {old}")
-        slot = len(bindings) + 1
-        old_to_new[old] = slot
-        bindings.append({"picture_number": slot, "subject_id": None, **asset})
+        if len(bindings) < MAX_IMAGE_REFERENCES:
+            slot = len(bindings) + 1
+            replacements[old] = f"<Picture {slot}>"
+            bindings.append({"picture_number": slot, "subject_id": None, **asset})
+        else:
+            replacements[old] = "the described visual reference"
     used = {int(m[1]) for m in PICTURE.finditer(prompt)}
-    if used - set(old_to_new):
-        raise ValueError(f"Unbound authored Picture tags: {sorted(used - set(old_to_new))}")
-    remapped = PICTURE.sub(lambda m: f"<Picture {old_to_new[int(m[1])]}>" , prompt)
+    if used - set(replacements):
+        raise ValueError(f"Unbound authored Picture tags: {sorted(used - set(replacements))}")
+    remapped = PICTURE.sub(lambda m: replacements[int(m[1])], prompt)
     # Append bindings to the definitions section, not the timed action text.
     # Subject IDs remain unchanged. Existing authored Picture tags now point
     # to G1's identity-conditioned, canon-clothed reference of the same person.
@@ -130,6 +144,7 @@ def bind(prompt, characters, parse_registry, *, pictures=None):
 
 def plan_jobs(director_dir, manifest_path, *, duration, megapixels, steps, seed,
               loras, parse_registry, expected_count, workflow_signatures, accepted_count=None):
+    """<summary>Bind each accepted beat to its saved location orbit and render mode.</summary>"""
     if type(duration) not in (float, int) or not math.isfinite(duration) or duration <= 0:
         raise ValueError("Duration must be positive")
     if type(megapixels) not in (float, int) or not math.isfinite(megapixels) or megapixels <= 0:
@@ -142,7 +157,14 @@ def plan_jobs(director_dir, manifest_path, *, duration, megapixels, steps, seed,
     count = expected_count if accepted_count is None else accepted_count
     if type(completed) is not int or type(count) is not int or not 0 < count <= completed <= expected_count or (accepted_count is None and completed != expected_count):
         raise ValueError("Requested Director prefix is not accepted")
-    characters, location, pictures = load_assets(manifest_path, include_pictures=True)
+    characters, locations, pictures = load_assets(
+        manifest_path, include_pictures=True, include_locations=True)
+    assignments = checkpoint.get("beat_backgrounds")
+    if assignments is None and len(locations) == 1:
+        assignments = [next(iter(locations))] * expected_count
+    if (not isinstance(assignments, list) or len(assignments) != expected_count
+            or any(not isinstance(name, str) or name.casefold() not in locations for name in assignments)):
+        raise ValueError("Director checkpoint must assign a saved location to every beat")
     jobs = []
     for number in range(1, count + 1):
         prefix = root / f"beat_{number:03d}"
@@ -157,13 +179,14 @@ def plan_jobs(director_dir, manifest_path, *, duration, megapixels, steps, seed,
         if not times or sum(int(x)*m for x,m in zip(times[-1], (60000,1000,1))) != round(duration*1000):
             raise ValueError(f"Beat {number} duration does not match accepted prompt")
         bound, bindings = bind(prompt, characters, parse_registry, pictures=pictures)
-        mode = "initial" if number == 1 else "append"
+        location = locations[assignments[number-1].casefold()]
+        mode = "append" if jobs and jobs[-1]["location"]["id"] == location["id"] else "initial"
         job = dict(segment=number, conditioning_mode=mode, duration=duration,
                    megapixels=megapixels, steps=steps, loras=loras,
                    seed=int(digest([seed, number])[:16],16) % (2**63-1)+1,
                    source_prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(),
                    h3_prompt=bound, pictures=bindings, location=location,
-                   predecessor=None if number == 1 else jobs[-1]["id"],
+                   predecessor=jobs[-1]["id"] if mode == "append" else None,
                    workflow_sha256=workflow_signatures[mode])
         jobs.append({"id": digest(job), **job})
     return {"version": 1, "director_input_sha256": checkpoint["input_sha256"], "jobs": jobs}
@@ -196,7 +219,7 @@ def materialize(job, engine, *, previous_video=None):
                   output_prefix=f"video/g2_{job['id'][:16]}/segment_{job['segment']:04d}",
                   location_reference_video_path=job["location"]["path"],
                   character_reference_images=refs,
-                  excluded_picture_ids=list(range(1, 7)))
+                  excluded_picture_ids=list(range(1, MAX_IMAGE_REFERENCES + 1)))
     if mode == "initial":
         if previous_video is not None:
             raise ValueError("Initial job cannot consume a predecessor")

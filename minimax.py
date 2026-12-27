@@ -24,6 +24,7 @@ import requests
 from types import MappingProxyType
 from PIL import Image, UnidentifiedImageError
 from narrative_planning import PlanningError
+from rendering.references import MAX_IMAGE_REFERENCES
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -447,11 +448,11 @@ def _configure_definitive_workflow(workflow):
     workflow["1082"]["inputs"]["model"] = ["1095", 0]
 
 def configure_reference_image_overrides(arguments):
-    """Set the six optional command-line image overrides for this process."""
+    """<summary>Set the optional command-line image overrides for this process.</summary>"""
 
     global REFERENCE_IMAGE_OVERRIDES
     overrides = {}
-    for image_number in range(1, 7):
+    for image_number in range(1, MAX_IMAGE_REFERENCES + 1):
         value = getattr(arguments, f"image{image_number}", None)
         if value is None:
             continue
@@ -463,23 +464,16 @@ def configure_reference_image_overrides(arguments):
     return dict(overrides)
 
 def apply_reference_image_overrides(workflow, workflow_label):
-    """Apply configured CLI image paths to named LoadImage nodes."""
+    """<summary>Connect configured CLI image paths to the conditioner.</summary>"""
 
     for image_number, image_path in REFERENCE_IMAGE_OVERRIDES.items():
-        node_name = f"Reference Image {image_number}"
-        _, image_node = find_workflow_node(
-            workflow,
-            node_name,
-            workflow_label,
-            "LoadImage",
-        )
-        image_node.setdefault("inputs", {})["image"] = image_path
+        node_id, _ = _ensure_character_reference_load_image(
+            workflow, workflow_label, image_number, image_path)
         # An explicit CLI override enables this numbered reference slot.
         _, destination, input_names = _reference_destination(
             workflow, workflow_label, "initial",
         )
         container, key = _reference_input_container(destination, input_names[image_number - 1])
-        node_id, _ = find_workflow_node(workflow, node_name, workflow_label, "LoadImage")
         container[key] = [node_id, 0]
     return workflow
 
@@ -513,12 +507,12 @@ def _validate_comfy_input_image(image_name, input_directory):
     return image_path, None
 
 def _reference_destination(workflow, workflow_label, workflow_kind):
-    """Return the reference target node and its six exact input names."""
+    """<summary>Return the reference target and its supported image slots.</summary>"""
 
     if workflow_kind in {"initial", "append"}:
         destination_name = INITIAL_REFERENCE_CONDITIONING_NODE_NAME
         destination_class = "MiniMaxH3ReferenceToVideo"
-        input_names = [f"ref_images.ref_image_{number}" for number in range(6)]
+        input_names = [f"ref_images.ref_image_{number}" for number in range(MAX_IMAGE_REFERENCES)]
     else:
         raise ValueError(f"Unknown workflow kind: {workflow_kind!r}")
 
@@ -555,7 +549,7 @@ def prune_missing_reference_images(
     excluded_picture_ids=None,
     return_picture_slot_map=False,
 ):
-    """Preserve selected references and disconnect unusable ones before queueing."""
+    """<summary>Preserve selected references and disconnect unusable images.</summary>"""
 
     input_directory = os.path.abspath(input_directory or COMFY_INPUT)
     destination_name, destination, input_names = _reference_destination(
@@ -567,21 +561,22 @@ def prune_missing_reference_images(
     excluded = {
         int(value)
         for value in (excluded_picture_ids or ())
-        if str(value).isdigit() and 1 <= int(value) <= 6
+        if str(value).isdigit() and 1 <= int(value) <= MAX_IMAGE_REFERENCES
     }
 
-    for image_number, (node_name, input_name) in enumerate(
-        zip(REFERENCE_IMAGE_NODE_NAMES, input_names),
-        start=1,
-    ):
-        node_id, image_node = find_workflow_node(
-            workflow,
-            node_name,
-            workflow_label,
-            "LoadImage",
-        )
-        image_name = image_node["inputs"].get("image")
+    for image_number, input_name in enumerate(input_names, start=1):
         container, leaf_name = _reference_input_container(destination, input_name)
+        if image_number <= len(REFERENCE_IMAGE_NODE_NAMES):
+            node_id, image_node = find_workflow_node(
+                workflow, REFERENCE_IMAGE_NODE_NAMES[image_number - 1], workflow_label, "LoadImage")
+        else:
+            connection = container.get(leaf_name)
+            if not connection:
+                removed.append(image_number)
+                continue
+            node_id = str(connection[0])
+            image_node = workflow[node_id]
+        image_name = image_node["inputs"].get("image")
         image_path, decode_error = _validate_comfy_input_image(
             image_name,
             input_directory,
@@ -610,7 +605,7 @@ def prune_missing_reference_images(
     if return_picture_slot_map:
         picture_slot_map = {
             picture_number: picture_number
-            for picture_number in range(1, 7)
+            for picture_number in range(1, MAX_IMAGE_REFERENCES + 1)
             if picture_number not in removed
         }
         return removed, picture_slot_map
@@ -2004,7 +1999,17 @@ def queue_workflow(
     max_retries=COMFY_QUEUE_RETRIES,
     retry_delay=COMFY_QUEUE_RETRY_DELAY
 ):
-    """Submit the ComfyUI graph and retry transient queue failures."""
+    """<summary>Validate and submit the graph, retrying transient queue failures.</summary>"""
+    for node in workflow.values():
+        if node.get("class_type") != "MiniMaxH3ReferenceToVideo":
+            continue
+        inputs = node["inputs"]
+        nested = inputs.get("ref_images")
+        names = (*inputs, *nested) if isinstance(nested, dict) else inputs
+        for name in names:
+            match = re.fullmatch(r"(?:ref_images\.)?ref_image_(\d+)", name)
+            if match and int(match[1]) >= MAX_IMAGE_REFERENCES:
+                raise WorkflowConfigurationError(f"H3 supports at most {MAX_IMAGE_REFERENCES} image references")
     if workflow.get("1092", {}).get("class_type") == "DPRandomGenerator" and (
         workflow.get("166", {}).get("inputs", {}).get("prompt") == ["1092", 0]
     ):
@@ -2109,6 +2114,7 @@ def wait_for_completion(
     timeout=COMFY_RENDER_TIMEOUT,
     clock=time.monotonic,
 ):
+    """<summary>Collect a successful ComfyUI result or report its terminal error.</summary>"""
     consecutive_errors = 0
     last_connection_error = None
     deadline = clock() + timeout if timeout is not None else None
@@ -2137,7 +2143,7 @@ def wait_for_completion(
             if prompt_id in history:
                 result = history[prompt_id]
                 status = result.get("status", {})
-                if status.get("completed"):
+                if status.get("completed") or status.get("status_str") == "error":
                     if status.get("status_str") != "success":
                         details = []
                         for message in status.get("messages", []):
@@ -2353,7 +2359,7 @@ def get_video_frame_count(video_path):
     raise RuntimeError(f"ffprobe could not determine frame count for {video_path!r}.")
 
 def normalize_character_reference_images(value):
-    """Normalize G1 asset bindings for the ComfyUI graph."""
+    """<summary>Validate and normalize G1 asset bindings for the ComfyUI graph.</summary>"""
     if value is None:
         return {}
     if not isinstance(value, dict):
@@ -2366,7 +2372,7 @@ def normalize_character_reference_images(value):
         number = record.get("picture_number")
         path = record.get("image_path")
         filename = record.get("image_name")
-        if type(number) is not int or number <= 0 or number in slots:
+        if type(number) is not int or not 1 <= number <= MAX_IMAGE_REFERENCES or number in slots:
             raise ValueError(f"Invalid or duplicate Picture slot for {name!r}.")
         if not isinstance(path, str) or not path.strip():
             raise ValueError(f"Missing G1 asset path for {name!r}.")
@@ -2492,7 +2498,7 @@ def attach_character_reference_images(
     workflow_kind,
     character_references,
 ):
-    """Attach generated Pictures in dense positional order, with no six-slot cap."""
+    """<summary>Attach each planned picture within the H3 image limit.</summary>"""
     records = normalize_character_reference_images(character_references)
     if not records:
         return {}
@@ -2528,7 +2534,7 @@ def attach_character_reference_images(
     raise ValueError(f"Unknown workflow kind: {workflow_kind!r}")
 
 def subject_identity_reference_image(subject_record):
-    """Return the configured source Picture image for one character identity."""
+    """<summary>Return the validated authored image for a character identity.</summary>"""
     if not isinstance(subject_record, dict):
         return ""
     picture_id = subject_record.get("picture_id")
@@ -2536,19 +2542,16 @@ def subject_identity_reference_image(subject_record):
         picture_id = int(picture_id)
     except (TypeError, ValueError):
         return ""
-    if picture_id <= 0 or picture_id > len(REFERENCE_IMAGE_NODE_NAMES):
+    if not 1 <= picture_id <= MAX_IMAGE_REFERENCES:
         return ""
 
-    workflow = load_workflow(INITIAL_WORKFLOW_FILE)
-    label = f"identity source workflow '{INITIAL_WORKFLOW_FILE}'"
-    node_name = REFERENCE_IMAGE_NODE_NAMES[picture_id - 1]
-    _node_id, image_node = find_workflow_node(
-        workflow,
-        node_name,
-        label,
-        "LoadImage",
-    )
-    image_name = str(image_node.get("inputs", {}).get("image") or "").strip()
+    image_name = REFERENCE_IMAGE_OVERRIDES.get(picture_id, "")
+    if not image_name and picture_id <= len(REFERENCE_IMAGE_NODE_NAMES):
+        workflow = load_workflow(INITIAL_WORKFLOW_FILE)
+        label = f"identity source workflow '{INITIAL_WORKFLOW_FILE}'"
+        _, image_node = find_workflow_node(
+            workflow, REFERENCE_IMAGE_NODE_NAMES[picture_id - 1], label, "LoadImage")
+        image_name = str(image_node.get("inputs", {}).get("image") or "").strip()
     if not image_name or _is_reference_placeholder(image_name):
         return ""
     image_path, decode_error = _validate_comfy_input_image(

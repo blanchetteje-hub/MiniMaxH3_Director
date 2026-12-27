@@ -9,6 +9,7 @@ import os
 
 from prompt_loader import render_prompt
 from llm_json import decode, unique_object as _unique_object
+from rendering.references import MAX_IMAGE_REFERENCES
 
 
 PURPOSE = "character_initialization"
@@ -24,14 +25,14 @@ class CharacterInitializationError(RuntimeError):
 
 
 def picture_slots(numbers):
-    """Canonicalize the authored image slots, not the order of CLI arguments."""
+    """<summary>Canonicalize the numbered authored image slots.</summary>"""
     numbers = tuple(numbers)
-    if any(type(n) is not int and (not isinstance(n, str) or not re.fullmatch(r"[1-6]", n))
+    if any(type(n) is not int and (not isinstance(n, str) or not re.fullmatch(r"[1-9]", n))
            for n in numbers):
-        raise ValueError("Implicit Picture slots must be distinct integers between 1 and 6")
+        raise ValueError(f"Implicit Picture slots must be distinct integers between 1 and {MAX_IMAGE_REFERENCES}")
     slots = tuple(sorted(int(n) for n in numbers))
-    if len(set(slots)) != len(slots) or any(not 1 <= n <= 6 for n in slots):
-        raise ValueError("Implicit Picture slots must be distinct integers between 1 and 6")
+    if len(set(slots)) != len(slots) or any(not 1 <= n <= MAX_IMAGE_REFERENCES for n in slots):
+        raise ValueError(f"Implicit Picture slots must be distinct integers between 1 and {MAX_IMAGE_REFERENCES}")
     return slots
 
 
