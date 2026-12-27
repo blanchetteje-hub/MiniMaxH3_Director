@@ -30,6 +30,9 @@ class Backend:
         self.submissions.append(graph["segment"])
         return str(graph["segment"])
 
+    def prompt_exists(self, prompt_id):
+        return True
+
     def finish(self, job, graph, prompt_id, directory):
         self.collections.append(job["segment"])
         if job["segment"] == self.fail:
@@ -87,3 +90,32 @@ class SequenceTests(unittest.TestCase):
             (Path(directory)/"segment_001.mp4").write_bytes(b"changed")
             with self.assertRaises(ValueError):
                 run(package(), directory, Backend())
+
+
+    def test_orphaned_prompt_resubmits_only_pending_segment(self):
+        class Orphaned(Backend):
+            def prompt_exists(self, prompt_id):
+                return False
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(RuntimeError):
+                run(package(), directory, Backend(fail=2))
+            second = Orphaned()
+            state = run(package(), directory, second)
+            self.assertEqual(second.submissions, [2, 3])
+            self.assertEqual(second.collections, [2, 3])
+            self.assertEqual(len(state["results"]), 3)
+
+    def test_unreachable_reconciliation_preserves_checkpoint(self):
+        class Offline(Backend):
+            def prompt_exists(self, prompt_id):
+                raise RuntimeError("offline")
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(RuntimeError):
+                run(package(), directory, Backend(fail=2))
+            path = Path(directory)/"checkpoint.json"
+            original = path.read_bytes()
+            second = Offline()
+            with self.assertRaisesRegex(RuntimeError, "offline"):
+                run(package(), directory, second)
+            self.assertEqual(second.submissions, [])
+            self.assertEqual(path.read_bytes(), original)

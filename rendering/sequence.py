@@ -75,7 +75,17 @@ def run(package, directory, renderer, *, limit=None, previous_package=None):
             graph = read(graph_path)
             if not pending["prompt_id"]:
                 raise RuntimeError("Submission outcome unknown; inspect ComfyUI queue/history before recovering this checkpoint. No automatic resubmission.")
-            print(f"G4: resuming ComfyUI prompt {pending['prompt_id']}", flush=True)
+            if renderer.prompt_exists(pending["prompt_id"]):
+                print(f"G4: resuming ComfyUI prompt {pending['prompt_id']}", flush=True)
+            else:
+                print(f"G4: orphaned ComfyUI prompt {pending['prompt_id']}; resubmitting segment {number}", flush=True)
+                pending["prompt_id"] = None
+                save(checkpoint, state)
+                prompt_id = renderer.submit(graph)
+                if not isinstance(prompt_id, str) or not prompt_id.strip():
+                    raise ValueError("ComfyUI did not return a prompt ID")
+                pending["prompt_id"] = prompt_id
+                save(checkpoint, state)
         print(f"G3: rendering/collecting segment {number}/{len(jobs)}", flush=True)
         result = renderer.finish(job, graph, pending["prompt_id"], directory)
         previous_video = renderer.verify(job, result, directory)

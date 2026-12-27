@@ -2107,6 +2107,38 @@ def queue_workflow(
         f"{last_error}"
     ) from last_error
 
+def comfy_prompt_exists(prompt_id):
+    """Reconcile a known ID; never interpret an unavailable server as absence."""
+    def read_json(path):
+        response = requests.get(f"{COMFY_URL}/{path}", timeout=60)
+        response.raise_for_status()
+        data = response.json()
+        if not isinstance(data, dict):
+            raise ValueError("Invalid ComfyUI response")
+        return data
+
+    for attempt in range(1, COMFY_HISTORY_MAX_ERRORS + 1):
+        try:
+            # Queue first, then history: a job finishing between requests
+            # remains discoverable in history.
+            queue = read_json("queue")
+            for key in ("queue_running", "queue_pending"):
+                rows = queue[key]
+                if not isinstance(rows, list):
+                    raise ValueError("Invalid ComfyUI queue")
+                for row in rows:
+                    if not isinstance(row, (list, tuple)) or len(row) < 2 or not isinstance(row[1], str):
+                        raise ValueError("Invalid ComfyUI queue entry")
+                    if row[1] == prompt_id:
+                        return True
+            return prompt_id in read_json(f"history/{prompt_id}")
+        except (requests.RequestException, ValueError, TypeError, KeyError) as error:
+            if attempt == COMFY_HISTORY_MAX_ERRORS:
+                raise ComfyUIConnectionError("Unable to reconcile ComfyUI prompt; checkpoint preserved") from error
+            console_log(f"ComfyUI reconciliation unavailable ({attempt}/{COMFY_HISTORY_MAX_ERRORS}): {error}")
+            time.sleep(COMFY_HISTORY_RETRY_DELAY)
+
+
 def wait_for_completion(
     prompt_id,
     max_consecutive_errors=COMFY_HISTORY_MAX_ERRORS,

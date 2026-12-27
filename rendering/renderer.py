@@ -55,6 +55,9 @@ class Renderer:
     def submit(self, graph):
         return self.engine.queue_workflow(graph, max_retries=1)
 
+    def prompt_exists(self, prompt_id):
+        return self.engine.comfy_prompt_exists(prompt_id)
+
     def finish(self, job, graph, prompt_id, directory):
         """Collect an already submitted job. Never submit another job here."""
         e = self.engine

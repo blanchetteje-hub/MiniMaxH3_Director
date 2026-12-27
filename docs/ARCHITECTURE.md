@@ -49,3 +49,5 @@ TODO: move overlap selection into G5 while preserving complete raw generated cli
 ## P2 exhaustion recovery
 
 The production pipeline restarts P1 after P2 exhausts its three semantic correction attempts, bypassing the accepted P1 cache and starting a fresh P2 batch. This repeats until acceptance or operator interruption. Explicit P1 bypass is respected: P2 restarts from the authored story instead. Rejection diagnostics are retained. Transport, filesystem, configuration and other unrelated failures remain distinct errors; the standalone stage CLI retains bounded stage behavior.
+
+G4 resume reconciles a known pending prompt ID against the ComfyUI queue and history before collection. Only confirmed absence permits resubmission of the unchanged saved graph; unreachable or malformed responses preserve the checkpoint. Unknown submission outcomes without a durable ID remain fail-closed.
